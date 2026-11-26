@@ -4,6 +4,7 @@ resource-path:
   - docs/verification/agent-vision-core
   - docs/verification/agent-vision-core/cameras
   - docs/verification/agent-vision-core/capture
+  - docs/verification/agent-vision-core/daemon
   - docs/verification/agent-vision-core/imaging
   - docs/verification/agent-vision-tool
   - docs/verification/agent-vision-tool/cli
@@ -25,6 +26,13 @@ input-files:
   - docs/verification/agent-vision-core/capture/camera-opener.md
   - docs/verification/agent-vision-core/capture/camera-session.md
   - docs/verification/agent-vision-core/capture/camera-snapper.md
+  - docs/verification/agent-vision-core/daemon.md
+  - docs/verification/agent-vision-core/daemon/daemon-endpoint.md
+  - docs/verification/agent-vision-core/daemon/daemon-protocol.md
+  - docs/verification/agent-vision-core/daemon/camera-registry.md
+  - docs/verification/agent-vision-core/daemon/daemon-request-handler.md
+  - docs/verification/agent-vision-core/daemon/daemon-server.md
+  - docs/verification/agent-vision-core/daemon/daemon-client.md
   - docs/verification/agent-vision-core/imaging.md
   - docs/verification/agent-vision-core/imaging/camera-image.md
   - docs/verification/agent-vision-core/imaging/frame-decoder.md

@@ -1,0 +1,179 @@
+---
+# Daemon Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the AgentVisionCore Daemon subsystem
+# - The Daemon subsystem spans DaemonEndpoint (names, lock, and log of one daemon per user), DaemonProtocol (the JSON
+#   line protocol), CameraRegistry (the open cameras), DaemonRequestHandler (one request to one response),
+#   DaemonServer (the pipe, the lock, and the lifetime), and DaemonClient (the typed client)
+# - Subsystem requirements decompose the system requirements for the daemon; they are validated by
+#   DaemonSubsystemTests.cs, which runs a real server and client over real pipes in one process with a hand-written
+#   camera source, so no camera hardware is needed. Every test uses a unique endpoint and its own temporary folder
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        requirements:
+          - id: AgentVisionCore-Daemon-HostHotCameras
+            title: >-
+              The Daemon subsystem shall keep cameras open for its clients, open a camera once however many requests
+              ask for it, and answer open, close, status, ping, and snap requests, with a snap of an open camera taking
+              the newest frame without opening the camera again.
+            justification: |
+              This is the reason for the daemon: the client of a short-lived process pays the camera start-up time
+              once, and every later picture is a read of the frame that the daemon already holds. The registry keeps the
+              sessions, the handler answers the commands, and the server and client carry them.
+            children:
+              - AgentVisionCore-CameraRegistry-SingleFlightOpen
+              - AgentVisionCore-CameraRegistry-MultipleCameras
+              - AgentVisionCore-CameraRegistry-ListCache
+              - AgentVisionCore-CameraRegistry-Close
+              - AgentVisionCore-CameraRegistry-Status
+              - AgentVisionCore-CameraRegistry-Evict
+              - AgentVisionCore-DaemonRequestHandler-Ping
+              - AgentVisionCore-DaemonRequestHandler-Status
+              - AgentVisionCore-DaemonRequestHandler-Open
+              - AgentVisionCore-DaemonRequestHandler-Close
+              - AgentVisionCore-DaemonRequestHandler-Snap
+              - AgentVisionCore-DaemonRequestHandler-SameOutputAsCold
+              - AgentVisionCore-DaemonClient-Commands
+            tests:
+              - DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce
+              - DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize
+              - DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap
+
+          - id: AgentVisionCore-Daemon-Protocol
+            title: >-
+              The Daemon subsystem shall carry every request and every response as one line of JSON that names its
+              protocol version, with a bounded length, for every command of the daemon, and shall report a line that
+              cannot be understood as an error.
+            justification: |
+              A line-oriented text protocol can be produced and read by any program, logged, and tested without a pipe.
+              A bound on the line length keeps a broken or hostile peer from making the daemon allocate without limit,
+              and a malformed line must be answered, not ignored, so that the client learns what was wrong.
+            children:
+              - AgentVisionCore-DaemonProtocol-LineFraming
+              - AgentVisionCore-DaemonProtocol-Commands
+              - AgentVisionCore-DaemonProtocol-ErrorKinds
+              - AgentVisionCore-DaemonProtocol-SizeLimit
+              - AgentVisionCore-DaemonProtocol-Version
+            tests:
+              - DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine
+
+          - id: AgentVisionCore-Daemon-VersionMismatch
+            title: >-
+              The Daemon subsystem shall refuse a request of another protocol version with an error that names the
+              version, shall make the client report both versions and say how to restart the daemon, and shall still
+              answer ping and shutdown at any version.
+            justification: |
+              After an update a daemon of the old version may still run. Its commands may mean something else for the
+              new client, so they are refused, and the user is told to stop and start the daemon. Ping and shutdown keep
+              their form in every version, so that the old daemon can always be recognized and stopped.
+            children:
+              - AgentVisionCore-DaemonProtocol-FrozenEnvelope
+              - AgentVisionCore-DaemonRequestHandler-VersionRefusal
+              - AgentVisionCore-DaemonClient-VersionCheck
+            tests:
+              - DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown
+
+          - id: AgentVisionCore-Daemon-SingleInstance
+            title: >-
+              The Daemon subsystem shall allow one running daemon per endpoint: a second server of a live endpoint shall
+              do nothing and leave the first daemon undisturbed, and a client shall tell whether a daemon runs from the
+              lock that the daemon holds.
+            justification: |
+              A pipe alone does not give one daemon per user: on Linux a second server on a live name takes it over and
+              makes the first one unreachable while it still holds the cameras. An exclusive lock file, held for the
+              life of the daemon and released by the operating system when the process ends, is the one authority for
+              whether a daemon runs.
+            children:
+              - AgentVisionCore-DaemonServer-LockFirst
+              - AgentVisionCore-DaemonEndpoint-LockProbe
+              - AgentVisionCore-DaemonEndpoint-Paths
+            tests:
+              - DaemonSubsystem_SingleInstance_SecondServer_StepsAside
+
+          - id: AgentVisionCore-Daemon-UserIsolation
+            title: >-
+              The Daemon subsystem shall give every user, and every named instance of a user, a separate daemon with its
+              own pipe, lock, and log, and shall let only the user who runs a daemon connect to it.
+            justification: |
+              The daemon reveals what the cameras see and writes files with the rights of its user. A name that contains
+              the user, a pipe that only the current user may open and connect to, and instance names for independent
+              daemons keep users, and the test suite, out of each other's way.
+            children:
+              - AgentVisionCore-DaemonEndpoint-PerUser
+              - AgentVisionCore-DaemonEndpoint-Instance
+              - AgentVisionCore-DaemonServer-CurrentUserOnly
+            tests:
+              - DaemonSubsystem_UserIsolation_DifferentUsersAndInstances_RunSeparateDaemons
+
+          - id: AgentVisionCore-Daemon-ConcurrentClients
+            title: >-
+              The Daemon subsystem shall serve any number of clients at the same time, with the requests of different
+              cameras not waiting for each other.
+            justification: |
+              Several agents or scripts may take pictures at once. A daemon that handled one client at a time would make
+              a slow request, such as the opening of a camera, delay every other picture on the machine.
+            children:
+              - AgentVisionCore-DaemonServer-Concurrent
+            tests:
+              - DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed
+
+          - id: AgentVisionCore-Daemon-ErrorsKeepDaemonAlive
+            title: >-
+              The Daemon subsystem shall answer a request that cannot be carried out with an error that has a kind and
+              a message, and a client that misbehaves shall not stop the daemon or close its cameras.
+            justification: |
+              Mistakes are normal for the callers of a daemon, such as an AI agent that names a camera that does not
+              exist. Each mistake needs a precise, documented answer, and no mistake of one client may end the daemon
+              that the other clients rely on.
+            children:
+              - AgentVisionCore-DaemonRequestHandler-ErrorMapping
+              - AgentVisionCore-DaemonServer-BadClient
+              - AgentVisionCore-DaemonClient-RemoteError
+            tests:
+              - DaemonSubsystem_ErrorsKeepDaemonAlive_BadRequests_DaemonKeepsRunning
+
+          - id: AgentVisionCore-Daemon-Shutdown
+            title: >-
+              The Daemon subsystem shall stop on request or on cancellation by closing every camera, answering the
+              request that asked for it, and releasing the endpoint, so that the camera lights go out and a new daemon
+              can start.
+            justification: |
+              A daemon that cannot be stopped keeps the cameras locked for every other application. The stop must be
+              orderly: the requester hears the answer, no request can open a camera behind the shutdown, every device
+              has stopped when the daemon ends, and the lock is released.
+            children:
+              - AgentVisionCore-DaemonRequestHandler-Shutdown
+              - AgentVisionCore-DaemonServer-Shutdown
+            tests:
+              - DaemonSubsystem_Shutdown_ClosesCamerasAndStops
+
+          - id: AgentVisionCore-Daemon-StaleEndpoint
+            title: >-
+              The Daemon subsystem shall start over the leftovers of a daemon that ended without cleaning up, and a
+              client shall report that no daemon runs, at once, when only leftovers exist.
+            justification: |
+              A crashed or killed daemon leaves a lock file, and on Linux a socket file, behind. A new daemon must start
+              regardless, and a client must not wait for a connection that cannot be made, so the user never has to
+              delete files by hand.
+            children:
+              - AgentVisionCore-DaemonServer-StaleSocket
+              - AgentVisionCore-DaemonClient-NotRunning
+            tests:
+              - DaemonSubsystem_StaleEndpoint_LeftoverFiles_ServerStartsAndClientDetects
+
+          - id: AgentVisionCore-Daemon-ClientTimeouts
+            title: >-
+              The Daemon subsystem shall make a client give up with an error that names the remedy when the daemon does
+              not accept the connection or does not answer within a bounded time.
+            justification: |
+              A client that waits forever would hang the agent or script that called it. A daemon that is stuck or still
+              starting must turn into a clear, bounded failure.
+            children:
+              - AgentVisionCore-DaemonClient-ConnectTimeout
+              - AgentVisionCore-DaemonClient-ResponseTimeout
+            tests:
+              - DaemonSubsystem_ClientTimeouts_UnresponsiveDaemon_ClientGivesUp

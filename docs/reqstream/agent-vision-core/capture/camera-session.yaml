@@ -95,3 +95,16 @@ sections:
                   - CameraSession_Snapshot_DeviceFaulted_ThrowsDisconnected
                   - CameraSession_Snapshot_FaultWhileWaiting_ThrowsDisconnected
                   - CameraSession_Snapshot_FramesStop_ThrowsDisconnectedAfterStaleTimeout
+
+              - id: AgentVisionCore-CameraSession-Statistics
+                title: >-
+                  The CameraSession shall report when it was opened, how many frames the device has delivered to it
+                  (warm-up frames included, frames after disposal excluded), and how old its latest served frame is,
+                  or nothing before the first served frame.
+                justification: |
+                  A host that keeps cameras open for a long time, such as the background daemon, shows these numbers to
+                  prove that a camera is alive. Counting at the place where frames arrive costs one atomic increment
+                  and needs no snapshot, so watching a camera never slows it down.
+                tests:
+                  - CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst
+                  - CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen

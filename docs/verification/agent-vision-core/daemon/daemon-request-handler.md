@@ -1,0 +1,77 @@
+### DaemonRequestHandler
+
+#### Verification Approach
+
+`DaemonRequestHandler` is verified with unit tests defined in `DaemonRequestHandlerTests.cs`. The handler is called
+directly with request records, over a `CameraRegistry` of hand-written fake cameras, so no pipe is involved. Pictures
+are real files, written to temporary folders with the real Imaging subsystem; for the identity test, the same synthetic
+picture goes through the one-shot `CameraSnapper` of one source and through the handler of another, and the two files
+are compared byte by byte for every file format, with and without a crop. The error mapping test makes the camera list
+of a source fail with each exception type and checks the kind of the answer.
+
+#### Test Environment
+
+N/A - standard test environment. The tests create and delete temporary folders.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures.
+- Ping, status, open, close, and snap give the documented answers.
+- A camera that is opened by open is ready when the answer arrives; opening again reports the existing format.
+- A snap of an open camera opens nothing; a snap of a closed camera opens it and keeps it; a lost camera is replaced
+  once.
+- A snapped file has exactly the bytes of the one-shot snapshot.
+- Every documented failure has its kind, an invalid snap request opens no camera and writes no file, and an unexpected
+  failure is an internal error that is logged; the handler answers the next request in every case.
+- Another protocol version is refused except for ping and shutdown; shutdown closes the cameras and refuses later work.
+
+#### Test Scenarios
+
+**DaemonRequestHandler_Handle_Ping_ReportsVersionProcessAndStart** and
+**DaemonRequestHandler_Handle_Status_NoneAndTwoOpenCameras_ListsThem**: Ping answers with the identity of the process;
+status lists no camera, then two in listing order with format, index, and state. Each scenario is tested by the test of
+the same name.
+
+**DaemonRequestHandler_Handle_Open_NewCamera_OpensAndWaitsForFirstFrame**,
+**DaemonRequestHandler_Handle_Open_AlreadyOpen_ReportsExistingFormatAndIgnoresOptions**, and
+**DaemonRequestHandler_Handle_Open_DeviceFaultsBeforeFirstFrame_ClosesAndReportsDisconnected**: A new camera is open and
+streaming when the answer arrives; asking again for another size reports the first format with no second device; a
+device that fails before its first frame is closed and reported as disconnected. Each scenario is tested by the test of
+the same name.
+
+**DaemonRequestHandler_Handle_Close_OneCamera_ClosesItAndRejectsNotOpen**,
+**DaemonRequestHandler_Handle_Close_All_ClosesEverythingAndIsIdempotent**, and
+**DaemonRequestHandler_Handle_Close_NoTargetOrBoth_IsInvalidRequest**: Closing one camera, closing it again (an error
+that names it), closing all twice, and ambiguous close requests. Each scenario is tested by the test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_HotCamera_DoesNotOpenAgainAndWritesFile**,
+**DaemonRequestHandler_Handle_Snap_ColdCamera_OpensKeepsHotThenSecondSnapDoesNotReopen**, and
+**DaemonRequestHandler_Handle_Snap_HotCameraDisconnected_ReopensOnceAndSucceeds**: Snaps of an open camera, of a closed
+camera and then again, and of a camera whose device failed (a second device is opened and the first is stopped). Each
+scenario is tested by the test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot**: Seven cases (PNG, JPEG, `.jpeg`, and BMP,
+with and without a crop) give files whose bytes equal those of the one-shot snapshot. This scenario is tested by the
+test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_InvalidRequest_IsRejectedBeforeAnyCameraOpens**: A relative path, a missing output, a
+missing camera, an unsupported extension, a negative width, and an empty crop are invalid requests that open no device
+and write no file. **DaemonRequestHandler_Handle_Snap_CropOutsidePicture_InvalidRequestAndCameraStaysHot**,
+**DaemonRequestHandler_Handle_Snap_MissingFolder_IsIoError**, and
+**DaemonRequestHandler_Handle_Snap_DamagedFrame_IsImageErrorAndCameraStaysHot**: a crop past the picture, a folder that
+does not exist, and a frame that is no picture.
+**DaemonRequestHandler_Handle_Snap_OpenFailsOrUnknownCamera_MappedAndHandlerKeepsWorking**: a busy camera and an unknown
+camera, then the camera after it was freed. Each scenario is tested by the test of the same name.
+
+**DaemonRequestHandler_Handle_SourceFailure_MappedToKindAndHandlerKeepsWorking**: Thirteen exception types thrown by the
+source (each documented failure and two undocumented ones) give their kind; internal failures are logged; a ping after
+each still works. This scenario is tested by the test of the same name.
+**DaemonRequestHandler_Handle_UnknownCommand_IsInvalidRequest**: an unknown command names itself and the known ones.
+This scenario is tested by the test of the same name.
+
+**DaemonRequestHandler_Handle_OtherVersion_RefusedExceptPingAndShutdown**: Status at version 99 is refused with the
+version in the message; ping and shutdown at version 99 are answered, and the shutdown is noted. This scenario is tested
+by the test of the same name.
+
+**DaemonRequestHandler_Handle_Shutdown_ClosesCamerasAndRefusesNewWork**: Shutdown closes and stops both cameras, notes
+the request, and a later snap fails with a disconnected error. This scenario is tested by the test of the same name.

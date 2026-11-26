@@ -97,6 +97,12 @@ public sealed class CameraSession : IDisposable
     private int _disposed;
 
     /// <summary>
+    ///     The number of frames the device has delivered to the session, warm-up frames included. Changed only
+    ///     with an interlocked operation.
+    /// </summary>
+    private long _framesReceived;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CameraSession"/> class that is not streaming yet.
     /// </summary>
     /// <param name="camera">The camera the session belongs to.</param>
@@ -111,6 +117,7 @@ public sealed class CameraSession : IDisposable
         Camera = camera;
         Format = format;
         _options = options;
+        OpenedAt = DateTimeOffset.UtcNow;
     }
 
     /// <summary>
@@ -123,6 +130,37 @@ public sealed class CameraSession : IDisposable
     ///     does not offer it exactly.
     /// </summary>
     public CameraFormat Format { get; }
+
+    /// <summary>
+    ///     Gets the wall-clock time at which the camera was known to be streaming, which is when the warm-up
+    ///     started.
+    /// </summary>
+    /// <remarks>
+    ///     A long-running host (such as the background daemon) reports it so that a person can see how long a camera
+    ///     has been hot. The value is fixed once the session has been returned by <see cref="CameraOpener"/>.
+    /// </remarks>
+    public DateTimeOffset OpenedAt { get; private set; }
+
+    /// <summary>
+    ///     Gets the number of frames that the device has delivered to the session, including the frames that
+    ///     the warm-up discarded.
+    /// </summary>
+    /// <remarks>
+    ///     The count only grows while the session is open; it shows that the camera is alive without taking a
+    ///     snapshot. Frames that arrive after the session was disposed are not counted. The read is atomic and may
+    ///     be made from any thread.
+    /// </remarks>
+    public long FramesReceived => Interlocked.Read(ref _framesReceived);
+
+    /// <summary>
+    ///     Gets how long ago the latest served frame arrived, or <see langword="null"/> when no frame has been
+    ///     served yet (during the warm-up and until the first frame after it) and after disposal.
+    /// </summary>
+    /// <remarks>
+    ///     A value that keeps growing past the stale-frame timeout means the camera stopped delivering. The read
+    ///     is a volatile read plus a clock read and never waits.
+    /// </remarks>
+    public TimeSpan? LastFrameAge => Volatile.Read(ref _latest)?.Age;
 
     /// <summary>
     ///     Gets a value that says whether a frame is ready, so that <see cref="Snapshot"/> returns without waiting.
@@ -225,6 +263,7 @@ public sealed class CameraSession : IDisposable
     {
         _device = device;
         _streamStartTimestamp = Stopwatch.GetTimestamp();
+        OpenedAt = DateTimeOffset.UtcNow;
         _streaming = true;
     }
 
@@ -241,8 +280,18 @@ public sealed class CameraSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        // Frames of a closed session, and frames before streaming is known to have started, are not served
-        if (IsClosed || !_streaming)
+        // Frames of a closed session are neither counted nor served
+        if (IsClosed)
+        {
+            return;
+        }
+
+        // Every frame of an open session counts as received, whether or not it is served, so the count shows
+        // that the camera is alive
+        Interlocked.Increment(ref _framesReceived);
+
+        // Frames before streaming is known to have started are not served
+        if (!_streaming)
         {
             return;
         }

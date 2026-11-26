@@ -1,0 +1,360 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Imaging;
+using DemaConsulting.AgentVision.Core.Tests.TestSupport;
+
+namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
+
+/// <summary>
+///     Unit tests for <see cref="DaemonClient"/>: the typed commands against a real in-process daemon, and the
+///     timeouts, version check, and remote errors against scripted daemons that answer as no real daemon would.
+/// </summary>
+public class DaemonClientTests
+{
+    /// <summary>
+    ///     The version that the scripted daemons pretend to speak.
+    /// </summary>
+    private const int OtherVersion = 2;
+
+    /// <summary>
+    ///     Test that a client reports a missing daemon at once, from the lock file, without trying to connect.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Ping_NoDaemon_ThrowsNotRunning()
+    {
+        // Arrange: an endpoint that nobody serves
+        using var folder = new TempDirectory();
+        var client = new DaemonClient(TestDaemon.NewEndpoint(folder));
+
+        // Act / Assert: the pre-check names the remedy; a connect attempt would have given another exception
+        var exception = Assert.Throws<DaemonNotRunningException>(() => client.Ping());
+        Assert.Contains("agentvision start", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a lock file and a socket that a crashed daemon left behind do not count as a daemon.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Ping_StaleLeftovers_ThrowsNotRunning()
+    {
+        // Arrange: a lock file that nobody holds, and (on Unix) a socket file that nobody serves
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        File.WriteAllText(endpoint.LockFilePath, "stale");
+        var socket = endpoint.SocketFilePath;
+        if (socket != null)
+        {
+            File.WriteAllText(socket, "stale");
+        }
+
+        try
+        {
+            // Act / Assert: no daemon, and no waiting for a connection that cannot succeed
+            Assert.Throws<DaemonNotRunningException>(() => new DaemonClient(endpoint).Ping());
+        }
+        finally
+        {
+            if (socket != null)
+            {
+                File.Delete(socket);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that a daemon that holds the lock but never accepts the connection is reported after the connect
+    ///     timeout.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Ping_LockHeldButNobodyAccepts_ThrowsDaemonExceptionAfterConnectTimeout()
+    {
+        // Arrange: a lock holder that listens on nothing
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var holder = new ScriptedDaemon(endpoint, _ => null, listen: false);
+        var client = new DaemonClient(endpoint, new DaemonClientOptions { ConnectTimeout = TimeSpan.FromMilliseconds(400) });
+
+        // Act / Assert: the base exception, not the not-running one, because a daemon is said to exist
+        var exception = Assert.Throws<DaemonException>(() => client.Ping());
+        Assert.Contains("did not accept the connection", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a daemon that accepts but never answers is reported after the response timeout.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Ping_DaemonNeverAnswers_ThrowsDaemonExceptionAfterResponseTimeout()
+    {
+        // Arrange: a scripted daemon that reads the request and says nothing
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => null);
+        var client = new DaemonClient(endpoint, new DaemonClientOptions { ResponseTimeout = TimeSpan.FromMilliseconds(400) });
+
+        // Act / Assert: the client gives up with a message that says what to do
+        var exception = Assert.Throws<DaemonException>(() => client.Ping());
+        Assert.Contains("did not answer", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the long commands use the long response timeout and the short ones do not.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Open_DaemonNeverAnswers_UsesLongResponseTimeout()
+    {
+        // Arrange: a daemon that never answers, and a client with a short and a long limit
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => null);
+        var client = new DaemonClient(
+            endpoint,
+            new DaemonClientOptions
+            {
+                ResponseTimeout = TimeSpan.FromMilliseconds(200),
+                LongResponseTimeout = TimeSpan.FromMilliseconds(1500)
+            });
+
+        // Act: the command that can open a camera waits for the long limit
+        var exception = Assert.Throws<DaemonException>(() => client.Open("0"));
+
+        // Assert: the message names the long limit, not the short one (the wait itself is not asserted)
+        Assert.Contains("1.5 seconds", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a daemon that speaks another protocol version is reported with both versions and the remedy,
+    ///     whether it answers with an error or with a success.
+    /// </summary>
+    /// <param name="answer">What the scripted daemon answers.</param>
+    [Theory]
+    [InlineData("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"no\"}}")]
+    [InlineData("{\"v\":2,\"ok\":true,\"status\":{\"cameras\":[]}}")]
+    public void DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy(string answer)
+    {
+        // Arrange: a daemon that answers as another version would
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => answer);
+        var client = new DaemonClient(endpoint);
+
+        // Act: ask for the status
+        var exception = Assert.Throws<DaemonProtocolException>(() => client.GetStatus());
+
+        // Assert: the message names both versions and says to stop and start the daemon
+        Assert.Contains("version", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(DaemonProtocol.ProtocolVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision start", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the version in the message is the version of the daemon.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2()
+    {
+        // Arrange: a daemon of version 2
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => "{\"v\":2,\"ok\":true}");
+
+        // Act / Assert: the message names version 2 and version 1
+        var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).GetStatus());
+        Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 1", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that ping and shutdown work against a daemon of another version, so that it can always be recognized
+    ///     and stopped, even when its payload cannot be read.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork()
+    {
+        // Arrange: a daemon of version 2 whose payloads have another shape
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(
+            endpoint,
+            request => request.Contains("\"ping\"", StringComparison.Ordinal)
+                ? "{\"v\":2,\"ok\":true,\"ping\":\"strange\"}"
+                : "{\"v\":2,\"ok\":true,\"close\":42}");
+        var client = new DaemonClient(endpoint);
+
+        // Act: ping and shut down
+        var ping = client.Ping();
+        var shutdown = client.Shutdown();
+
+        // Assert: the version is known, and the shutdown counts as done
+        Assert.Equal(OtherVersion, ping.ProtocolVersion);
+        Assert.Empty(shutdown.Closed);
+    }
+
+    /// <summary>
+    ///     Test that an answer that is not a protocol message is reported as a protocol failure, and that a closed
+    ///     connection without an answer is reported.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException()
+    {
+        // Arrange: a daemon that answers garbage, and one that hangs up
+        using var folder = new TempDirectory();
+        var garbageEndpoint = TestDaemon.NewEndpoint(folder);
+        using (var garbage = new ScriptedDaemon(garbageEndpoint, _ => "this is not json"))
+        {
+            // Act / Assert: garbage is a protocol failure
+            Assert.Throws<DaemonProtocolException>(() => new DaemonClient(garbageEndpoint).Ping());
+        }
+
+        var emptyEndpoint = TestDaemon.NewEndpoint(folder);
+        using var empty = new ScriptedDaemon(emptyEndpoint, _ => string.Empty);
+
+        // An empty line is not a response either
+        Assert.Throws<DaemonProtocolException>(() => new DaemonClient(emptyEndpoint).Ping());
+    }
+
+    /// <summary>
+    ///     Test that a failure of the daemon becomes a request exception with its kind, and that the daemon keeps
+    ///     answering afterwards.
+    /// </summary>
+    [Fact]
+    public async Task DaemonClient_Snap_UnknownCamera_ThrowsRequestExceptionWithKindAndDaemonSurvives()
+    {
+        // Arrange: a running daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        using var folder = new TempDirectory();
+
+        // Act: snap a camera that does not exist
+        var exception = Assert.Throws<DaemonRequestException>(
+            () => daemon.Client.Snap(new SnapRequest("99", folder.File("a.png"))));
+
+        // Assert: the kind and the message of the daemon arrive, and the daemon still answers
+        Assert.Equal(DaemonErrorKind.CameraNotFound, exception.Kind);
+        Assert.Contains("'99'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that every typed command reaches the daemon and returns its typed answer.
+    /// </summary>
+    [Fact]
+    public async Task DaemonClient_Commands_AgainstDaemon_ReturnTypedResults()
+    {
+        // Arrange: a daemon with two cameras
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        var client = daemon.Client;
+
+        // Act: use every command
+        var ping = client.Ping();
+        var empty = client.GetStatus();
+        var opened = client.Open("Alpha", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
+        var openedAgain = client.Open("Fake:a");
+        var snap = client.Snap(new SnapRequest("Beta", folder.File("b.png"))
+        {
+            Crop = new CropRectangle(0, 0, 16, 8),
+            Options = TestCameras.QuickOptions()
+        });
+        var status = client.GetStatus();
+        var closedOne = client.Close("Alpha");
+        var closedAll = client.CloseAll();
+        var closedNone = client.CloseAll();
+        var shutdown = client.Shutdown();
+
+        // Assert: each answer is the typed result of its command
+        Assert.Equal(Environment.ProcessId, ping.ProcessId);
+        Assert.Empty(empty.Cameras);
+        Assert.Equal("Fake:a", opened.Camera.Id);
+        Assert.False(opened.AlreadyOpen);
+        Assert.True(openedAgain.AlreadyOpen);
+        Assert.Equal((16, 8), (snap.Width, snap.Height));
+        Assert.True(snap.OpenedNow);
+        Assert.Equal(new[] { "Fake:a", "Fake:b" }, status.Cameras.Select(camera => camera.Camera.Id));
+        Assert.Equal("Fake:a", Assert.Single(closedOne.Closed).Id);
+        Assert.Equal("Fake:b", Assert.Single(closedAll.Closed).Id);
+        Assert.Empty(closedNone.Closed);
+        Assert.Empty(shutdown.Closed);
+    }
+
+    /// <summary>
+    ///     Test that the options of an open call reach the daemon.
+    /// </summary>
+    [Fact]
+    public async Task DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat()
+    {
+        // Arrange: a daemon over a camera with two formats
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Two Formats",
+            "Two Formats",
+            "Fake",
+            [new CameraFormat(64, 48, "JPEG", 30), new CameraFormat(32, 24, "JPEG", 30)]);
+        var jpeg = SyntheticFrames.SolidJpeg(64, 48, 90);
+        var source = new FakeCameraSource([camera])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index), index)
+        };
+        await using var daemon = TestDaemon.Start(source);
+
+        // Act: open with a small size
+        var opened = daemon.Client.Open("0", new CameraOpenOptions { Width = 32, Height = 24, WarmUp = TimeSpan.Zero });
+
+        // Assert: the daemon opened that format
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), opened.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), source.LastDevice.Format);
+    }
+
+    /// <summary>
+    ///     Test that a relative output path is refused by the client, because the daemon cannot know the directory of
+    ///     the caller.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException()
+    {
+        // Arrange: a client (no daemon is needed: the path is checked first)
+        using var folder = new TempDirectory();
+        var client = new DaemonClient(TestDaemon.NewEndpoint(folder));
+
+        // Act / Assert: relative and empty paths are refused before anything is sent
+        Assert.Throws<ArgumentException>(() => client.Snap(new SnapRequest("0", "relative.png")));
+        Assert.Throws<ArgumentException>(() => client.Snap(new SnapRequest("0", " ")));
+    }
+
+    /// <summary>
+    ///     Test that null arguments are rejected.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Commands_NullArguments_ThrowsArgumentNullException()
+    {
+        // Arrange: a client
+        using var folder = new TempDirectory();
+        var client = new DaemonClient(TestDaemon.NewEndpoint(folder));
+
+        // Act / Assert: nothing can be sent for null
+        Assert.Throws<ArgumentNullException>(() => client.Open(null!));
+        Assert.Throws<ArgumentNullException>(() => client.Close(null!));
+        Assert.Throws<ArgumentNullException>(() => client.Snap(null!));
+    }
+}

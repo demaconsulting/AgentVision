@@ -42,9 +42,10 @@ namespace DemaConsulting.AgentVision.Core.Tests.Hardware;
 ///     </para>
 ///     <para>
 ///         One process at a time can open a camera, but the test hosts of the two target frameworks run at the same
-///         time. Each test therefore holds an exclusive lock file in the temporary folder for its whole run, so the
-///         hardware tests of all test hosts run one after another. The lock belongs to the user and the machine; it
-///         is released by the operating system when a test host ends, even if it crashes.
+///         time. Each test therefore holds the exclusive <see cref="HardwareLock"/> (a lock file in the temporary
+///         folder, shared with the daemon hardware tests) for its whole run, so the hardware tests of all test hosts
+///         run one after another. The lock belongs to the user and the machine; it is released by the operating system
+///         when a test host ends, even if it crashes.
 ///     </para>
 /// </remarks>
 public sealed class CameraHardwareSmokeTests : IDisposable
@@ -252,70 +253,5 @@ public sealed class CameraHardwareSmokeTests : IDisposable
         Assert.Equal((32, 32), (jpeg.Width, jpeg.Height));
         Assert.True(new FileInfo(png.OutputPath).Length > 0);
         Assert.True(new FileInfo(jpeg.OutputPath).Length > 0);
-    }
-
-    /// <summary>
-    ///     An exclusive lock on a file in the temporary folder, shared by all test hosts of the user.
-    /// </summary>
-    /// <remarks>
-    ///     The share mode <see cref="FileShare.None"/> is a mandatory lock on Windows and an advisory lock on Unix, so
-    ///     either way a second process cannot hold the file at the same time. The operating system releases the lock
-    ///     when the process ends, so a crashed test host cannot leave it behind. The file itself is never deleted,
-    ///     because deleting it would race with a process that is about to open it.
-    /// </remarks>
-    private sealed class HardwareLock : IDisposable
-    {
-        /// <summary>
-        ///     The time to wait for another test host before the test fails.
-        /// </summary>
-        private static readonly TimeSpan WaitLimit = TimeSpan.FromMinutes(10);
-
-        /// <summary>
-        ///     The time to wait between two attempts to take the lock.
-        /// </summary>
-        private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
-
-        /// <summary>
-        ///     The open lock file; closing it releases the lock.
-        /// </summary>
-        private readonly FileStream _stream;
-
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="HardwareLock"/> class and waits for the lock.
-        /// </summary>
-        /// <exception cref="TimeoutException">Another test host held the lock for longer than the wait limit.</exception>
-        public HardwareLock()
-        {
-            var path = Path.Combine(Path.GetTempPath(), "agentvision-hardware-tests.lock");
-            var started = Stopwatch.GetTimestamp();
-
-            while (true)
-            {
-                try
-                {
-                    _stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                    return;
-                }
-                catch (IOException) when (Stopwatch.GetElapsedTime(started) < WaitLimit)
-                {
-                    // Another test host holds the lock; try again shortly
-                    Thread.Sleep(RetryDelay);
-                }
-                catch (IOException exception)
-                {
-                    throw new TimeoutException(
-                        $"Another test host held the hardware test lock file '{path}' for more than {WaitLimit.TotalMinutes:0} minutes.",
-                        exception);
-                }
-            }
-        }
-
-        /// <summary>
-        ///     Releases the lock.
-        /// </summary>
-        public void Dispose()
-        {
-            _stream.Dispose();
-        }
     }
 }

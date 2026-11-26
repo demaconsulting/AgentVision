@@ -19,6 +19,10 @@ derived exceptions.
 - **streamStartTimestamp** (long) and **streaming** (volatile bool): the monotonic timestamp at which streaming
   started, valid once the flag is set. Frames before the flag are warm-up.
 - **disposed** (int): zero while open, one after disposal; changed only with an interlocked exchange.
+- **framesReceived** (long): the number of frames the device delivered while the session was open, warm-up frames
+  included; incremented with an interlocked operation by the device thread and read with an interlocked read.
+- **OpenedAt** (`DateTimeOffset`): the wall-clock time at which the camera was known to be streaming (set when the
+  session starts, and at construction until then).
 - **wakeUp** (manual-reset event): signaled by a frame, a failure, or disposal; never reset and never disposed.
 - **options**, **Camera**, **Format**: the validated options, the camera, and the chosen format.
 
@@ -53,8 +57,13 @@ clears the held frame. It returns after the device has stopped.
 
 **Start** (internal): records the device handle and the start timestamp and sets the streaming flag.
 
-**OnFrameArrived** (internal): the device callback; ignores frames when closed or not yet streaming and frames inside
-the warm-up; otherwise publishes a new `CameraFrame` and signals the event.
+**OnFrameArrived** (internal): the device callback; ignores frames when closed (they are not counted), counts every
+other frame, ignores frames when not yet streaming and frames inside the warm-up; otherwise publishes a new
+`CameraFrame` and signals the event.
+
+**Statistics** (properties): `OpenedAt`, `FramesReceived` (an atomic read of the counter), and `LastFrameAge` (the
+`Age` of the latest published frame, or null before the first one and after disposal). They never wait and take no lock,
+so a host that keeps cameras open for hours can show that a camera is alive without taking a snapshot.
 
 **OnFaulted** (internal): records the first failure and signals the event.
 
@@ -70,4 +79,5 @@ See *Snapshot*. `Dispose` throws nothing of its own; the device handle's `Dispos
 
 #### Callers
 
-`CameraOpener` (creation and callbacks), `CameraSnapper`, and every application that holds a session.
+`CameraOpener` (creation and callbacks), `CameraSnapper`, the `CameraRegistry` of the Daemon subsystem (which reads the
+statistics), and every application that holds a session.

@@ -19,11 +19,13 @@ requirements; it explains how they are realized.
 Local items:
 
 - **AgentVisionCore**: system design for the `DemaConsulting.AgentVision.Core` library, which owns all camera
-  logic. It holds three subsystems: **Cameras** (camera enumeration and streaming; the **CameraEnumerator**,
+  logic. It holds four subsystems: **Cameras** (camera enumeration and streaming; the **CameraEnumerator**,
   **FlashCapCameraSource**, and **FlashCapCameraDevice** units), **Capture** (hot cameras and one-shot snapshots; the
-  **CameraSelector**, **CameraOpener**, **CameraSession**, and **CameraSnapper** units), and **Imaging** (decoding,
-  cropping, and saving pictures; the **FrameDecoder** and **CameraImage** units). Further subsystems and units are
-  added together with the capabilities they provide.
+  **CameraSelector**, **CameraOpener**, **CameraSession**, and **CameraSnapper** units), **Imaging** (decoding,
+  cropping, and saving pictures; the **FrameDecoder** and **CameraImage** units), and **Daemon** (the background daemon
+  that keeps cameras open for other processes, with its protocol and client; the **DaemonEndpoint**,
+  **DaemonProtocol**, **CameraRegistry**, **DaemonRequestHandler**, **DaemonServer**, and **DaemonClient** units).
+  Further subsystems and units are added together with the capabilities they provide.
 - **AgentVisionTool**: system, subsystem, and unit design for all local components of the command-line tool
   (command `agentvision`): the **Cli** subsystem (argument parsing and output, and **HelpCommand**, which answers the
   built-in `help` command), the **SelfTest** subsystem, the **Utilities** subsystem, the **Program** unit, and the
@@ -76,11 +78,13 @@ subsystems, support units, dependencies, inputs, and outputs with the real ones]
 The AgentVisionCore library and the AgentVisionTool tool form a strict two-layer architecture, and every later
 change must preserve it:
 
-- **AgentVisionCore (library)** owns **all camera logic**. It is usable by any .NET application and never
+- **AgentVisionCore (library)** owns **all camera logic**, including the background daemon that keeps cameras open
+  (its server, its protocol, and its client are library features). It is usable by any .NET application and never
   depends on the tool.
 - **AgentVisionTool (command-line tool)** is a **thin front-end only**: argument parsing, console and log output,
-  exit codes, built-in help, self-validation, and calling the library. It contains no camera logic. The tool may
-  depend on the library; the dependency never runs in the other direction.
+  exit codes, built-in help, self-validation, starting its own process as the background daemon host, and calling the
+  library. Starting and hosting its own process is process-level glue, not camera logic: the tool contains no camera
+  logic. The tool may depend on the library; the dependency never runs in the other direction.
 
 New camera capability is therefore added to the library as subsystems and units with their own requirements,
 design, and verification, and the tool only gains the command-line options and output needed to invoke it.
@@ -92,6 +96,7 @@ design, and verification, and the tool only gains the command-line options and o
     - **Cameras/** - camera enumeration and streaming subsystem
     - **Capture/** - hot camera capture subsystem
     - **Imaging/** - picture decoding, cropping, and saving subsystem
+    - **Daemon/** - background daemon subsystem (endpoint, protocol, registry, request handler, server, and client)
   - **DemaConsulting.AgentVision.Tool/** - command-line tool source
     - **Cli/** - command-line interface subsystem, including `HelpCommand.cs` for the built-in help
     - **Help/** - built-in help cards (Markdown with front matter), embedded in the assembly

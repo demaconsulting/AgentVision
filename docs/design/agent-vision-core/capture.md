@@ -73,6 +73,15 @@ refused with `CameraDisconnectedException`, because a camera that was unplugged 
 told the session that streaming had started. Frames that arrive while the device is still being opened are warm-up by
 definition. The default is one second; zero disables it.
 
+**Statistics.** The frame path also increments one atomic counter for every frame of an open session, warm-up frames
+included, so that `FramesReceived`, `OpenedAt`, and `LastFrameAge` of a session can be read at any time without a
+snapshot and without waiting. A host such as the background daemon uses them to show that a camera is alive.
+
+**Shared snapshot steps.** `CameraSnapper` exposes its request validation, its crop-against-format check, and its
+decode, crop, and save step as internal members, and its own `Snap` uses them. The Daemon subsystem calls the same
+members for cameras that are already open, so a picture taken through the daemon passes the same checks and has the
+same bytes as a one-shot snapshot.
+
 **Format policy.** `CameraSelector` ranks the formats that can be converted to a picture. Without a request the
 default is the largest size not above 1920x1080 with at least 15 frames per second, then the highest rate, then JPEG,
 YUYV, NV12, UYVY, RGB24, RGB32, ARGB32, PNG in that order. With a request the nearest size wins, then the frame rate

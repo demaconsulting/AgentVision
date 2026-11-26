@@ -1,0 +1,92 @@
+---
+# DaemonProtocol Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DaemonProtocol unit of the Daemon subsystem (which also owns the request, response, and
+#   error records of the protocol, and the exception types of the daemon)
+# - The unit turns requests and responses into single JSON lines and back, frames the lines on a stream with a size
+#   limit, and defines the version and the part of the format that every version shares
+# - Unit requirements are validated by DaemonProtocolTests.cs, which uses memory streams, so no pipe is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        sections:
+          - title: DaemonProtocol Unit Requirements
+            requirements:
+              - id: AgentVisionCore-DaemonProtocol-LineFraming
+                title: >-
+                  The DaemonProtocol shall write a message as one line of UTF-8 JSON ended by a line feed, with the
+                  documented member names and invariant number formats whatever the culture of the machine, and shall
+                  read the first line of a stream, without its line feed, and nothing after it.
+                justification: |
+                  One message per line is the whole framing, so any program can speak the protocol with a few lines of
+                  code. Numbers must not depend on the language setting of the machine, or a comma could break the JSON.
+                tests:
+                  - DaemonProtocol_WriteAndReadLine_Text_RoundTripsOnStream
+                  - DaemonProtocol_ReadLine_VariousStreams_ReadsFirstLineOnly
+                  - DaemonProtocol_Serialize_Request_UsesDocumentedNames
+                  - DaemonProtocol_Serialize_CommaCulture_FramesPerSecondUsesPoint
+
+              - id: AgentVisionCore-DaemonProtocol-Commands
+                title: >-
+                  The DaemonProtocol shall carry the requests of every command (ping, status, open, close, snap, and
+                  shutdown) with their options, and every kind of response payload, unchanged through a JSON line, and
+                  shall ignore members that it does not know.
+                justification: |
+                  The commands are the whole interface of the daemon. Ignoring unknown members lets a newer client
+                  add an option without breaking an older daemon.
+                tests:
+                  - DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips
+                  - DaemonProtocol_ParseResponse_EveryPayload_RoundTrips
+                  - DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored
+
+              - id: AgentVisionCore-DaemonProtocol-ErrorKinds
+                title: >-
+                  The DaemonProtocol shall carry a failure as a kind and a message, with a kind for every documented
+                  failure, shall treat a kind that it does not know as an internal error, and shall report a line
+                  that is empty, is not JSON, or lacks the envelope or has members of the wrong type with a protocol
+                  exception.
+                justification: |
+                  A program reacts to the kind and a person reads the message. A client of an older version must still
+                  understand an error of a newer daemon, and a malformed line must produce a clear error instead of a
+                  crash or silence.
+                tests:
+                  - DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal
+                  - DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException
+                  - DaemonProtocol_ParseResponse_Malformed_ThrowsProtocolException
+                  - DaemonProtocol_Serialize_NullArguments_ThrowsArgumentNullException
+
+              - id: AgentVisionCore-DaemonProtocol-SizeLimit
+                title: >-
+                  The DaemonProtocol shall read and write lines of up to 65536 bytes and shall refuse a longer line,
+                  also when the peer keeps sending, without keeping the excess in memory.
+                justification: |
+                  A broken or hostile peer must not be able to make the daemon allocate memory without bound. The limit
+                  is far above any real message and is checked while the line is read.
+                tests:
+                  - DaemonProtocol_ReadLine_AtAndAboveLimit_AcceptsLimitAndRejectsMore
+                  - DaemonProtocol_WriteLine_TooLongOrWithLineFeed_ThrowsProtocolException
+
+              - id: AgentVisionCore-DaemonProtocol-Version
+                title: >-
+                  The DaemonProtocol shall name its version in every message, and shall read a request of another
+                  version as its envelope only, because the other members may mean something else in that version.
+                justification: |
+                  The meaning of the options can change between versions. Reading only the envelope of a foreign request
+                  lets the daemon refuse it precisely, without acting on options that it might misunderstand.
+                tests:
+                  - DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope
+
+              - id: AgentVisionCore-DaemonProtocol-FrozenEnvelope
+                title: >-
+                  The DaemonProtocol shall keep the version and command of a request and the version, success flag, and
+                  error of a response readable in every protocol version, and shall read the ping and shutdown requests
+                  in full at any version.
+                justification: |
+                  A daemon of another version must always be recognizable and stoppable, or the user would have to kill
+                  its process. That works only if a part of the format never changes.
+                tests:
+                  - DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed
+                  - DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk

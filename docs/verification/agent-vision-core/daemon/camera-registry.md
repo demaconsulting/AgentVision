@@ -1,0 +1,66 @@
+### CameraRegistry
+
+#### Verification Approach
+
+`CameraRegistry` is verified with unit tests defined in `CameraRegistryTests.cs`. The registry is used directly, over a
+hand-written camera source whose devices stream synthetic pictures by themselves or are driven by hand; no pipe and no
+camera hardware is involved. The concurrency tests start their requests from threads of their own at the same moment
+and count the devices that the source was asked to open. The parallel-open test wraps the source in a gate that lets the
+open of one camera finish only after the other camera opened, so it can only pass when the opens overlap.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures.
+- Twenty simultaneous requests for one camera open one device, and exactly one request reports having opened it.
+- Two cameras open in parallel.
+- A camera that is open is found without listing the devices; a camera that was attached later is found.
+- A failed open leaves nothing open and can be retried; invalid options open nothing.
+- Closing one camera stops only its device; closing everything is idempotent and stops every device once; after the
+  shutdown no camera opens.
+- A failed session is replaced by the next request, and a newer session is never removed by a late eviction.
+- The status shows the format, the index, the open time, the frame count, the age, and the state.
+
+#### Test Scenarios
+
+**CameraRegistry_GetOrOpen_ConcurrentRequestsForOneCamera_OpensOnce**: Twenty requests start together; one device is
+opened and all get the same session. This scenario is tested by the test of the same name.
+
+**CameraRegistry_GetOrOpen_TwoCameras_OpenIndependentlyAndInParallel**: Camera a cannot finish opening until camera b
+has opened; both open. This scenario is tested by the test of the same name.
+
+**CameraRegistry_GetOrOpen_AlreadyOpen_ReturnsSameSessionWithoutEnumerating**: Asking again, by index and by name,
+returns the open session and the source is not asked for its cameras again.
+**CameraRegistry_GetOrOpen_ByName_ReportsIndexOfTheListing**: The index of a camera opened by name is its place in the
+list. **CameraRegistry_GetOrOpen_CameraAttachedLater_IsFoundAfterListRefresh**: A camera attached after the list was
+cached is found. **CameraRegistry_GetOrOpen_UnknownOrEmptySelector_ThrowsDocumentedExceptions**: An unknown camera, an
+empty selector, and a null selector give their exceptions. Each scenario is tested by the test of the same name.
+
+**CameraRegistry_GetOrOpen_AlreadyOpenWithOtherOptions_KeepsFirstFormat**: A camera that is open keeps its format when
+asked with another size. **CameraRegistry_GetOrOpen_OpenFails_LeavesNothingOpenAndCanRetry**: A failed open leaves no
+session and a later open works. **CameraRegistry_GetOrOpen_InvalidOptions_ThrowsAndOpensNothing**: A negative width
+opens nothing. Each scenario is tested by the test of the same name.
+
+**CameraRegistry_Close_OneOfTwoCameras_LeavesOtherStreaming**,
+**CameraRegistry_Close_NotOpenOrUnknown_ReturnsNullOrThrows**, **CameraRegistry_Close_ThenGetOrOpen_OpensANewSession**,
+and **CameraRegistry_CloseAll_TwiceWithTwoCameras_ClosesOnceAndSecondIsEmpty**: Closing one camera, a camera that is not
+open or unknown, reopening, and closing all twice behave as the criteria say. Each scenario is tested by the test of the
+same name.
+
+**CameraRegistry_Shutdown_OpenCameras_ClosesThemAndRefusesNewOnes** and
+**CameraRegistry_Dispose_OpenCamera_StopsDevice**: The shutdown closes both cameras once, a second shutdown closes
+nothing, and a later open gives an object-disposed exception; disposing stops the device. Each scenario is tested by the
+test of the same name.
+
+**CameraRegistry_Evict_FaultedSession_NextGetOrOpenOpensAgain**: After a device failure and an eviction the next request
+opens a new device and the old one was stopped once. **CameraRegistry_Evict_ReplacedSession_KeepsTheNewSession**:
+Evicting an old session again does not remove its replacement. Each scenario is tested by the test of the same name.
+
+**CameraRegistry_GetStatus_StreamingCamera_ReportsOpenedAtFramesAndAge**,
+**CameraRegistry_GetStatus_NoFrameYet_StateStartingAndNoAge**, and
+**CameraRegistry_GetStatus_FramesStopped_StateStale**: A streaming camera shows its details and the state `streaming`, a
+camera without a frame is `starting` with no age, and a camera whose only frame is older than a short stale-frame
+timeout is `stale`. Each scenario is tested by the test of the same name.

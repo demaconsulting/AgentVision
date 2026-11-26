@@ -18,10 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.Versioning;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
@@ -475,6 +477,141 @@ public class AgentVisionCoreTests
         Assert.Equal((24, 16), (result.Width, result.Height));
         Assert.True(File.Exists(request.OutputPath));
         Assert.True(source.LastDevice.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test the product promise of the daemon: after a camera is opened, a snap does not open it again.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening()
+    {
+        // Arrange: a daemon over a streaming camera, with the camera opened through the client
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: snap three times, the last one cropped
+        var first = daemon.Client.Snap(new SnapRequest("0", folder.File("1.png")));
+        var second = daemon.Client.Snap(new SnapRequest("0", folder.File("2.jpg")));
+        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png")) { Crop = new CropRectangle(0, 0, 16, 16) });
+
+        // Assert: the camera was opened once, no snap had to open it, and the crop was applied
+        Assert.Single(daemon.Source.Devices);
+        Assert.All(new[] { first, second, third }, result => Assert.False(result.OpenedNow));
+        Assert.Equal((64, 48), (first.Width, first.Height));
+        Assert.Equal((16, 16), (third.Width, third.Height));
+    }
+
+    /// <summary>
+    ///     Test the wire protocol of the daemon as another program would use it: one JSON line out, one JSON line in,
+    ///     with a version, and a refusal of another version.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion()
+    {
+        // Arrange: a daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: send hand-written lines
+        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"ping\"}");
+        var other = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"status\"}");
+
+        // Assert: the answers are single JSON lines that carry the version, and the other version is refused
+        Assert.StartsWith("{\"v\":1,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.Contains("\"processId\":" + Environment.ProcessId, ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the daemon is reachable only through a per-user pipe that only the current user may use.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly()
+    {
+        // Arrange / Act: the endpoints of two users, and of the same user with an instance
+        var alice = new DaemonEndpoint(userName: "alice");
+        var bob = new DaemonEndpoint(userName: "bob");
+        var aliceInstance = new DaemonEndpoint("work", userName: "alice");
+
+        // Assert: every user and instance has its own pipe, and both ends of the pipe require the current user
+        Assert.Equal(3, new[] { alice.PipeName, bob.PipeName, aliceInstance.PipeName }.Distinct().Count());
+        Assert.True(DaemonServer.ServerPipeOptions.HasFlag(PipeOptions.CurrentUserOnly));
+        Assert.True(DaemonClient.ClientPipeOptions.HasFlag(PipeOptions.CurrentUserOnly));
+    }
+
+    /// <summary>
+    ///     Test that many clients are served at the same time and that a bad request does not stop the daemon.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_DaemonConcurrency_ManyClientsAndBadRequest_AllServedAndDaemonSurvives()
+    {
+        // Arrange: a daemon with two cameras, and 16 snaps that start together
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        using var start = new ManualResetEventSlim(false);
+        var snaps = Enumerable.Range(0, 16)
+            .Select(index => Task.Factory.StartNew(
+                () =>
+                {
+                    start.Wait(TimeSpan.FromSeconds(30));
+                    return daemon.Client.Snap(new SnapRequest(index % 2 == 0 ? "Alpha" : "Beta", folder.File($"{index}.png"))
+                    {
+                        Options = TestCameras.QuickOptions()
+                    });
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default))
+            .ToList();
+
+        // Act: release them, then send a request that fails
+        start.Set();
+        var results = await Task.WhenAll(snaps).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        var failure = Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("9", folder.File("x.png"))));
+        var stillAnswers = daemon.Client.Ping();
+
+        // Assert: every snap was served, the failure carries its kind, and the daemon still answers
+        Assert.Equal(16, results.Length);
+        Assert.Equal(DaemonErrorKind.CameraNotFound, failure.Kind);
+        Assert.Equal(Environment.ProcessId, stillAnswers.ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that one daemon runs per endpoint and that the leftovers of a crashed daemon do not block the next one.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts()
+    {
+        // Arrange: an endpoint with a stale lock file, served by a first daemon
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        await File.WriteAllTextAsync(endpoint.LockFilePath, string.Empty, TestContext.Current.CancellationToken);
+        var first = new DaemonServer(TestCameras.StreamingSource(), endpoint);
+        using var cancel = new CancellationTokenSource();
+        var firstRun = first.RunAsync(cancel.Token);
+        var second = new DaemonServer(
+            TestCameras.StreamingSource(),
+            endpoint,
+            new DaemonServerOptions { LockPatience = TimeSpan.FromMilliseconds(50) });
+
+        // Act: start the second daemon while the first lives, stop the first, and start a third
+        var secondOutcome = await second.RunAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        var pingFirst = new DaemonClient(endpoint).Ping();
+        await cancel.CancelAsync();
+        await firstRun.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        var third = new DaemonServer(TestCameras.StreamingSource(), endpoint);
+        using var cancelThird = new CancellationTokenSource();
+        var thirdRun = third.RunAsync(cancelThird.Token);
+        var pingThird = new DaemonClient(endpoint).Ping();
+        await cancelThird.CancelAsync();
+        var thirdOutcome = await thirdRun.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        // Assert: the second stepped aside, the first answered, and a new daemon started after the first ended
+        Assert.Equal(DaemonRunOutcome.AlreadyRunning, secondOutcome);
+        Assert.Equal(Environment.ProcessId, pingFirst.ProcessId);
+        Assert.Equal(Environment.ProcessId, pingThird.ProcessId);
+        Assert.Equal(DaemonRunOutcome.Stopped, thirdOutcome);
     }
 
     /// <summary>

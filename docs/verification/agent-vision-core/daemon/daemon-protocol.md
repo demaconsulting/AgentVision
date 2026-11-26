@@ -1,0 +1,68 @@
+### DaemonProtocol
+
+#### Verification Approach
+
+`DaemonProtocol` is verified with unit tests defined in `DaemonProtocolTests.cs`. The tests write and read messages as
+text and run the line framing on memory streams, so no pipe is involved. Requests of every command are produced as test
+data; the culture test switches the current culture to one that writes decimals with a comma and restores it.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures.
+- Every request and every response payload survives its JSON line unchanged, and the line has no line feed.
+- Malformed input (empty, not JSON, not an object, a missing or mistyped envelope, members of the wrong type) is a
+  protocol exception, and unknown members are ignored.
+- A request of another version is read as its envelope only, except ping and shutdown, which are read in full.
+- Numbers use a point whatever the culture.
+- A line of exactly 65536 bytes is read, a longer one is refused, and a line with a line feed cannot be written.
+
+#### Test Scenarios
+
+**DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips**: A request of each of the six commands, with the options it
+uses (including a path with quotes), is written and read back equal. This scenario is tested by the test of the same
+name.
+
+**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v`, `cmd`, `camera`, `fps`, and `warmupMs`, and
+leaves out the members that are null. This scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
+
+**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Responses with a ping, status, open, close, snap, and error
+payload are written and read back. This scenario is tested by `DaemonProtocol_ParseResponse_EveryPayload_RoundTrips`.
+
+**DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind maps to its camel-case text and
+back; an unknown text and a number are internal errors. This scenario is tested by
+`DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal`.
+
+**DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException**: Thirteen malformed lines each give a protocol
+exception. This scenario is tested by `DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException`.
+**DaemonProtocol_ParseResponse_Malformed_ThrowsProtocolException**: An empty line, text that is not JSON, and a response
+with a mistyped member are refused. This scenario is tested by the test of the same name.
+
+**DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored**: A request with members from the future is read. This scenario
+is tested by `DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored`.
+
+**DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope**: A version 2 snap whose crop has another type is read as
+its envelope only. This scenario is tested by `DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope`.
+
+**DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed**: Ping and shutdown at version 99 are read in full.
+**DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk**: The envelope of a response with an unknown
+payload is read, and invalid lines are refused. Each scenario is tested by the test of the same name.
+
+**DaemonProtocol_Serialize_CommaCulture_FramesPerSecondUsesPoint**: Under a culture that writes `29,97`, the line has
+`29.97` and a line with `29.97` is read as that number. This scenario is tested by the test of the same name.
+
+**DaemonProtocol_WriteAndReadLine_Text_RoundTripsOnStream**: A line with non-ASCII characters is written with one line
+feed and read back. **DaemonProtocol_ReadLine_VariousStreams_ReadsFirstLineOnly**: Only the first line is read, a
+carriage return is dropped, an unterminated line is returned, and an empty stream gives nothing. Each scenario is tested
+by the test of the same name.
+
+**DaemonProtocol_ReadLine_AtAndAboveLimit_AcceptsLimitAndRejectsMore**: A line of 65536 bytes is read; 65537 bytes, and
+a line three times as long, are refused with a message that names the limit.
+**DaemonProtocol_WriteLine_TooLongOrWithLineFeed_ThrowsProtocolException**: Neither a too long line nor one with a line
+feed is written. Each scenario is tested by the test of the same name.
+
+**DaemonProtocol_Serialize_NullArguments_ThrowsArgumentNullException**: Null requests, responses, and lines are
+rejected. This scenario is tested by the test of the same name.

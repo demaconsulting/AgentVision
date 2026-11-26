@@ -391,4 +391,57 @@ public class CameraSessionTests
         // Act / Assert: decoding fails with invalid data
         Assert.Throws<InvalidDataException>(frame.ToImage);
     }
+
+    /// <summary>
+    ///     Test that the statistics count every frame, warm-up frames included, and that the age of the latest served
+    ///     frame is unknown before the first one.
+    /// </summary>
+    [Fact]
+    public void CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst()
+    {
+        // Arrange: a session with a long warm-up, so that the first frames are discarded
+        var before = DateTimeOffset.UtcNow;
+        var source = TestCameras.Source();
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.FromHours(1) };
+        using var session = new CameraOpener(source).Open("0", options);
+
+        // Act: deliver three frames that the warm-up discards
+        foreach (var index in new long[] { 1, 2, 3 })
+        {
+            source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(index));
+        }
+
+        // Assert: the frames are counted, no frame is served yet, and the camera was opened just now
+        Assert.Equal(3, session.FramesReceived);
+        Assert.Null(session.LastFrameAge);
+        Assert.False(session.IsReady);
+        Assert.True(session.OpenedAt >= before && session.OpenedAt <= DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>
+    ///     Test that the age of the latest frame is reported once a frame is served, and that the statistics stop
+    ///     after the session is closed.
+    /// </summary>
+    [Fact]
+    public void CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen()
+    {
+        // Arrange: a session without warm-up that received two frames
+        var source = TestCameras.Source();
+        var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
+
+        // Act: read the statistics, dispose, and deliver a late frame
+        var age = session.LastFrameAge;
+        var frames = session.FramesReceived;
+        session.Dispose();
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(3));
+
+        // Assert: the age was known and small, the count was two, and neither moved after the disposal
+        Assert.NotNull(age);
+        Assert.True(age >= TimeSpan.Zero);
+        Assert.Equal(2, frames);
+        Assert.Equal(2, session.FramesReceived);
+        Assert.Null(session.LastFrameAge);
+    }
 }

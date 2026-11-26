@@ -1,0 +1,75 @@
+### DaemonRequestHandler
+
+![Daemon Structure](DaemonView.svg)
+
+#### Purpose
+
+`DaemonRequestHandler` is the whole behavior of the daemon with the transport taken away: it turns one `DaemonRequest`
+into one `DaemonResponse`. It performs no input or output of its own (besides the picture file of a snap), so every
+command can be tested with fake cameras and without a pipe. It never throws for a failed request: every expected failure
+becomes an error response with a precise kind, and a catch-all at the request boundary turns anything else into an
+`internal` error, so that one bad request can never stop the daemon. It is also what guarantees that a picture taken
+through the daemon is identical to a one-shot snapshot, because it uses the same validation, crop check, and
+decode, crop, and save steps as `CameraSnapper`.
+
+#### Data Model
+
+- **registry** (`CameraRegistry`): the open cameras.
+- **log** (`Action<string>?`): receives one line for every unexpected failure.
+- **startedAt** (`DateTimeOffset`): the time the handler (and so the daemon) started.
+- **shutdownRequested** (int, read through `ShutdownRequested`): set once by a shutdown request; the transport stops
+  after it has delivered the answer.
+
+#### Key Methods
+
+**Handle**: Handles one request.
+
+- *Preconditions*: the request is not null.
+- *Postconditions*: returns a response; never throws except for a null argument or an out-of-memory condition.
+- *Algorithm*: refuse a request of another protocol version (a `protocolVersion` error) unless the command is `ping` or
+  `shutdown`; dispatch by command; map any exception to an error response (see *Error Handling*).
+
+**Ping** and **Status**: Answer with the version, process id, and start time, and (for status) the open cameras from the
+registry, each with its format, index, open time, frames received, last frame age in seconds, and state.
+
+**Open**: Requires `camera`. Builds the options (the defaults, with the width, height, frame rate, and warm-up of the
+request), gets or opens the camera, and for a camera that was just opened waits for its first frame, so that the answer
+means "ready". A camera that fails before its first frame is evicted. A camera that was already open is reported as it
+is (`alreadyOpen`), and the new options are ignored.
+
+**Close**: With `all`, closes every camera and always succeeds; with `camera`, closes that camera and reports a camera
+that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, or neither, is an invalid request.
+
+**Snap**: Requires `camera` and an absolute `output`.
+
+- *Algorithm*:
+  1. Validate everything that needs no camera with `CameraSnapper.ValidateRequest` (options, output path and extension
+     and folder, crop values), and the absolute path, before anything is opened.
+  2. Get or open the camera, and check the crop against the format that the session really streams in.
+  3. Take the newest frame. When the session of an already open camera reports `CameraDisconnectedException`, evict it
+     and open the camera again once; when a session cannot deliver a frame (timeout or disconnect), evict it, as the
+     one-shot snapshot would close its camera.
+  4. Decode, crop, and save with `CameraSnapper.SaveFrame`.
+  5. Answer with the file as requested, its size, the camera, and whether the snap had to open the camera.
+
+**Shutdown**: Marks the shutdown as requested, shuts the registry down (closing every camera and refusing new ones), and
+answers with the cameras that were closed.
+
+#### Error Handling
+
+The mapping is by exception type, most specific first: `CameraNotFoundException` to `cameraNotFound`,
+`CameraOpenException` to `cameraOpen`, `CameraTimeoutException` to `cameraTimeout`, `CameraDisconnectedException` and
+`ObjectDisposedException` to `cameraDisconnected`, `ArgumentException` (including `ArgumentOutOfRangeException`) to
+`invalidRequest` with the parameter-name suffix removed from the message, `InvalidDataException` to `image`,
+`IOException` (including `DirectoryNotFoundException`) and `UnauthorizedAccessException` to `io`, and anything else to
+`internal`, which is also logged with its full text. An unknown command is an `invalidRequest` that lists the commands.
+
+#### Dependencies
+
+- **CameraRegistry**, **DaemonProtocol** (the records and error kinds).
+- **CameraSnapper** (the shared steps and `SnapRequest`), **CameraSession**, **CameraFrame**, **CameraOpenOptions**, and
+  the exceptions of the Capture subsystem; **CameraInfo** and **CameraFormat** of the Cameras subsystem.
+
+#### Callers
+
+`DaemonServer` (one call per client request) and the tests.

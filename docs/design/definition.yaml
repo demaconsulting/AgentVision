@@ -5,6 +5,7 @@ resource-path:
   - docs/design/agent-vision-core
   - docs/design/agent-vision-core/cameras
   - docs/design/agent-vision-core/capture
+  - docs/design/agent-vision-core/daemon
   - docs/design/agent-vision-core/imaging
   - docs/design/agent-vision-tool
   - docs/design/agent-vision-tool/cli
@@ -28,6 +29,13 @@ input-files:
   - docs/design/agent-vision-core/capture/camera-opener.md
   - docs/design/agent-vision-core/capture/camera-session.md
   - docs/design/agent-vision-core/capture/camera-snapper.md
+  - docs/design/agent-vision-core/daemon.md
+  - docs/design/agent-vision-core/daemon/daemon-endpoint.md
+  - docs/design/agent-vision-core/daemon/daemon-protocol.md
+  - docs/design/agent-vision-core/daemon/camera-registry.md
+  - docs/design/agent-vision-core/daemon/daemon-request-handler.md
+  - docs/design/agent-vision-core/daemon/daemon-server.md
+  - docs/design/agent-vision-core/daemon/daemon-client.md
   - docs/design/agent-vision-core/imaging.md
   - docs/design/agent-vision-core/imaging/camera-image.md
   - docs/design/agent-vision-core/imaging/frame-decoder.md

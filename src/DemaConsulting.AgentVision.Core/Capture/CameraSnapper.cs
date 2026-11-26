@@ -129,12 +129,45 @@ public sealed class CameraSnapper
     /// </remarks>
     public SnapResult Snap(SnapRequest request)
     {
+        // Step 1: everything that does not need the camera
+        ValidateRequest(request);
+
+        // Step 2: choose the camera and the format now, so that a crop outside the picture fails before the warm-up
+        var cameras = new CameraEnumerator(_source).Enumerate();
+        var camera = CameraSelector.SelectCamera(cameras, request.Camera);
+        var format = CameraSelector.SelectFormat(camera, request.Options);
+        CheckCropFitsFormat(request, camera, format);
+
+        // Step 3: open, take one frame, and always close the camera
+        using var session = new CameraOpener(_source).Open(camera, request.Options);
+        var frame = session.Snapshot();
+
+        // Step 4: decode, crop against the real size (the camera may deliver another size than it announced), save
+        var (width, height) = SaveFrame(frame, request.Crop, request.OutputPath);
+
+        return new SnapResult(request.OutputPath, width, height, camera, session.Format);
+    }
+
+    /// <summary>
+    ///     Checks everything about a request that does not need a camera.
+    /// </summary>
+    /// <param name="request">The request to check.</param>
+    /// <exception cref="ArgumentNullException">Thrown when the request or one of its values is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the output path is empty or its extension is not supported.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option or the crop is not valid.</exception>
+    /// <exception cref="DirectoryNotFoundException">Thrown when the folder of the output path does not exist.</exception>
+    /// <remarks>
+    ///     The step is shared with the background daemon (<c>DaemonRequestHandler</c>), so that a picture that is
+    ///     taken through the daemon is validated by exactly the rules of the one-shot snapshot. It touches no
+    ///     camera and writes nothing.
+    /// </remarks>
+    internal static void ValidateRequest(SnapRequest request)
+    {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Camera);
         ArgumentNullException.ThrowIfNull(request.OutputPath);
         ArgumentNullException.ThrowIfNull(request.Options);
 
-        // Step 1: everything that does not need the camera
         request.Options.Validate(nameof(request));
         ValidateOutputPath(request.OutputPath);
         if (request.Crop is { } crop && (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0))
@@ -144,11 +177,21 @@ public sealed class CameraSnapper
                 $"The crop area {crop} (x,y,width,height) is not valid: x and y must not be negative and " +
                 "width and height must be positive.");
         }
+    }
 
-        // Step 2: choose the camera and the format now, so that a crop outside the picture fails before the warm-up
-        var cameras = new CameraEnumerator(_source).Enumerate();
-        var camera = CameraSelector.SelectCamera(cameras, request.Camera);
-        var format = CameraSelector.SelectFormat(camera, request.Options);
+    /// <summary>
+    ///     Checks that the crop of a request fits inside the picture that a camera delivers in a format.
+    /// </summary>
+    /// <param name="request">The request whose crop is checked; no crop always fits.</param>
+    /// <param name="camera">The camera, for the message.</param>
+    /// <param name="format">The format that the camera streams in.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the crop reaches past the picture.</exception>
+    /// <remarks>
+    ///     Shared with the background daemon, which checks against the format of the camera that is already open.
+    ///     The check is against the announced size; <see cref="SaveFrame"/> checks again against the real one.
+    /// </remarks>
+    internal static void CheckCropFitsFormat(SnapRequest request, CameraInfo camera, CameraFormat format)
+    {
         if (request.Crop is { } area
             && ((long)area.X + area.Width > format.Width || (long)area.Y + area.Height > format.Height))
         {
@@ -157,18 +200,31 @@ public sealed class CameraSnapper
                 $"The crop area {area} (x,y,width,height) does not fit inside the {format.Width}x{format.Height} " +
                 $"picture that camera '{camera.Name}' will deliver. Choose a smaller area or another size.");
         }
+    }
 
-        // Step 3: open, take one frame, and always close the camera
-        using var session = new CameraOpener(_source).Open(camera, request.Options);
-        var frame = session.Snapshot();
-
-        // Step 4: decode, crop against the real size (the camera may deliver another size than it announced), save
+    /// <summary>
+    ///     Decodes a frame, keeps the requested region, and saves it as the file that the extension names.
+    /// </summary>
+    /// <param name="frame">The frame to save.</param>
+    /// <param name="crop">The region to keep, or <see langword="null"/> for the whole frame.</param>
+    /// <param name="outputPath">The file to write; an existing file is overwritten.</param>
+    /// <returns>The width and height of the saved picture in pixels.</returns>
+    /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the crop does not fit the decoded frame.</exception>
+    /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
+    /// <remarks>
+    ///     The crop is applied to the real decoded size, because a camera can deliver another size than it
+    ///     announced. Shared with the background daemon, so that decoding, cropping, and saving are identical
+    ///     whether a picture comes from a camera that was just opened or from one that has been hot for hours.
+    /// </remarks>
+    internal static (int Width, int Height) SaveFrame(CameraFrame frame, CropRectangle? crop, string outputPath)
+    {
         using var image = frame.ToImage();
-        using var cropped = request.Crop is { } region ? image.Crop(region) : null;
+        using var cropped = crop is { } region ? image.Crop(region) : null;
         var result = cropped ?? image;
-        result.Save(request.OutputPath);
-
-        return new SnapResult(request.OutputPath, result.Width, result.Height, camera, session.Format);
+        result.Save(outputPath);
+        return (result.Width, result.Height);
     }
 
     /// <summary>

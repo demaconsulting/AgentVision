@@ -1,0 +1,75 @@
+---
+# DaemonEndpoint Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DaemonEndpoint unit of the Daemon subsystem
+# - The unit names the places where one daemon lives (its pipe, its lock file, and its log file) for one user and an
+#   optional instance, tells whether a daemon holds its lock, and takes that lock for a daemon that starts
+# - Unit requirements are validated by DaemonEndpointTests.cs, which uses temporary folders and never the daemon of a
+#   real user
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        sections:
+          - title: DaemonEndpoint Unit Requirements
+            requirements:
+              - id: AgentVisionCore-DaemonEndpoint-PerUser
+                title: >-
+                  The DaemonEndpoint shall give two different users two different pipe names, one user always the same
+                  name, and shall keep the name short and made of letters, digits, hyphens, and underscores, also for
+                  user names that are long or contain other characters.
+                justification: |
+                  The pipe name is what separates the daemon of one user from the daemon of another on the same machine.
+                  It must be stable for a user so that the client finds the daemon, unique per user even after unsafe
+                  characters are replaced, and short enough for the path of a Unix socket.
+                tests:
+                  - DaemonEndpoint_Constructor_DifferentUsers_DifferentPipeNames
+                  - DaemonEndpoint_Constructor_SameUser_SamePipeName
+                  - DaemonEndpoint_Constructor_UnsafeUserName_SanitizedAndStillUnique
+                  - DaemonEndpoint_Constructor_LongUserAndInstance_NameStaysShort
+
+              - id: AgentVisionCore-DaemonEndpoint-Instance
+                title: >-
+                  The DaemonEndpoint shall let an instance name, given directly or through the AGENTVISION_INSTANCE
+                  environment variable, select an independent daemon of the same user with its own pipe, lock file, and
+                  log file, shall accept only names of 1 to 32 letters, digits, hyphens, and underscores, and shall
+                  report an invalid name instead of ignoring it.
+                justification: |
+                  A user, and above all the test suite, needs several independent daemons side by side. The name ends up
+                  in file names and pipe names, so only safe characters are accepted, and a wrong value in the
+                  environment is reported because ignoring it would silently start or stop the wrong daemon.
+                tests:
+                  - DaemonEndpoint_Constructor_Instance_AppendedToEveryName
+                  - DaemonEndpoint_Constructor_InvalidInstance_ThrowsArgumentException
+                  - DaemonEndpoint_Constructor_LongestInstance_Accepted
+                  - DaemonEndpoint_Default_InstanceVariable_SelectsInstance
+                  - DaemonEndpoint_Default_InvalidInstanceVariable_ThrowsArgumentException
+
+              - id: AgentVisionCore-DaemonEndpoint-Paths
+                title: >-
+                  The DaemonEndpoint shall place the lock file and the log file of a daemon in a state folder, by
+                  default the per-user application data folder, and shall reject an empty state folder or user name.
+                justification: |
+                  The files must be in a place that belongs to the user, so that they are private and survive restarts,
+                  and tests must be able to move them to a temporary folder so that they never touch a real daemon.
+                tests:
+                  - DaemonEndpoint_Paths_StateFolder_ContainLockAndLogFiles
+                  - DaemonEndpoint_Constructor_EmptyStateFolderOrUser_ThrowsArgumentException
+
+              - id: AgentVisionCore-DaemonEndpoint-LockProbe
+                title: >-
+                  The DaemonEndpoint shall tell, without creating any file, whether a process holds the lock of its
+                  daemon, shall let only one process take that lock at a time, and shall remove a leftover socket file
+                  only for the process that owns the lock.
+                justification: |
+                  The lock is the one authority for "a daemon runs": the operating system releases it when the process
+                  ends, however it ends, so it is never stale, unlike a pipe or socket file. Removing a socket file is
+                  only safe for the owner of the lock, because the socket of a live daemon must never be removed.
+                tests:
+                  - DaemonEndpoint_IsDaemonLockHeld_NoFile_FalseAndCreatesNothing
+                  - DaemonEndpoint_IsDaemonLockHeld_HeldThenReleased_TrueThenFalse
+                  - DaemonEndpoint_TryAcquireLock_AlreadyHeld_ReturnsNullAndFolderIsCreated
+                  - DaemonEndpoint_RemoveStaleSocket_OwnedLock_RemovesLeftoverFileOnUnix
+                  - DaemonEndpoint_RemoveStaleSocket_NullLock_ThrowsArgumentNullException

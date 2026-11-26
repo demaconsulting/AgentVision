@@ -1,0 +1,28 @@
+package AgentVisionCore_DaemonRequestHandler {
+    private import SoftwareItemMetadata::*;
+
+    part def DaemonRequestHandler {
+        doc /* Turns one request of the daemon protocol into one response with no input or output of its own: answers ping, status, open, close, snap, and shutdown, takes pictures with the steps of the one-shot snapshot, and turns every failure of a request into an error response. */
+
+        metadata info : SoftwareInfo {
+            sourceFiles = ("src/DemaConsulting.AgentVision.Core/Daemon/DaemonRequestHandler.cs");
+            testFiles = ("test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonRequestHandlerTests.cs");
+            designFiles = ("docs/design/agent-vision-core/daemon/daemon-request-handler.md");
+            verificationFiles = ("docs/verification/agent-vision-core/daemon/daemon-request-handler.md");
+            requirementFiles = ("docs/reqstream/agent-vision-core/daemon/daemon-request-handler.yaml");
+        }
+    }
+
+    // The handler reads the requests and writes the responses of the protocol.
+    dependency DaemonRequestHandlerUsesDaemonProtocol from DaemonRequestHandler to AgentVisionCore_DaemonProtocol::DaemonProtocol;
+
+    // Every camera operation goes through the registry of open cameras.
+    dependency DaemonRequestHandlerUsesCameraRegistry from DaemonRequestHandler to AgentVisionCore_CameraRegistry::CameraRegistry;
+
+    // A picture is validated, cropped, and saved with the shared steps of the one-shot snapshot, so it is identical.
+    dependency DaemonRequestHandlerUsesCameraSnapper from DaemonRequestHandler to AgentVisionCore_CameraSnapper::CameraSnapper;
+
+    // The failures of the sessions and the frames are mapped to error kinds.
+    dependency DaemonRequestHandlerUsesCameraSession from DaemonRequestHandler to AgentVisionCore_CameraSession::CameraSession;
+    dependency DaemonRequestHandlerUsesCameraEnumerator from DaemonRequestHandler to AgentVisionCore_CameraEnumerator::CameraEnumerator;
+}

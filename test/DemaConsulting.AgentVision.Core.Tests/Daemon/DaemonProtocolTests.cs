@@ -1,0 +1,423 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using System.Globalization;
+using System.Text;
+using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Imaging;
+
+namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
+
+/// <summary>
+///     Unit tests for <see cref="DaemonProtocol"/>: the JSON lines, the version, the envelope, and the framing on a
+///     stream. No pipe is involved: the framing runs on memory streams.
+/// </summary>
+public class DaemonProtocolTests
+{
+    /// <summary>
+    ///     Gets one request for every command, with the options that the command uses.
+    /// </summary>
+    public static TheoryData<DaemonRequest> RequestsOfEveryCommand =>
+        new()
+        {
+            new DaemonRequest { Command = DaemonProtocol.PingCommand },
+            new DaemonRequest { Command = DaemonProtocol.StatusCommand },
+            new DaemonRequest
+            {
+                Command = DaemonProtocol.OpenCommand,
+                Camera = "Integrated Webcam",
+                Width = 1280,
+                Height = 720,
+                FramesPerSecond = 29.97,
+                WarmUpMilliseconds = 500
+            },
+            new DaemonRequest { Command = DaemonProtocol.CloseCommand, Camera = "1" },
+            new DaemonRequest { Command = DaemonProtocol.CloseCommand, All = true },
+            new DaemonRequest
+            {
+                Command = DaemonProtocol.SnapCommand,
+                Camera = "0",
+                Output = "C:\\pictures\\a \"quoted\" name.png",
+                Crop = new CropRectangle(10, 20, 30, 40)
+            },
+            new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
+        };
+
+    /// <summary>
+    ///     Test that every request survives the trip through its JSON line unchanged.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    [Theory]
+    [MemberData(nameof(RequestsOfEveryCommand))]
+    public void DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips(DaemonRequest request)
+    {
+        // Arrange / Act: write and read the request
+        var line = DaemonProtocol.Serialize(request);
+        var parsed = DaemonProtocol.ParseRequest(line);
+
+        // Assert: all members are preserved, and the text is one line
+        Assert.Equal(request, parsed);
+        Assert.DoesNotContain('\n', line);
+    }
+
+    /// <summary>
+    ///     Test the wire format of a request: the short envelope names and the camel-case option names.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_Serialize_Request_UsesDocumentedNames()
+    {
+        // Arrange: a request that uses every option
+        var request = new DaemonRequest
+        {
+            Command = DaemonProtocol.OpenCommand,
+            Camera = "0",
+            Width = 640,
+            Height = 480,
+            FramesPerSecond = 30,
+            WarmUpMilliseconds = 250
+        };
+
+        // Act: write it
+        var line = DaemonProtocol.Serialize(request);
+
+        // Assert: the names are the ones of the protocol, and null members are left out
+        Assert.Contains("\"v\":1", line, StringComparison.Ordinal);
+        Assert.Contains("\"cmd\":\"open\"", line, StringComparison.Ordinal);
+        Assert.Contains("\"camera\":\"0\"", line, StringComparison.Ordinal);
+        Assert.Contains("\"fps\":30", line, StringComparison.Ordinal);
+        Assert.Contains("\"warmupMs\":250", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("output", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a response with every kind of payload survives the trip through its JSON line.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseResponse_EveryPayload_RoundTrips()
+    {
+        // Arrange: one response per payload kind
+        var format = new CameraFormat(64, 48, "JPEG", 30);
+        var summary = new DaemonCameraSummary(1, "Fake:a", "Alpha", "Fake", format);
+        var started = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var responses = new[]
+        {
+            new DaemonResponse { Ok = true, Ping = new DaemonPingResult(1, 42, started) },
+            new DaemonResponse
+            {
+                Ok = true,
+                Status = new DaemonStatusResult(
+                    1,
+                    42,
+                    started,
+                    [new DaemonCameraStatus(summary, started, 123, 0.25, "streaming")])
+            },
+            new DaemonResponse { Ok = true, Open = new DaemonOpenResult(summary, true) },
+            new DaemonResponse { Ok = true, Close = new DaemonCloseResult([summary]) },
+            new DaemonResponse { Ok = true, Snap = new DaemonSnapResult("C:\\a.png", 20, 16, summary, false) },
+            DaemonResponse.Failure(DaemonErrorKind.CameraNotFound, "Camera 'x' was not found.")
+        };
+
+        foreach (var response in responses)
+        {
+            // Act: write and read
+            var line = DaemonProtocol.Serialize(response);
+            var parsed = DaemonProtocol.ParseResponse(line);
+
+            // Assert: the envelope and the payload that was set are preserved
+            Assert.Equal(response.Ok, parsed.Ok);
+            Assert.Equal(response.Version, parsed.Version);
+            Assert.Equal(response.Error, parsed.Error);
+            Assert.Equal(response.Ping, parsed.Ping);
+            Assert.Equal(response.Open, parsed.Open);
+            Assert.Equal(response.Snap, parsed.Snap);
+            Assert.Equal(response.Status?.Cameras.Count, parsed.Status?.Cameras.Count);
+            Assert.Equal(response.Close?.Closed.Count, parsed.Close?.Closed.Count);
+            Assert.DoesNotContain('\n', line);
+        }
+    }
+
+    /// <summary>
+    ///     Test that every error kind is written as its camel-case name and read back, and that an unknown kind is
+    ///     an internal error.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal()
+    {
+        // Arrange / Act / Assert: each defined kind maps to text and back
+        foreach (var kind in Enum.GetValues<DaemonErrorKind>())
+        {
+            var error = DaemonError.Create(kind, "message");
+            Assert.Equal(char.ToLowerInvariant(kind.ToString()[0]) + kind.ToString()[1..], error.Kind);
+            Assert.Equal(kind, error.ErrorKind);
+        }
+
+        // A kind that a newer daemon invented, and a numeric one, are not trusted
+        Assert.Equal(DaemonErrorKind.Internal, new DaemonError("somethingNew", "m").ErrorKind);
+        Assert.Equal(DaemonErrorKind.Internal, new DaemonError("99", "m").ErrorKind);
+    }
+
+    /// <summary>
+    ///     Test that a request that is not a well-formed envelope is rejected with a protocol exception.
+    /// </summary>
+    /// <param name="line">The malformed line.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("this is not json")]
+    [InlineData("[1,2]")]
+    [InlineData("\"ping\"")]
+    [InlineData("{}")]
+    [InlineData("{\"v\":1}")]
+    [InlineData("{\"cmd\":\"ping\"}")]
+    [InlineData("{\"v\":\"one\",\"cmd\":\"ping\"}")]
+    [InlineData("{\"v\":1,\"cmd\":5}")]
+    [InlineData("{\"v\":1,\"cmd\":\"\"}")]
+    [InlineData("{\"v\":1,\"cmd\":\"open\",\"width\":\"wide\"}")]
+    [InlineData("{\"v\":1,\"cmd\":\"snap\",\"crop\":[1,2,3,4]}")]
+    public void DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException(string line)
+    {
+        // Arrange / Act / Assert: empty lines, non-JSON, non-objects, a missing or mistyped envelope, and bad members
+        Assert.Throws<DaemonProtocolException>(() => DaemonProtocol.ParseRequest(line));
+    }
+
+    /// <summary>
+    ///     Test that members that this version does not know are ignored, so newer clients can add options.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored()
+    {
+        // Arrange: a request with members of a future version
+        const string line = "{\"v\":1,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
+
+        // Act: read it
+        var request = DaemonProtocol.ParseRequest(line);
+
+        // Assert: what is known is read, the rest is skipped
+        Assert.Equal("open", request.Command);
+        Assert.Equal("2", request.Camera);
+    }
+
+    /// <summary>
+    ///     Test that a request of another version is read as its envelope only, because its options may mean something
+    ///     else there.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope()
+    {
+        // Arrange: a version 2 snap with an option whose type is not the one of version 1
+        const string line = "{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"crop\":\"10,10,5,5\"}";
+
+        // Act: read it
+        var request = DaemonProtocol.ParseRequest(line);
+
+        // Assert: it is understood well enough to be refused, and nothing else is trusted
+        Assert.Equal(2, request.Version);
+        Assert.Equal("snap", request.Command);
+        Assert.Null(request.Camera);
+        Assert.Null(request.Crop);
+    }
+
+    /// <summary>
+    ///     Test that ping and shutdown are read in full at any version, so that a daemon of another version can always be
+    ///     recognized and stopped.
+    /// </summary>
+    /// <param name="command">The command that every version accepts.</param>
+    [Theory]
+    [InlineData("ping")]
+    [InlineData("shutdown")]
+    public void DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed(string command)
+    {
+        // Arrange: the command at version 99, with a member from the future
+        var line = $"{{\"v\":99,\"cmd\":\"{command}\",\"future\":1}}";
+
+        // Act: read it
+        var request = DaemonProtocol.ParseRequest(line);
+
+        // Assert: the envelope is intact and the command is exempt
+        Assert.Equal(99, request.Version);
+        Assert.Equal(command, request.Command);
+        Assert.True(DaemonProtocol.IsVersionExempt(command));
+        Assert.False(DaemonProtocol.IsVersionExempt("snap"));
+    }
+
+    /// <summary>
+    ///     Test that numbers are written and read with the invariant culture, whatever the culture of the machine.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_Serialize_CommaCulture_FramesPerSecondUsesPoint()
+    {
+        // Arrange: a machine that writes decimals with a comma
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            var request = new DaemonRequest { Command = DaemonProtocol.OpenCommand, Camera = "0", FramesPerSecond = 29.97 };
+
+            // Act: write and read
+            var line = DaemonProtocol.Serialize(request);
+            var parsed = DaemonProtocol.ParseRequest("{\"v\":1,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
+
+            // Assert: the point is on the wire in both directions
+            Assert.Contains("\"fps\":29.97", line, StringComparison.Ordinal);
+            Assert.Equal(29.97, parsed.FramesPerSecond);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>
+    ///     Test that the envelope of a response can be read without reading its payload.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk()
+    {
+        // Arrange / Act: a valid envelope with a payload from the future, and several invalid lines
+        var valid = DaemonProtocol.TryReadEnvelope("{\"v\":7,\"ok\":true,\"mystery\":{\"x\":1}}", out var version, out var ok);
+
+        // Assert: version and success are read; invalid lines are refused
+        Assert.True(valid);
+        Assert.Equal(7, version);
+        Assert.True(ok);
+        Assert.False(DaemonProtocol.TryReadEnvelope("", out _, out _));
+        Assert.False(DaemonProtocol.TryReadEnvelope("nonsense", out _, out _));
+        Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":1}", out _, out _));
+        Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":1,\"ok\":\"yes\"}", out _, out _));
+        Assert.False(DaemonProtocol.TryReadEnvelope("[]", out _, out _));
+    }
+
+    /// <summary>
+    ///     Test that a response that is empty or not a response is rejected with a protocol exception.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseResponse_Malformed_ThrowsProtocolException()
+    {
+        // Arrange / Act / Assert: an empty line and text that is not JSON
+        Assert.Throws<DaemonProtocolException>(() => DaemonProtocol.ParseResponse(""));
+        Assert.Throws<DaemonProtocolException>(() => DaemonProtocol.ParseResponse("not json"));
+        Assert.Throws<DaemonProtocolException>(() => DaemonProtocol.ParseResponse("{\"v\":1,\"ok\":\"maybe\"}"));
+    }
+
+    /// <summary>
+    ///     Test that a line is written with a line feed and read back without it.
+    /// </summary>
+    [Fact]
+    public async Task DaemonProtocol_WriteAndReadLine_Text_RoundTripsOnStream()
+    {
+        // Arrange: a stream, and text with non-ASCII characters
+        using var stream = new MemoryStream();
+        const string text = "{\"v\":1,\"cmd\":\"ping\",\"note\":\"Caf\u00e9 \u2615\"}";
+
+        // Act: write one line and read it back
+        await DaemonProtocol.WriteLineAsync(stream, text, CancellationToken.None);
+        var written = stream.ToArray();
+        stream.Position = 0;
+        var read = await DaemonProtocol.ReadLineAsync(stream, CancellationToken.None);
+
+        // Assert: one line feed ends the line, and the text is the same
+        Assert.Equal((byte)'\n', written[^1]);
+        Assert.Equal(text, read);
+    }
+
+    /// <summary>
+    ///     Test that only the first line of a stream is read, that a carriage return is dropped, that an unterminated
+    ///     line at the end of the stream is returned, and that an empty stream gives nothing.
+    /// </summary>
+    [Fact]
+    public async Task DaemonProtocol_ReadLine_VariousStreams_ReadsFirstLineOnly()
+    {
+        // Arrange / Act: four streams
+        var twoLines = await ReadFrom("first\nsecond\n");
+        var crLf = await ReadFrom("first\r\n");
+        var unterminated = await ReadFrom("first");
+        var empty = await ReadFrom(string.Empty);
+
+        // Assert: one connection carries one request
+        Assert.Equal("first", twoLines);
+        Assert.Equal("first", crLf);
+        Assert.Equal("first", unterminated);
+        Assert.Null(empty);
+    }
+
+    /// <summary>
+    ///     Test that a line of exactly the limit is read and one byte more is refused.
+    /// </summary>
+    [Fact]
+    public async Task DaemonProtocol_ReadLine_AtAndAboveLimit_AcceptsLimitAndRejectsMore()
+    {
+        // Arrange: a line of the limit and a line one byte longer, and a long one that spans many chunks
+        var atLimit = new string('a', DaemonProtocol.MaxLineBytes) + "\n";
+        var aboveLimit = new string('a', DaemonProtocol.MaxLineBytes + 1) + "\n";
+        var farAbove = new string('a', DaemonProtocol.MaxLineBytes * 3) + "\nrest";
+
+        // Act: read them
+        var accepted = await ReadFrom(atLimit);
+        var tooLong = await Assert.ThrowsAsync<DaemonProtocolException>(() => ReadFrom(aboveLimit));
+        var muchTooLong = await Assert.ThrowsAsync<DaemonProtocolException>(() => ReadFrom(farAbove));
+
+        // Assert: the limit is inclusive, and the message names it
+        Assert.Equal(DaemonProtocol.MaxLineBytes, accepted!.Length);
+        Assert.Contains(DaemonProtocol.MaxLineBytes.ToString(CultureInfo.InvariantCulture), tooLong.Message, StringComparison.Ordinal);
+        Assert.NotNull(muchTooLong);
+    }
+
+    /// <summary>
+    ///     Test that a line that is too long, or contains a line feed, cannot be written.
+    /// </summary>
+    [Fact]
+    public async Task DaemonProtocol_WriteLine_TooLongOrWithLineFeed_ThrowsProtocolException()
+    {
+        // Arrange: a stream that must stay empty
+        using var stream = new MemoryStream();
+
+        // Act / Assert: both are refused before any byte is written
+        await Assert.ThrowsAsync<DaemonProtocolException>(
+            () => DaemonProtocol.WriteLineAsync(stream, new string('a', DaemonProtocol.MaxLineBytes + 1), CancellationToken.None));
+        await Assert.ThrowsAsync<DaemonProtocolException>(
+            () => DaemonProtocol.WriteLineAsync(stream, "two\nlines", CancellationToken.None));
+        Assert.Equal(0, stream.Length);
+    }
+
+    /// <summary>
+    ///     Test that the serialization methods reject null.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_Serialize_NullArguments_ThrowsArgumentNullException()
+    {
+        // Arrange / Act / Assert: nothing can be written for null
+        Assert.Throws<ArgumentNullException>(() => DaemonProtocol.Serialize((DaemonRequest)null!));
+        Assert.Throws<ArgumentNullException>(() => DaemonProtocol.Serialize((DaemonResponse)null!));
+        Assert.Throws<ArgumentNullException>(() => DaemonProtocol.ParseRequest(null!));
+        Assert.Throws<ArgumentNullException>(() => DaemonProtocol.ParseResponse(null!));
+    }
+
+    /// <summary>
+    ///     Reads the first line of a text with the protocol's reader.
+    /// </summary>
+    /// <param name="text">The text of the stream.</param>
+    /// <returns>The line, or <see langword="null"/> for an empty stream.</returns>
+    private static async Task<string?> ReadFrom(string text)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        return await DaemonProtocol.ReadLineAsync(stream, CancellationToken.None);
+    }
+}

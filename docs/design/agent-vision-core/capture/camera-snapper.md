@@ -34,6 +34,14 @@ pictures keep a `CameraSession` instead. It also owns the request and result val
      a size other than the one it announced), and save it by the extension of the output path.
   5. Return the result.
 
+**ValidateRequest**, **CheckCropFitsFormat**, and **SaveFrame** (internal static): the steps that do not belong to the
+cold path alone. `ValidateRequest` is step 1 (the null checks, the options, the output path, and the crop values),
+`CheckCropFitsFormat` is the crop-fit check of step 2 against a given camera and format, and `SaveFrame` is step 4
+(decode, crop against the real size, save, and report the size of the saved picture). `Snap` itself calls them, and the
+`DaemonRequestHandler` of the Daemon subsystem calls the same members for a camera that is already open, so a picture
+taken through the daemon passes the same checks and produces the same file as a one-shot snapshot, by construction. The
+extraction changed no behavior of `Snap`.
+
 #### Error Handling
 
 Argument problems give the standard argument exceptions (`ArgumentNullException`, `ArgumentException`,
@@ -52,5 +60,5 @@ closed in every case.
 
 #### Callers
 
-Any application that wants one picture. The command-line tool is intended to call it for a `snap` command, which is
-added separately and is not part of this design.
+Any application that wants one picture, the `snap` command of the command-line tool when no daemon runs, and (through
+the shared steps) the `DaemonRequestHandler` of the Daemon subsystem.

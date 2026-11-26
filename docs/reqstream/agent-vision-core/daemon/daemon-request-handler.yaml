@@ -1,0 +1,128 @@
+---
+# DaemonRequestHandler Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DaemonRequestHandler unit of the Daemon subsystem
+# - The unit turns one request into one response with no input or output of its own: it answers ping, status, open,
+#   close, snap, and shutdown, takes pictures that are identical to those of the one-shot snapshot, and turns every
+#   failure of a request into an error response
+# - Unit requirements are validated by DaemonRequestHandlerTests.cs, which runs the handler over a registry of fake
+#   cameras with no pipe, so no camera hardware is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        sections:
+          - title: DaemonRequestHandler Unit Requirements
+            requirements:
+              - id: AgentVisionCore-DaemonRequestHandler-Ping
+                title: >-
+                  The DaemonRequestHandler shall answer ping with the protocol version, the process id, and the start
+                  time of the daemon.
+                justification: |
+                  Ping is how a client and the tool find out that a daemon answers, who it is, and which version it
+                  speaks.
+                tests:
+                  - DaemonRequestHandler_Handle_Ping_ReportsVersionProcessAndStart
+
+              - id: AgentVisionCore-DaemonRequestHandler-Status
+                title: >-
+                  The DaemonRequestHandler shall answer status with the daemon and every open camera, its format, index,
+                  and state, and with no camera when none is open.
+                justification: |
+                  A person or an agent asks the daemon what it holds before deciding what to open or close.
+                tests:
+                  - DaemonRequestHandler_Handle_Status_NoneAndTwoOpenCameras_ListsThem
+
+              - id: AgentVisionCore-DaemonRequestHandler-Open
+                title: >-
+                  The DaemonRequestHandler shall open the camera of an open request and report it only once it has
+                  delivered a frame, shall report a camera that is already open as it is without applying the new
+                  options, and shall close a camera that fails before its first frame.
+                justification: |
+                  Opening ahead of time pays the start-up cost when nobody waits, so the camera must really be ready
+                  when the answer arrives. Asking again must be harmless, and a camera that fails must leave nothing
+                  open.
+                tests:
+                  - DaemonRequestHandler_Handle_Open_NewCamera_OpensAndWaitsForFirstFrame
+                  - DaemonRequestHandler_Handle_Open_AlreadyOpen_ReportsExistingFormatAndIgnoresOptions
+                  - DaemonRequestHandler_Handle_Open_DeviceFaultsBeforeFirstFrame_ClosesAndReportsDisconnected
+
+              - id: AgentVisionCore-DaemonRequestHandler-Close
+                title: >-
+                  The DaemonRequestHandler shall close the camera of a close request, report a camera that is not open
+                  as a camera-not-found error, close every camera for a request for all cameras also when none is open,
+                  and reject a close request that names no camera or both a camera and all cameras.
+                justification: |
+                  Closing one camera that is not open is a mistake of the caller that should be said, while closing all
+                  is a cleanup that must always succeed. A request that is ambiguous is refused instead of guessed.
+                tests:
+                  - DaemonRequestHandler_Handle_Close_OneCamera_ClosesItAndRejectsNotOpen
+                  - DaemonRequestHandler_Handle_Close_All_ClosesEverythingAndIsIdempotent
+                  - DaemonRequestHandler_Handle_Close_NoTargetOrBoth_IsInvalidRequest
+
+              - id: AgentVisionCore-DaemonRequestHandler-Snap
+                title: >-
+                  The DaemonRequestHandler shall save the newest frame of a camera that is open without opening it
+                  again, shall open a camera that is not open and keep it open for the next request, shall start a new
+                  session once when the camera of a hot session was lost, and shall report whether the snap had to
+                  open the camera.
+                justification: |
+                  The daemon exists to make a snap of an open camera a read from memory. A camera that is not open must
+                  still give a picture and then stay hot, and a camera that was unplugged and plugged in again must
+                  work again without the user restarting anything.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_HotCamera_DoesNotOpenAgainAndWritesFile
+                  - DaemonRequestHandler_Handle_Snap_ColdCamera_OpensKeepsHotThenSecondSnapDoesNotReopen
+                  - DaemonRequestHandler_Handle_Snap_HotCameraDisconnected_ReopensOnceAndSucceeds
+
+              - id: AgentVisionCore-DaemonRequestHandler-SameOutputAsCold
+                title: >-
+                  The DaemonRequestHandler shall save a snapped picture with exactly the bytes that the one-shot
+                  snapshot saves for the same frame, crop, and file format.
+                justification: |
+                  A picture must not depend on whether it came through the daemon. Using the same validation, crop
+                  check, and decode, crop, and save steps as the one-shot snapshot makes the files identical, and the
+                  test proves it for every file format.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot
+
+              - id: AgentVisionCore-DaemonRequestHandler-ErrorMapping
+                title: >-
+                  The DaemonRequestHandler shall answer a request that fails with an error whose kind is that of the
+                  documented failure (camera not found, camera open, timeout, disconnected, invalid request, I/O,
+                  image), shall reject an invalid snap request before any camera is opened, including a relative
+                  output path, and shall report an unexpected failure as an internal error and go on working.
+                justification: |
+                  The client reacts to the kind and the user reads the message, so each cause needs its own kind.
+                  Anything that was not foreseen must still end as an answer, because a daemon that dies on one bad
+                  request is useless to every other client.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_InvalidRequest_IsRejectedBeforeAnyCameraOpens
+                  - DaemonRequestHandler_Handle_Snap_CropOutsidePicture_InvalidRequestAndCameraStaysHot
+                  - DaemonRequestHandler_Handle_Snap_MissingFolder_IsIoError
+                  - DaemonRequestHandler_Handle_Snap_DamagedFrame_IsImageErrorAndCameraStaysHot
+                  - DaemonRequestHandler_Handle_Snap_OpenFailsOrUnknownCamera_MappedAndHandlerKeepsWorking
+                  - DaemonRequestHandler_Handle_SourceFailure_MappedToKindAndHandlerKeepsWorking
+                  - DaemonRequestHandler_Handle_UnknownCommand_IsInvalidRequest
+
+              - id: AgentVisionCore-DaemonRequestHandler-VersionRefusal
+                title: >-
+                  The DaemonRequestHandler shall refuse every command of another protocol version with a
+                  protocol-version error that names the versions, except ping and shutdown, which it shall answer.
+                justification: |
+                  The options of another version may mean something else, so acting on them could do the wrong thing.
+                  The two commands that every version understands let the daemon be found and stopped.
+                tests:
+                  - DaemonRequestHandler_Handle_OtherVersion_RefusedExceptPingAndShutdown
+
+              - id: AgentVisionCore-DaemonRequestHandler-Shutdown
+                title: >-
+                  The DaemonRequestHandler shall answer shutdown by closing every camera, reporting the cameras that
+                  were closed, telling the transport to stop, and refusing every later request that needs a camera.
+                justification: |
+                  A shutdown that left a camera open, or that let a request open one behind it, would defeat its
+                  purpose, which is to free the cameras.
+                tests:
+                  - DaemonRequestHandler_Handle_Shutdown_ClosesCamerasAndRefusesNewWork

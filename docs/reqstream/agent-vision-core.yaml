@@ -7,9 +7,9 @@
 # - The library owns ALL camera logic; the tool is a thin front-end that depends on it, never the
 #   reverse
 # - The library is the foundation of AgentVision: low-latency webcam capture for AI agents. Camera
-#   enumeration (Cameras subsystem), hot capture (Capture subsystem), and image operations (Imaging
-#   subsystem) are available; further capabilities are added, top-down, with their own requirements,
-#   design, and verification
+#   enumeration (Cameras subsystem), hot capture (Capture subsystem), image operations (Imaging subsystem), and the
+#   background daemon that keeps cameras open for other processes (Daemon subsystem) are available; further
+#   capabilities are added, top-down, with their own requirements, design, and verification
 # - Package requirements are validated by FileAssert checks of the produced NuGet package
 #   (.fileassert.yaml, run by build.yaml) and by assembly-level tests in AgentVisionCoreTests.cs
 
@@ -236,3 +236,85 @@ sections:
           - AgentVisionCore-Capture-OneShot
         tests:
           - AgentVisionCore_Snap_FakeCamera_SavesCroppedPng
+
+      - id: AgentVisionCore-System-Daemon
+        title: >-
+          The library shall provide a background daemon that keeps cameras open for other processes, and a client that
+          asks it over a per-user local channel to open, close, list, and snap cameras, so that a picture is taken
+          without paying the start-up time of the camera.
+        tags: [system]
+        justification: |
+          Opening a camera takes several seconds, and a command-line tool or script runs as a short-lived process that
+          cannot keep a camera open between calls. A long-lived daemon that holds the cameras hot lets every later
+          picture come from memory, and putting the daemon and its client in the library lets any .NET application, and
+          not only the command-line tool, use it. The daemon must also stop on request, close its cameras when it does,
+          and never make its client wait without limit.
+        children:
+          - AgentVisionCore-Daemon-HostHotCameras
+          - AgentVisionCore-Daemon-Shutdown
+          - AgentVisionCore-Daemon-ClientTimeouts
+          - AgentVisionCore-Capture-Statistics
+          - AgentVisionCore-Capture-SharedSnapshotSteps
+        tests:
+          - AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening
+
+      - id: AgentVisionCore-System-DaemonProtocol
+        title: >-
+          The library shall let a client and the daemon talk through a versioned protocol of one JSON line per request
+          and per response, and shall refuse requests of another protocol version while still letting any version
+          recognize and stop the daemon.
+        tags: [system]
+        justification: |
+          The daemon and its client may come from different releases, for example after a tool update while a daemon
+          still runs. A simple, versioned text protocol can be read and produced by any program and tested without a
+          pipe, and a mismatch must be reported clearly instead of misunderstood; because a daemon of another version
+          would otherwise be impossible to stop, the commands that find and stop it work across versions.
+        children:
+          - AgentVisionCore-Daemon-Protocol
+          - AgentVisionCore-Daemon-VersionMismatch
+        tests:
+          - AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion
+
+      - id: AgentVisionCore-System-DaemonSecurity
+        title: >-
+          The library shall make the daemon reachable only by the user who runs it, with one separate daemon for every
+          user, and optionally for every named instance of a user.
+        tags: [system]
+        justification: |
+          The daemon writes picture files and shows what the cameras see, so another user of the machine must neither
+          reach it nor displace it. A per-user endpoint, a pipe that only the current user may open, and named
+          instances (needed to run independent daemons, such as the ones of the test suite) provide that isolation.
+        children:
+          - AgentVisionCore-Daemon-UserIsolation
+        tests:
+          - AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly
+
+      - id: AgentVisionCore-System-DaemonConcurrency
+        title: >-
+          The library shall let the daemon serve many clients at the same time, and shall report a failed request to
+          its client without stopping the daemon or closing its cameras.
+        tags: [system]
+        justification: |
+          Several AI agents or scripts may use the cameras at the same moment, and one of them may ask for something
+          that cannot be done (a camera that does not exist, a folder that is missing). A daemon that served clients
+          one by one, or that ended with the first error, would make the whole machine's camera access fragile.
+        children:
+          - AgentVisionCore-Daemon-ConcurrentClients
+          - AgentVisionCore-Daemon-ErrorsKeepDaemonAlive
+        tests:
+          - AgentVisionCore_DaemonConcurrency_ManyClientsAndBadRequest_AllServedAndDaemonSurvives
+
+      - id: AgentVisionCore-System-DaemonStaleEndpoint
+        title: >-
+          The library shall allow only one daemon per endpoint, and shall not let the leftovers of a daemon that ended
+          without cleaning up stop a new daemon from starting or make a client believe that a daemon runs.
+        tags: [system]
+        justification: |
+          A second daemon that took over the pipe of a running one would make the running one unreachable while it
+          still holds the cameras, and a daemon that crashed leaves files behind that look like a daemon. Both must be
+          handled so that the user never has to clean up by hand.
+        children:
+          - AgentVisionCore-Daemon-SingleInstance
+          - AgentVisionCore-Daemon-StaleEndpoint
+        tests:
+          - AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts

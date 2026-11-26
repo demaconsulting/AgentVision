@@ -229,6 +229,104 @@ reviews:
       - "src/DemaConsulting.AgentVision.Core/Capture/CameraSnapper.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Capture/CameraSnapperTests.cs"
 
+  # AgentVisionCore - Daemon
+  - id: AgentVisionCore-Daemon
+    title: Review that AgentVisionCore Daemon Satisfies Subsystem Requirements
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon.yaml"
+      - "docs/design/agent-vision-core/daemon.md"
+      - "docs/verification/agent-vision-core/daemon.md"
+      - "test/**/Daemon/DaemonSubsystemTests.cs"
+      - "test/**/Hardware/DaemonHardwareSmokeTests.cs"
+
+  - id: AgentVisionCore-Daemon-DaemonEndpoint
+    title: Review that AgentVisionCore Daemon DaemonEndpoint Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/daemon.md
+      - docs/reqstream/agent-vision-core/daemon.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon/daemon-endpoint.yaml"
+      - "docs/design/agent-vision-core/daemon/daemon-endpoint.md"
+      - "docs/verification/agent-vision-core/daemon/daemon-endpoint.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonEndpoint.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonEndpointTests.cs"
+
+  - id: AgentVisionCore-Daemon-DaemonProtocol
+    title: Review that AgentVisionCore Daemon DaemonProtocol Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/daemon.md
+      - docs/reqstream/agent-vision-core/daemon.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon/daemon-protocol.yaml"
+      - "docs/design/agent-vision-core/daemon/daemon-protocol.md"
+      - "docs/verification/agent-vision-core/daemon/daemon-protocol.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonProtocol.cs"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonException.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonProtocolTests.cs"
+
+  - id: AgentVisionCore-Daemon-CameraRegistry
+    title: Review that AgentVisionCore Daemon CameraRegistry Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/daemon.md
+      - docs/reqstream/agent-vision-core/daemon.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon/camera-registry.yaml"
+      - "docs/design/agent-vision-core/daemon/camera-registry.md"
+      - "docs/verification/agent-vision-core/daemon/camera-registry.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/CameraRegistry.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/CameraRegistryTests.cs"
+
+  - id: AgentVisionCore-Daemon-DaemonRequestHandler
+    title: Review that AgentVisionCore Daemon DaemonRequestHandler Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/daemon.md
+      - docs/reqstream/agent-vision-core/daemon.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon/daemon-request-handler.yaml"
+      - "docs/design/agent-vision-core/daemon/daemon-request-handler.md"
+      - "docs/verification/agent-vision-core/daemon/daemon-request-handler.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonRequestHandler.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonRequestHandlerTests.cs"
+
+  - id: AgentVisionCore-Daemon-DaemonServer
+    title: Review that AgentVisionCore Daemon DaemonServer Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/daemon.md
+      - docs/reqstream/agent-vision-core/daemon.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon/daemon-server.yaml"
+      - "docs/design/agent-vision-core/daemon/daemon-server.md"
+      - "docs/verification/agent-vision-core/daemon/daemon-server.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonServer.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonServerTests.cs"
+
+  - id: AgentVisionCore-Daemon-DaemonClient
+    title: Review that AgentVisionCore Daemon DaemonClient Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/daemon.md
+      - docs/reqstream/agent-vision-core/daemon.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/daemon/daemon-client.yaml"
+      - "docs/design/agent-vision-core/daemon/daemon-client.md"
+      - "docs/verification/agent-vision-core/daemon/daemon-client.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonClient.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonClientTests.cs"
+
   # AgentVisionCore - Imaging
   - id: AgentVisionCore-Imaging
     title: Review that AgentVisionCore Imaging Satisfies Subsystem Requirements
@@ -279,6 +377,7 @@ reviews:
       - docs/verification/agent-vision-core.md
       - docs/verification/agent-vision-core/cameras.md
       - docs/verification/agent-vision-core/capture.md
+      - docs/verification/agent-vision-core/daemon.md
     paths:
       - "test/DemaConsulting.AgentVision.Core.Tests/TestSupport/*.cs"
 

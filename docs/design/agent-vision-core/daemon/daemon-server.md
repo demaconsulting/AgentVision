@@ -1,0 +1,63 @@
+### DaemonServer
+
+![Daemon Structure](DaemonView.svg)
+
+#### Purpose
+
+`DaemonServer` is the transport and the lifetime of the daemon. It makes the process the one daemon of its endpoint,
+listens on a pipe that only the current user may use, serves every client on its own task, survives clients that
+misbehave, and stops in order, closing every camera and releasing the endpoint. It is constructed with an
+`ICameraSource` (a fake in tests, the real capture library in production), so the same code runs with and without
+hardware.
+
+#### Data Model
+
+- **source**, **endpoint**, **options** (`DaemonServerOptions`), **log**: the cameras, the names, the limits, and the
+  diagnostics sink.
+- **DaemonServerOptions** (record): `RequestTimeout` (10 s: how long a client may take to send its line), `DrainTimeout`
+  (5 s: how long the stop waits for running requests), and `LockPatience` (250 ms: how long to keep trying for a lock
+  that a liveness probe holds for an instant).
+- **DaemonRunOutcome** (enum): `Stopped` and `AlreadyRunning`.
+- **ServerPipeOptions** (internal const): asynchronous I/O and current-user-only. The tests check that the client's
+  matching constant also has the current-user-only flag.
+- **started** (int): makes `RunAsync` run once.
+- Per run: the lock, a **CameraRegistry**, a **DaemonRequestHandler**, a linked cancellation source (the stop signal),
+  and the set of running connection tasks.
+
+#### Key Methods
+
+**RunAsync**: Runs the daemon until it is asked to stop.
+
+- *Algorithm*:
+  1. Take the lock of the endpoint (with the lock patience). When another process holds it, log it and return
+     `AlreadyRunning` without creating a pipe, so the live daemon is undisturbed.
+  2. Remove a stale socket file (Unix), which is safe because the lock is owned.
+  3. Create the registry and the handler and run the accept loop until the stop signal is set.
+  4. In every case, wait up to the drain timeout for running connections, then shut the registry down (closing every
+     camera), and release the lock.
+
+**Accept loop**: Creates a new pipe instance for every client (so clients never queue behind each other), waits for a
+connection, and serves it on a task of its own that removes itself from the set of running connections when it ends. A
+client that vanishes while connecting is logged and ignored.
+
+**Serve a connection**: Reads one line within the request timeout (a client that sends nothing is dropped), parses it
+(a malformed or too long line is answered with `invalidRequest`), handles it on a thread-pool thread, writes the answer
+within the request timeout, and closes the pipe. When the handler reports that a shutdown was requested, the stop signal
+is set after the answer was written, whatever happened to the connection. Exceptions of a connection are logged and end
+that connection only.
+
+#### Error Handling
+
+A state folder or lock file that cannot be used propagates as `IOException` or `UnauthorizedAccessException` before any
+pipe exists. A second call of `RunAsync` gives `InvalidOperationException`. Every other failure belongs to one
+connection and is logged, never propagated.
+
+#### Dependencies
+
+- **DaemonEndpoint** (lock, stale socket, pipe name), **DaemonProtocol** (lines and records), **DaemonRequestHandler**,
+  and **CameraRegistry**.
+- **ICameraSource** of the Cameras subsystem; `System.IO.Pipes` of the base class library.
+
+#### Callers
+
+The process that hosts a daemon (the command-line tool in production), and the tests.

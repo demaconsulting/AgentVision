@@ -19,6 +19,13 @@ includes:
   - docs/reqstream/agent-vision-core/capture/camera-opener.yaml
   - docs/reqstream/agent-vision-core/capture/camera-session.yaml
   - docs/reqstream/agent-vision-core/capture/camera-snapper.yaml
+  - docs/reqstream/agent-vision-core/daemon.yaml
+  - docs/reqstream/agent-vision-core/daemon/daemon-endpoint.yaml
+  - docs/reqstream/agent-vision-core/daemon/daemon-protocol.yaml
+  - docs/reqstream/agent-vision-core/daemon/camera-registry.yaml
+  - docs/reqstream/agent-vision-core/daemon/daemon-request-handler.yaml
+  - docs/reqstream/agent-vision-core/daemon/daemon-server.yaml
+  - docs/reqstream/agent-vision-core/daemon/daemon-client.yaml
   - docs/reqstream/agent-vision-core/imaging.yaml
   - docs/reqstream/agent-vision-core/imaging/camera-image.yaml
   - docs/reqstream/agent-vision-core/imaging/frame-decoder.yaml

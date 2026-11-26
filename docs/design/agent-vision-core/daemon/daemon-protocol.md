@@ -1,0 +1,69 @@
+### DaemonProtocol
+
+![Daemon Structure](DaemonView.svg)
+
+#### Purpose
+
+`DaemonProtocol` defines what a client and the daemon say to each other and how it is written on a stream: one JSON
+object per line, with a version, a command, and flat options. It exists so that the format is in one place, can be
+tested without a pipe, and can be spoken by any program. It also owns the request, response, and error records of the
+protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRunningException`,
+`DaemonProtocolException`, and `DaemonRequestException`), which are the failure vocabulary of the whole subsystem.
+
+#### Data Model
+
+- **ProtocolVersion** (const, 1) and **MaxLineBytes** (const, 65536).
+- **Commands** (consts): `ping`, `status`, `open`, `close`, `snap`, `shutdown`.
+- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, `Crop`
+  (`CropRectangle?`), `Width`, `Height`, `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonResponse** (record): `Version` (`v`), `Ok`, `Error`, and at most one payload: `Ping`, `Status`, `Open`,
+  `Close`, or `Snap`. Null members are not written.
+- **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind` and
+  maps an unknown text to `Internal`.
+- **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
+  `Io`, `Image`, `ProtocolVersion`, `Internal`.
+- **Payload records**: `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
+  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult`.
+- **Exceptions**: `DaemonException` (base), `DaemonNotRunningException`, `DaemonProtocolException`, and
+  `DaemonRequestException` (with the `DaemonErrorKind`).
+- **JSON options**: camel-case names, case-insensitive reading, null members omitted, no indentation, relaxed escaping
+  so paths stay readable. The serializer is culture-invariant, so numbers always use a point.
+
+#### Key Methods
+
+**Serialize** (request and response): Writes the JSON text of a message, which never contains a line feed.
+
+**ParseRequest**: Reads the envelope first with a JSON document: the line must be an object with a numeric `v` and a
+text `cmd`. When the version is not 1 and the command is not `ping` or `shutdown`, it returns a request with only the
+envelope filled, because the other members may mean something else in that version. Otherwise it reads the whole
+request; unknown members are ignored.
+
+**ParseResponse**: Reads a response; a line that is empty or not a valid response gives `DaemonProtocolException`.
+
+**TryReadEnvelope**: Reads only `v` and `ok` of a response, which every version shares, so a client can accept the
+answer of a daemon of another version to `ping` or `shutdown`.
+
+**IsVersionExempt**: True for `ping` and `shutdown`.
+
+**WriteLineAsync**: Encodes the text as UTF-8, rejects a line with a line feed or above the limit, appends a line feed,
+writes, and flushes.
+
+**ReadLineAsync**: Reads chunks until a line feed or the end of the stream. The bytes of the line are kept up to the
+limit; beyond it they are only counted and thrown away until the end of the line, so a peer can finish writing and read
+the error, and the memory stays bounded. Bytes after the first line feed are dropped (one request per connection). A
+carriage return before the line feed is removed. Returns null when the stream ends before any byte.
+
+#### Error Handling
+
+A malformed, empty, or too long line gives `DaemonProtocolException`; the server turns it into an `invalidRequest`
+answer and the client reports it. `ReadLineAsync` and `WriteLineAsync` propagate `IOException` (the peer is gone) and
+`OperationCanceledException` (the caller's timeout).
+
+#### Dependencies
+
+- `System.Text.Json` and `System.IO` of the base class library.
+- `CameraFormat` of the Cameras subsystem and `CropRectangle` of the Imaging subsystem, which travel in the records.
+
+#### Callers
+
+`DaemonRequestHandler`, `DaemonServer`, `DaemonClient`, and the tests (including those that speak raw lines).

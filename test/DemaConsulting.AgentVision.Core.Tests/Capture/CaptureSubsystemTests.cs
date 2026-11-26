@@ -259,4 +259,55 @@ public class CaptureSubsystemTests
         Assert.Equal((32, 24), (saved.Width, saved.Height));
         Assert.Equal((32, 24), (result.Width, result.Height));
     }
+
+    /// <summary>
+    ///     Test that the statistics of a session show frames counted and a fresh frame age while a camera streams.
+    /// </summary>
+    [Fact]
+    public async Task CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported()
+    {
+        // Arrange: a streaming camera that was opened just now
+        var before = DateTimeOffset.UtcNow;
+        using var session = new CameraOpener(TestCameras.StreamingSource()).Open("0", TestCameras.QuickOptions());
+        session.Snapshot();
+
+        // Act: wait until a few frames have been counted
+        using var timeout = new CancellationTokenSource(Patience);
+        while (session.FramesReceived < 3)
+        {
+            await Task.Delay(10, timeout.Token);
+        }
+
+        // Assert: frames are counted, the latest frame is fresh, and the open time is known
+        Assert.True(session.FramesReceived >= 3);
+        Assert.NotNull(session.LastFrameAge);
+        Assert.True(session.LastFrameAge < Patience);
+        Assert.True(session.OpenedAt >= before);
+    }
+
+    /// <summary>
+    ///     Test that the shared snapshot steps produce the same file as the one-shot snapshot.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot()
+    {
+        // Arrange: a folder, a request, and a hot camera with the same picture as the one-shot camera
+        using var folder = new TempDirectory();
+        var crop = new CropRectangle(5, 5, 20, 10);
+        var oneShotPath = folder.File("one-shot.png");
+        var sharedPath = folder.File("shared.png");
+        new CameraSnapper(TestCameras.StreamingSource()).Snap(
+            new SnapRequest("0", oneShotPath) { Crop = crop, Options = TestCameras.QuickOptions() });
+        using var session = new CameraOpener(TestCameras.StreamingSource()).Open("0", TestCameras.QuickOptions());
+        var request = new SnapRequest("0", sharedPath) { Crop = crop, Options = TestCameras.QuickOptions() };
+
+        // Act: validate, check the crop against the format, and save the frame with the shared steps
+        CameraSnapper.ValidateRequest(request);
+        CameraSnapper.CheckCropFitsFormat(request, session.Camera, session.Format);
+        var size = CameraSnapper.SaveFrame(session.Snapshot(), crop, sharedPath);
+
+        // Assert: the size and the bytes are the ones of the one-shot snapshot
+        Assert.Equal((20, 10), size);
+        Assert.Equal(File.ReadAllBytes(oneShotPath), File.ReadAllBytes(sharedPath));
+    }
 }

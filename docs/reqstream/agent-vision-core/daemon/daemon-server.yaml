@@ -1,0 +1,84 @@
+---
+# DaemonServer Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DaemonServer unit of the Daemon subsystem
+# - The unit is the transport and lifetime of the daemon: it takes the lock, removes a stale socket, listens on a pipe
+#   that only the current user may use, serves clients concurrently, survives bad clients, and stops in order
+# - Unit requirements are validated by DaemonServerTests.cs, which runs real pipes in one process with a hand-written
+#   camera source and a unique endpoint per test, so no camera hardware is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        sections:
+          - title: DaemonServer Unit Requirements
+            requirements:
+              - id: AgentVisionCore-DaemonServer-LockFirst
+                title: >-
+                  The DaemonServer shall take the exclusive lock of its endpoint before it does anything else, shall
+                  report that a daemon already runs, without disturbing it, when the lock is held, and shall answer
+                  clients once it holds the lock.
+                justification: |
+                  Only the lock can say that a daemon is alive; a server that created its pipe first could take the name
+                  over from a live daemon and leave that daemon unreachable with its cameras open.
+                tests:
+                  - DaemonServer_RunAsync_Started_AnswersPing
+                  - DaemonServer_RunAsync_SecondServerOnLiveEndpoint_ReturnsAlreadyRunningAndFirstStillAnswers
+
+              - id: AgentVisionCore-DaemonServer-CurrentUserOnly
+                title: >-
+                  The DaemonServer shall create its pipe so that only the current user can connect to it.
+                justification: |
+                  The daemon shows what the cameras see and writes files, so another user of the machine must not be
+                  able to talk to it. The restriction is enforced by the operating system, on both ends of the pipe.
+                tests:
+                  - DaemonServer_PipeOptions_ServerAndClient_AreCurrentUserOnly
+
+              - id: AgentVisionCore-DaemonServer-Concurrent
+                title: >-
+                  The DaemonServer shall serve many clients at the same time, each request on a thread of its own, so
+                  that a slow request does not delay the others.
+                justification: |
+                  Several agents may ask at once, and a request that opens a camera takes seconds. Serving clients one
+                  after another would turn that into a delay for everybody.
+                tests:
+                  - DaemonServer_RunAsync_ManyConcurrentClients_AllSucceed
+
+              - id: AgentVisionCore-DaemonServer-BadClient
+                title: >-
+                  The DaemonServer shall answer a client that sends text that is not a request, or a line that is too
+                  long, with an invalid-request error, shall drop a client that sends nothing within the request
+                  timeout, shall ignore a client that leaves, and shall go on serving other clients in every case.
+                justification: |
+                  A daemon is a shared service: whatever one client does, the others must be served. Bounded waits mean
+                  that a silent client cannot hold a connection forever.
+                tests:
+                  - DaemonServer_RunAsync_SilentClient_DroppedAfterTimeoutAndServerKeepsRunning
+                  - DaemonServer_RunAsync_GarbageClient_GetsInvalidRequestAndServerKeepsRunning
+                  - DaemonServer_RunAsync_OversizeRequest_RejectedAndServerKeepsRunning
+                  - DaemonServer_RunAsync_ClientLeavesMidRequest_ServerKeepsRunning
+
+              - id: AgentVisionCore-DaemonServer-Shutdown
+                title: >-
+                  The DaemonServer shall stop after a shutdown request, once it has delivered the answer, or when it is
+                  cancelled, shall close every camera before it ends, and shall release the endpoint so that a new
+                  server can use it.
+                justification: |
+                  The user must be able to end the daemon and get the cameras back. The client that asked must hear that
+                  it worked, so the answer is delivered before the server stops.
+                tests:
+                  - DaemonServer_RunAsync_ShutdownRequest_AnswersThenStopsAndFreesEndpoint
+                  - DaemonServer_RunAsync_AfterShutdown_NewServerCanStartOnSameEndpoint
+                  - DaemonServer_RunAsync_Cancelled_StopsAndClosesCameras
+
+              - id: AgentVisionCore-DaemonServer-StaleSocket
+                title: >-
+                  The DaemonServer shall start and answer clients when the endpoint has leftovers of a daemon that ended
+                  without cleaning up: a lock file that nobody holds and, on Linux, a socket file.
+                justification: |
+                  A crash must never need manual cleanup before the next start. Owning the lock proves that the
+                  leftovers are stale.
+                tests:
+                  - DaemonServer_RunAsync_LeftoverLockAndSocketFiles_StartsAndAnswers

@@ -8,7 +8,7 @@ AgentVisionCore is the `DemaConsulting.AgentVision.Core` .NET class library. It 
 AgentVision product, which gives AI agents low-latency access to webcams: the `agentvision` command-line tool (see
 the *AgentVisionTool* design) is a thin front-end for it, and any other .NET application may reference it directly.
 
-The library consists of three subsystems:
+The library consists of four subsystems:
 
 - **Cameras** enumerates the video capture devices of the host and starts a camera streaming (see *Cameras Design*).
   **CameraEnumerator** owns the policy of the camera list and the public camera types, **FlashCapCameraSource** is
@@ -21,13 +21,19 @@ The library consists of three subsystems:
 - **Imaging** turns a frame into a picture that can be cropped and saved as PNG, JPEG, or BMP (see *Imaging Design*).
   **FrameDecoder** decodes the frame and repairs the defects of camera frames, and **CameraImage** is the picture.
   These are the only units that talk to the CanvasNet OTS library.
+- **Daemon** keeps cameras open for other processes (see *Daemon Design*). **DaemonEndpoint** names the pipe, lock, and
+  log of one daemon per user, **DaemonProtocol** is the versioned JSON-line protocol, **CameraRegistry** holds the open
+  cameras, **DaemonRequestHandler** turns one request into one response, **DaemonServer** is the transport and the
+  lifetime, and **DaemonClient** asks a daemon from another process.
 
-The capabilities that follow (a background daemon that keeps cameras open for other processes) are added in later
-changes, each as a subsystem or unit of this system with its own requirements, design, and verification documents.
+The capabilities that follow are added in later changes, each as a subsystem or unit of this system with its own
+requirements, design, and verification documents.
 
-**Layering.** The library owns **all camera logic**. It is self-contained: it never depends on the tool, so any .NET
-application can use webcams without it. The command-line tool is only a thin front-end and is not permitted to carry
-camera logic of its own.
+**Layering.** The library owns **all camera logic**, which includes the daemon, its protocol, and its client: they are
+library features, so that any .NET application can host or ask a daemon. It is self-contained: it never depends on the
+tool, so any .NET application can use webcams without it. The command-line tool is only a thin front-end (it may also
+start its own process as the host of the daemon, which is process-level glue and not camera logic) and is not permitted
+to carry camera logic of its own.
 
 ## External Interfaces
 
@@ -45,17 +51,30 @@ camera logic of its own.
 
 - *Type*: .NET assembly.
 - *Role*: Provider.
-- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in three namespaces.
+- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in four namespaces.
   `DemaConsulting.AgentVision.Core.Cameras`: `CameraEnumerator` lists the cameras, `CameraInfo` and `CameraFormat` are
   the plain values it returns, `ICameraSource` is the seam through which an application supplies its own cameras, and
   `EncodedFrame` is one frame as the bytes of an image file. `DemaConsulting.AgentVision.Core.Capture`: `CameraOpener`
-  opens a camera, `CameraSession` is the open camera (`Snapshot` returns a `CameraFrame`, and `Dispose` stops the
-  camera), `CameraOpenOptions` carries the requested format, the warm-up, and the timeouts, `CameraSnapper` takes one
-  picture (`SnapRequest` and `SnapResult`), and `CameraException` with its four derived types reports failures.
+  opens a camera, `CameraSession` is the open camera (`Snapshot` returns a `CameraFrame`, `Dispose` stops the camera,
+  and `OpenedAt`, `FramesReceived`, and `LastFrameAge` report its statistics), `CameraOpenOptions` carries the requested
+  format, the warm-up, and the timeouts, `CameraSnapper` takes one picture (`SnapRequest` and `SnapResult`), and
+  `CameraException` with its four derived types reports failures.
   `DemaConsulting.AgentVision.Core.Imaging`: `CameraImage` (decode, crop, and save), `CropRectangle`, and
-  `ImageFileFormat`.
+  `ImageFileFormat`. `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer` runs a daemon over an `ICameraSource`,
+  `DaemonClient` asks one, `DaemonEndpoint` names where a daemon lives, `DaemonProtocol` with its request, response, and
+  error records defines the wire protocol, and `DaemonException` with its three derived types reports failures.
 - *Constraints*: The assembly never references the tool assembly, and no FlashCap or CanvasNet type appears in any
   public signature.
+
+**Local pipe and files**: The channel and the files of the daemon.
+
+- *Type*: Named pipe (Windows) or Unix domain socket (Linux), plus a lock file and a log file in the per-user
+  application data folder.
+- *Role*: Provider (the daemon, hosted by the tool or by an application) and Consumer (the client).
+- *Contract*: The pipe is named per user (and optionally per instance), is restricted to the current user, and carries
+  one JSON line per request and per response (see *Daemon Design*). The lock file is held exclusively by the running
+  daemon.
+- *Constraints*: Nothing is reachable from the network or by another user.
 
 ## Dependencies
 
@@ -88,10 +107,20 @@ No data is cached between listing calls; frames are kept in memory only (one per
 is written anywhere is the picture file that a caller asks to be saved. See *Cameras Design*, *Capture Design*, and
 *Imaging Design* for the details of each step.
 
+*Daemon.* A host process creates a `DaemonServer` over an `ICameraSource`; the server takes the lock file, listens on
+the per-user pipe, and serves each client on its own task. A client sends one JSON line (`open`, `snap`, ...); the
+handler asks the registry for the open camera (opening it once), takes its newest frame, decodes, crops, and saves it
+with the steps of `CameraSnapper`, and answers with one JSON line. The daemon holds the frames of its open cameras in
+memory, and writes the picture files that clients ask for and (through its host) a log file; a `shutdown` request or a
+cancellation closes every camera and releases the lock. See *Daemon Design*.
+
 ## Design Constraints
 
 - Platform: multi-targets net10.0 and net11.0 on Windows and Linux. macOS is not supported.
-- Layering: the library never depends on the tool, and camera logic never moves into the tool.
+- Layering: the library never depends on the tool, and camera logic, the daemon, its protocol, and its client never move
+  into the tool.
+- Security: the daemon is reachable only through a per-user pipe that only the current user may open (checked on both
+  ends), and it writes picture files with the rights of its user; it never listens on the network.
 - Public surface: the library owns its public API; types from third-party packages, FlashCap included, are not
   exposed by public signatures, so a package upgrade can never break consumers.
 - Trimming: FlashCap is not trim-safe or AOT-safe, so the library is not marked as trim-safe or AOT compatible.

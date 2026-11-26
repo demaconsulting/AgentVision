@@ -139,3 +139,29 @@ sections:
               - AgentVisionCore-CameraSnapper-AlwaysCloses
             tests:
               - CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses
+
+          - id: AgentVisionCore-Capture-Statistics
+            title: >-
+              The Capture subsystem shall report, for an open camera, since when it is open, how many frames it has
+              delivered, and how old its latest served frame is.
+            justification: |
+              A background host that keeps cameras open for hours must be able to show that a camera is alive without
+              taking a picture. The session counts the frames the device delivers and knows when the latest served frame
+              arrived, so these numbers cost nothing and need no extra device access.
+            children:
+              - AgentVisionCore-CameraSession-Statistics
+            tests:
+              - CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported
+
+          - id: AgentVisionCore-Capture-SharedSnapshotSteps
+            title: >-
+              The Capture subsystem shall let other parts of the library validate a snapshot request, check a crop
+              against a format, and decode, crop, and save a frame with exactly the rules of the one-shot snapshot.
+            justification: |
+              A picture taken from a camera that is already open (by the background daemon) must be identical to one
+              taken by the one-shot snapshot, with the same checks and the same file. Sharing the steps, instead of
+              copying them, guarantees that by construction and keeps one place to fix.
+            children:
+              - AgentVisionCore-CameraSnapper-SharedSteps
+            tests:
+              - CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot

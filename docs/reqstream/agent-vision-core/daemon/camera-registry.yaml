@@ -1,0 +1,97 @@
+---
+# CameraRegistry Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CameraRegistry unit of the Daemon subsystem
+# - The unit holds the open ("hot") cameras of the daemon: it opens each camera once, keeps cameras independent, caches
+#   the camera list, closes cameras, removes sessions that failed, and describes what is open
+# - Unit requirements are validated by CameraRegistryTests.cs, which uses a hand-written camera source, so no camera
+#   hardware and no pipe is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        sections:
+          - title: CameraRegistry Unit Requirements
+            requirements:
+              - id: AgentVisionCore-CameraRegistry-SingleFlightOpen
+                title: >-
+                  The CameraRegistry shall open a camera once however many requests ask for it at the same time, shall
+                  return the session of a camera that is already open, ignoring the options of the later request, and
+                  shall leave nothing open when opening fails.
+                justification: |
+                  Opening a camera takes seconds, and a second open of the same device would fail or disturb the first.
+                  Requests that arrive while the camera opens must wait for that one open, and a failed open must not
+                  leave a half-open camera that blocks the next try.
+                tests:
+                  - CameraRegistry_GetOrOpen_ConcurrentRequestsForOneCamera_OpensOnce
+                  - CameraRegistry_GetOrOpen_AlreadyOpenWithOtherOptions_KeepsFirstFormat
+                  - CameraRegistry_GetOrOpen_OpenFails_LeavesNothingOpenAndCanRetry
+                  - CameraRegistry_GetOrOpen_InvalidOptions_ThrowsAndOpensNothing
+
+              - id: AgentVisionCore-CameraRegistry-MultipleCameras
+                title: >-
+                  The CameraRegistry shall open different cameras independently and in parallel, so that a slow camera
+                  does not hold up another one.
+                justification: |
+                  A machine can have several cameras, and one of them may take seconds to open. A request for another
+                  camera must not wait for it.
+                tests:
+                  - CameraRegistry_GetOrOpen_TwoCameras_OpenIndependentlyAndInParallel
+
+              - id: AgentVisionCore-CameraRegistry-ListCache
+                title: >-
+                  The CameraRegistry shall find a camera that is already open without listing the devices, shall list
+                  them again when a camera that is not open is asked for or nothing matches, and shall report the index
+                  of a camera in the latest list.
+                justification: |
+                  Listing devices can take hundreds of milliseconds, which would make every hot snap slow. The list is
+                  read again exactly when it may be out of date: before a camera is opened and when a name or index is
+                  not found, so a camera that was attached later is still found.
+                tests:
+                  - CameraRegistry_GetOrOpen_AlreadyOpen_ReturnsSameSessionWithoutEnumerating
+                  - CameraRegistry_GetOrOpen_ByName_ReportsIndexOfTheListing
+                  - CameraRegistry_GetOrOpen_CameraAttachedLater_IsFoundAfterListRefresh
+                  - CameraRegistry_GetOrOpen_UnknownOrEmptySelector_ThrowsDocumentedExceptions
+
+              - id: AgentVisionCore-CameraRegistry-Close
+                title: >-
+                  The CameraRegistry shall close one camera, or all of them, so that the devices have stopped when the
+                  call returns, shall leave the other cameras streaming, shall make closing idempotent, and shall refuse
+                  to open cameras after it was shut down.
+                justification: |
+                  Closing is what frees a camera for other applications. It must be deterministic, safe to repeat, and
+                  limited to the camera that was named, and a shutdown must not be undone by a request that arrives
+                  while it runs.
+                tests:
+                  - CameraRegistry_Close_OneOfTwoCameras_LeavesOtherStreaming
+                  - CameraRegistry_Close_NotOpenOrUnknown_ReturnsNullOrThrows
+                  - CameraRegistry_Close_ThenGetOrOpen_OpensANewSession
+                  - CameraRegistry_CloseAll_TwiceWithTwoCameras_ClosesOnceAndSecondIsEmpty
+                  - CameraRegistry_Shutdown_OpenCameras_ClosesThemAndRefusesNewOnes
+                  - CameraRegistry_Dispose_OpenCamera_StopsDevice
+
+              - id: AgentVisionCore-CameraRegistry-Status
+                title: >-
+                  The CameraRegistry shall describe every open camera with its format, its index, since when it is open,
+                  how many frames it has delivered, how old its latest frame is, and whether it is starting, streaming,
+                  or stale.
+                justification: |
+                  A person or an agent needs to see that the cameras of the daemon are alive. The numbers come from the
+                  sessions and cost nothing to read.
+                tests:
+                  - CameraRegistry_GetStatus_StreamingCamera_ReportsOpenedAtFramesAndAge
+                  - CameraRegistry_GetStatus_NoFrameYet_StateStartingAndNoAge
+                  - CameraRegistry_GetStatus_FramesStopped_StateStale
+
+              - id: AgentVisionCore-CameraRegistry-Evict
+                title: >-
+                  The CameraRegistry shall remove and stop a session that failed, so that the next request opens the
+                  camera again, without removing a newer session of the same camera.
+                justification: |
+                  A camera that was unplugged and plugged in again needs a new session. A slow request that still holds
+                  the old session must not destroy the new one.
+                tests:
+                  - CameraRegistry_Evict_FaultedSession_NextGetOrOpenOpensAgain
+                  - CameraRegistry_Evict_ReplacedSession_KeepsTheNewSession

@@ -1,0 +1,87 @@
+---
+# DaemonClient Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DaemonClient unit of the Daemon subsystem
+# - The unit sends one request to the daemon and returns the typed answer: it detects a missing daemon from the lock,
+#   bounds every wait, checks the protocol version, and turns failures into exceptions with a message for a person
+# - Unit requirements are validated by DaemonClientTests.cs, which uses a real in-process daemon over a fake camera
+#   source and scripted daemons for the answers a real one never gives, so no camera hardware is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Daemon Subsystem Requirements
+        sections:
+          - title: DaemonClient Unit Requirements
+            requirements:
+              - id: AgentVisionCore-DaemonClient-Commands
+                title: >-
+                  The DaemonClient shall offer a typed call for every command of the daemon (ping, status, open, close,
+                  close all, snap, and shutdown), send the options that the caller gives, and refuse a snap whose output
+                  path is not absolute.
+                justification: |
+                  Every consumer of the daemon, and not only the command-line tool, should get the same behavior without
+                  writing the protocol. A relative output path would be resolved against the directory of the daemon,
+                  not of the caller, which would write the picture in the wrong place.
+                tests:
+                  - DaemonClient_Commands_AgainstDaemon_ReturnTypedResults
+                  - DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat
+                  - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException
+
+              - id: AgentVisionCore-DaemonClient-NotRunning
+                title: >-
+                  The DaemonClient shall report that no daemon runs, without trying to connect, when no process holds
+                  the lock of the endpoint, also when a lock file or a socket file was left behind.
+                justification: |
+                  A connection to a socket that nobody serves waits for the whole timeout on Linux. The lock tells at
+                  once whether a daemon is alive, and the message tells the user how to start one.
+                tests:
+                  - DaemonClient_Ping_NoDaemon_ThrowsNotRunning
+                  - DaemonClient_Ping_StaleLeftovers_ThrowsNotRunning
+
+              - id: AgentVisionCore-DaemonClient-ConnectTimeout
+                title: >-
+                  The DaemonClient shall give up with an error that names the remedy when the daemon does not accept the
+                  connection within the connect timeout.
+                justification: |
+                  A daemon that holds the lock but does not listen is starting or stuck. The caller must get an answer
+                  in bounded time instead of hanging.
+                tests:
+                  - DaemonClient_Ping_LockHeldButNobodyAccepts_ThrowsDaemonExceptionAfterConnectTimeout
+
+              - id: AgentVisionCore-DaemonClient-ResponseTimeout
+                title: >-
+                  The DaemonClient shall give up with an error that names the remedy when the daemon does not answer
+                  within the response timeout, with a longer timeout for the commands that can open or close cameras.
+                justification: |
+                  A stuck daemon must not hang its caller, but opening a camera really takes seconds, so the commands
+                  that can do that get more time than ping and status.
+                tests:
+                  - DaemonClient_Ping_DaemonNeverAnswers_ThrowsDaemonExceptionAfterResponseTimeout
+                  - DaemonClient_Open_DaemonNeverAnswers_UsesLongResponseTimeout
+
+              - id: AgentVisionCore-DaemonClient-VersionCheck
+                title: >-
+                  The DaemonClient shall report a daemon of another protocol version with an error that names both
+                  versions and tells the user to stop and start the daemon, and shall still let ping and shutdown work
+                  with such a daemon.
+                justification: |
+                  After an update the user may be talking to an old daemon. Telling them what happened and what to do
+                  beats a confusing failure, and the old daemon must remain stoppable.
+                tests:
+                  - DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy
+                  - DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2
+                  - DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork
+
+              - id: AgentVisionCore-DaemonClient-RemoteError
+                title: >-
+                  The DaemonClient shall report a failure that the daemon answers as an exception that carries the kind
+                  and the message of the daemon, shall report an answer that cannot be understood as a protocol failure,
+                  and shall leave the daemon running.
+                justification: |
+                  The caller needs the kind to react and the message to tell the user, and a failed request is not a
+                  reason to stop the daemon or the client.
+                tests:
+                  - DaemonClient_Snap_UnknownCamera_ThrowsRequestExceptionWithKindAndDaemonSurvives
+                  - DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException

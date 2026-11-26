@@ -9,16 +9,20 @@
   (`DemaConsulting.AgentVision.Tool`, command `agentvision`) exposes this from the command
   line, optionally through a background daemon. The camera features are being added
   incrementally; camera enumeration (listing the cameras and their formats), saving one picture with the `snap`
-  command, and, in the library, hot capture with image operations (crop and save) are available.
+  command, and, in the library, hot capture with image operations (crop and save) and the background daemon (server,
+  protocol, and client) that keeps cameras open for other processes are available; the daemon commands of the tool
+  follow.
 - **languages**: C#
 - **technologies**: .NET, FlashCap, DemaConsulting.CanvasNet
 
 # Architecture Layering (ALL Agents)
 
-ALL camera logic belongs in the `DemaConsulting.AgentVision.Core` library.
+ALL camera logic belongs in the `DemaConsulting.AgentVision.Core` library. That includes the background daemon that
+keeps cameras open: its server, its protocol, and its client are library features of Core.
 `DemaConsulting.AgentVision.Tool` is a thin CLI front-end only (argument parsing, console/log
-output, exit codes, built-in help, self-validation, and calling the library). The tool may
-depend on the library; the library never depends on the tool. Never add camera logic to the tool.
+output, exit codes, built-in help, self-validation, starting its own process as the background daemon host, and calling
+the library). The tool may depend on the library; the library never depends on the tool. Never add camera logic to the
+tool.
 
 # Project Structure
 

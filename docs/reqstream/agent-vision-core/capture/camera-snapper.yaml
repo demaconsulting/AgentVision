@@ -59,3 +59,17 @@ sections:
                   - CameraSnapper_Snap_SaveFails_StillDisposesDevice
                   - CameraSnapper_Snap_Timeout_StillDisposesDevice
                   - CameraSnapper_Snap_DamagedFrame_ThrowsInvalidDataAndDisposesDevice
+
+              - id: AgentVisionCore-CameraSnapper-SharedSteps
+                title: >-
+                  The CameraSnapper shall offer its request validation, its crop check against a format, and its
+                  decode, crop, and save step to other units of the library, with the same rules and the same output
+                  as its own snapshot.
+                justification: |
+                  The background daemon takes pictures from cameras that are already open and must produce exactly the
+                  files that the one-shot snapshot produces. Reusing the very steps of the snapshot makes that identity
+                  true by construction instead of by a copy that could drift.
+                tests:
+                  - CameraSnapper_ValidateRequest_GoodAndBadRequests_AcceptedAndRejected
+                  - CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_AcceptedAndRejected
+                  - CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize

@@ -32,6 +32,10 @@ package AgentVisionDesignViews {
         expose ImagingSubsystem;
     }
 
+    view DaemonView {
+        expose DaemonSubsystem;
+    }
+
     view AgentVisionToolView {
         expose AgentVisionToolSystem;
     }

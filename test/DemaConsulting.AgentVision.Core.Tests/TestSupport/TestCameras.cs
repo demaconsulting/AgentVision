@@ -69,6 +69,21 @@ internal static class TestCameras
     }
 
     /// <summary>
+    ///     Creates a fake source with two cameras, "Fake:a" (Alpha) and "Fake:b" (Beta), that stream bright 64x48 JPEG
+    ///     frames by themselves once opened.
+    /// </summary>
+    /// <param name="level">The gray level of the frames.</param>
+    /// <returns>The source.</returns>
+    public static FakeCameraSource TwoCameraStreamingSource(byte level = 200)
+    {
+        var jpeg = SyntheticFrames.SolidJpeg(FrameWidth, FrameHeight, level);
+        return new FakeCameraSource([Camera("Fake:a", "Alpha"), Camera("Fake:b", "Beta")])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
     ///     Options without warm-up and with short waits, so that tests are fast.
     /// </summary>
     /// <returns>The options.</returns>

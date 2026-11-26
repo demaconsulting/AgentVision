@@ -1,0 +1,122 @@
+## Daemon
+
+### Verification Approach
+
+The `Daemon` subsystem is verified by integration tests defined in `DaemonSubsystemTests.cs`. Each test runs a real
+`DaemonServer` and a real `DaemonClient` in one process, over real pipes (a named pipe on Windows and a Unix domain
+socket on Linux), with a hand-written camera source that replaces the capture library: it lists configured cameras and
+opens fake devices that stream synthetic JPEG pictures by themselves. The pictures are real files written with
+CanvasNet, so the tests that save pictures run the real Imaging subsystem. No camera hardware is involved.
+
+**Isolation.** Every test builds its own endpoint with a unique instance name (`t` and eight hexadecimal characters of a
+GUID) and its own temporary state folder for the lock and log files, and stops its server in a `finally` path. Tests
+therefore never touch the daemon of a developer, never collide with each other (the test hosts of the two target
+frameworks and the two operating systems run in parallel), and leave nothing behind. The instance names are short, so
+the socket path stays far below the Unix limit. Two kinds of helper exist besides the real server: a scripted daemon,
+which holds the lock of an endpoint and answers lines by script (another protocol version, silence, garbage) so that the
+client can be tested against answers that no real daemon gives; and a raw pipe exchange, which sends a hand-written line
+so that tests can speak the protocol the way another program would.
+
+The tests do not assert timing budgets. Where a timeout is the behavior (a daemon that never answers), the test sets a
+short limit and asserts the exception and its message; where two operations must overlap (two cameras opening in
+parallel), the test proves it with a gate that can only be passed when both run.
+
+Two kinds of evidence complement the camera-less tests, and neither is linked to a requirement, because a test that is
+skipped on machines without a camera cannot be evidence:
+
+- **Hardware smoke test** (`Hardware/DaemonHardwareSmokeTests.cs`), which is opt-in. It runs only when the environment
+  variable `AGENTVISION_HARDWARE_TESTS` is `1`, which `build.ps1 -All -Hardware` sets. It runs an in-process daemon with
+  the real FlashCap source, snaps the first camera that can be opened twice, and checks that the first snap opened the
+  camera, the second did not, and the second was faster. It shares the hardware lock file with the capture hardware
+  tests (`agentvision-hardware-tests.lock` in the temporary folder), because a camera can be open in one process only.
+- **Manual verification** on the developer machine, which covers what a test run cannot: that a second user of the
+  machine cannot connect (the cross-user denial of the current-user-only pipe, which a single-user build agent cannot
+  test; the tests assert that both ends ask for the option), and the real start-up and snap times of a real camera.
+
+### Test Environment
+
+N/A - standard test environment for the camera-less tests; no camera is required. The tests create and delete temporary
+folders, and open pipes (or sockets) with unique names in the per-user pipe namespace of the machine. The hardware smoke
+test and the manual checks need a machine with a camera that no other program holds.
+
+### Acceptance Criteria
+
+- All integration tests pass with zero failures, on Windows and on Linux.
+- A camera is opened once and then serves every snap from memory; a snap of a closed camera opens it and keeps it hot;
+  closing one camera leaves the other hot.
+- The pictures are cropped and saved in the format of the extension, with the size of the crop.
+- A request and its answer are single JSON lines with the version and the success flag.
+- A second server of a live endpoint steps aside and the first daemon keeps its cameras.
+- Users and instances are separate daemons with separate pipes.
+- Many clients are served at the same time, and each camera is opened once.
+- Every kind of bad request is answered with an error of its kind, and the daemon keeps running and keeps its cameras.
+- A shutdown request is answered, closes every camera, stops the server, and frees the endpoint.
+- Leftover lock and socket files do not stop a new daemon, and a client reports that no daemon runs.
+- A client gives up on a daemon that does not answer or accept, with the documented message.
+- A daemon refuses the commands of another protocol version but answers ping and shutdown.
+
+### Test Scenarios
+
+**DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce**: A daemon with two cameras; one is opened through
+the client, snapped five times, and the other is snapped cold. Only two devices were opened, the five snaps did not open
+a camera, the cold snap did, and six pictures exist. This scenario is tested by
+`DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce`.
+
+**DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize**: The same crop is saved as a PNG and as a JPEG;
+both files have the size of the crop. This scenario is tested by
+`DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize`.
+
+**DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap**: Two cameras are open; one is
+closed, the other still serves a hot snap, and a snap of the closed one opens it again, so three devices were opened in
+all. This scenario is tested by `DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap`.
+
+**DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine**: A hand-written status line gets one line of JSON that starts
+with the version and the success flag and carries a status payload. This scenario is tested by
+`DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine`.
+
+**DaemonSubsystem_SingleInstance_SecondServer_StepsAside**: A second server for the endpoint of a running daemon
+returns that a daemon already runs, and the first daemon still holds its camera and its lock. This scenario is tested by
+`DaemonSubsystem_SingleInstance_SecondServer_StepsAside`.
+
+**DaemonSubsystem_UserIsolation_DifferentUsersAndInstances_RunSeparateDaemons**: Daemons of two users with one instance
+name, and of one user with two instance names, run side by side with three different pipes; a camera opened in one is
+not visible in the others. This scenario is tested by
+`DaemonSubsystem_UserIsolation_DifferentUsersAndInstances_RunSeparateDaemons`.
+
+**DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed**: Twenty-four snaps of two cameras start at the
+same moment from threads of their own; every snap produces a picture of the crop size, and each camera was opened once.
+This scenario is tested by `DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed`.
+
+**DaemonSubsystem_ErrorsKeepDaemonAlive_BadRequests_DaemonKeepsRunning**: An unknown camera, a folder that does not
+exist, an unsupported extension, a crop outside the picture, a close of a camera that is not open, and an unknown
+command each give an error of the documented kind; afterwards the daemon answers and still holds its camera, and no file
+was written. This scenario is tested by `DaemonSubsystem_ErrorsKeepDaemonAlive_BadRequests_DaemonKeepsRunning`.
+
+**DaemonSubsystem_Shutdown_ClosesCamerasAndStops**: Two cameras are open; a shutdown request closes both (their devices
+are stopped), the server stops with the stopped outcome, and the endpoint is free. This scenario is tested by
+`DaemonSubsystem_Shutdown_ClosesCamerasAndStops`.
+
+**DaemonSubsystem_StaleEndpoint_LeftoverFiles_ServerStartsAndClientDetects**: With a lock file that nobody holds (and on
+Linux a socket file), the client reports that no daemon runs; a server then starts on that endpoint and answers. This
+scenario is tested by `DaemonSubsystem_StaleEndpoint_LeftoverFiles_ServerStartsAndClientDetects`.
+
+**DaemonSubsystem_ClientTimeouts_UnresponsiveDaemon_ClientGivesUp**: A scripted daemon that never answers and one that
+holds the lock without listening each make a client give up, with the message about the answer and the connection
+respectively. This scenario is tested by `DaemonSubsystem_ClientTimeouts_UnresponsiveDaemon_ClientGivesUp`.
+
+**DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown**: A client of version 9 gets a
+protocol-version error for status, an answer for ping, and an answer for shutdown, after which the daemon stops. This
+scenario is tested by `DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown`.
+
+#### Manual Verification Checklist
+
+On a Windows machine and on a Linux machine with a camera, before a release that changes the daemon, a person runs
+`pwsh ./build.ps1 -All -Hardware` and records the result, and then checks by hand with the tool once its daemon commands
+are available:
+
+1. A daemon started by one user cannot be reached by another user of the machine (the connection is refused), and the
+   second user can start a daemon of their own.
+2. After the daemon is killed (not stopped), the next start works without any manual cleanup.
+3. Unplugging an open camera makes the next snap fail with the disconnected error or, after plugging it in again, work
+   again, and the daemon keeps running.
+4. The second snap of a camera is much faster than the first, which opened it.

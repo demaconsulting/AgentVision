@@ -18,7 +18,8 @@ that is skipped on machines without a camera cannot be evidence:
   that a snapshot of a streaming camera returns in under 50 milliseconds, and save a cropped PNG and a cropped JPEG.
   Cameras of the legacy VideoForWindows backend are left out of these tests (see *Known Limitations* below). A camera
   can be open in one process only, and the test hosts of the two target frameworks run at the same time, so every
-  hardware test holds an exclusive lock file (`agentvision-hardware-tests.lock` in the temporary folder) while it runs:
+  hardware test holds an exclusive lock file (`agentvision-hardware-tests.lock` in the temporary folder, taken by the
+  `HardwareLock` test helper that the daemon hardware smoke test shares) while it runs:
   the tests of all hosts run one after another, and the operating system releases the lock if a host ends abruptly.
 - **Manual hardware verification** on the developer machine (see the checklist below), which covers what a test run
   cannot: real drivers, real latency, and real unplugging.
@@ -43,6 +44,8 @@ frameworks share the cameras one test at a time.
 - Closing a session stops its device, and the closed session refuses snapshots.
 - Every failure (unknown camera, open failure, camera that stops, camera without frames) gives its documented exception.
 - The one-shot snapshot writes the cropped file and closes the camera.
+- A streaming session reports its frames, the age of its latest frame, and its open time.
+- The shared snapshot steps produce exactly the file of the one-shot snapshot.
 
 ### Test Scenarios
 
@@ -80,6 +83,14 @@ camera that delivers no frame, and a camera that reports a failure give `CameraN
 
 **CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses**: The snapper opens a streaming camera once, saves a cropped PNG of
 the cropped size, and closes the camera. This scenario is tested by `CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses`.
+
+**CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported**: A camera streams by itself; after the first
+snapshot a few frames have been counted, the latest frame is fresh, and the open time is not before the test started.
+This scenario is tested by `CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported`.
+
+**CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot**: A one-shot snapshot and the shared validation,
+crop check, and save steps applied to an open session of the same picture write a cropped PNG of the same size and with
+the same bytes. This scenario is tested by `CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot`.
 
 #### Manual Hardware Checklist
 

@@ -1,0 +1,374 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using System.IO.Pipes;
+using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Tests.TestSupport;
+
+namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
+
+/// <summary>
+///     Unit tests for <see cref="DaemonServer"/> over real pipes in one process: the single daemon per endpoint, the
+///     stale endpoint, concurrent clients, clients that misbehave, and the stop. Every test has its own endpoint, so
+///     the tests never touch a daemon of a real user.
+/// </summary>
+public class DaemonServerTests
+{
+    /// <summary>
+    ///     The longest a test waits for something that should happen at once.
+    /// </summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    ///     Test that a started server answers a client.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_Started_AnswersPing()
+    {
+        // Arrange: a running daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: ping it
+        var ping = daemon.Client.Ping();
+
+        // Assert: it answers with the protocol version and this process
+        Assert.Equal(DaemonProtocol.ProtocolVersion, ping.ProtocolVersion);
+        Assert.Equal(Environment.ProcessId, ping.ProcessId);
+        Assert.True(daemon.Endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that a second server on a live endpoint steps aside and the first keeps answering.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_SecondServerOnLiveEndpoint_ReturnsAlreadyRunningAndFirstStillAnswers()
+    {
+        // Arrange: a running daemon, and a second server for the same endpoint
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        var second = new DaemonServer(
+            TestCameras.StreamingSource(),
+            daemon.Endpoint,
+            new DaemonServerOptions { LockPatience = TimeSpan.FromMilliseconds(50) });
+
+        // Act: run the second server, and ping the first afterwards
+        var outcome = await second.RunAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(Patience, TestContext.Current.CancellationToken);
+        var ping = daemon.Client.Ping();
+
+        // Assert: the second did nothing, and the first was not displaced
+        Assert.Equal(DaemonRunOutcome.AlreadyRunning, outcome);
+        Assert.Equal(Environment.ProcessId, ping.ProcessId);
+        Assert.False(daemon.Completion.IsCompleted);
+    }
+
+    /// <summary>
+    ///     Test that a server starts over leftovers of a crashed daemon: a lock file that nobody holds and, on Unix, a
+    ///     socket file.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_LeftoverLockAndSocketFiles_StartsAndAnswers()
+    {
+        // Arrange: an endpoint with a stale lock file and a stale socket file
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        await File.WriteAllTextAsync(endpoint.LockFilePath, "stale", TestContext.Current.CancellationToken);
+        var socket = endpoint.SocketFilePath;
+        if (socket != null)
+        {
+            await File.WriteAllTextAsync(socket, "stale", TestContext.Current.CancellationToken);
+        }
+
+        var server = new DaemonServer(TestCameras.StreamingSource(), endpoint);
+        using var cancel = new CancellationTokenSource();
+        var run = server.RunAsync(cancel.Token);
+
+        try
+        {
+            // Act: ask the new daemon
+            var ping = new DaemonClient(endpoint).Ping();
+
+            // Assert: it started although the leftovers were there
+            Assert.Equal(Environment.ProcessId, ping.ProcessId);
+        }
+        finally
+        {
+            await cancel.CancelAsync();
+            await run.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Test that many clients at once all get their answers: pings and snaps of two cameras.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_ManyConcurrentClients_AllSucceed()
+    {
+        // Arrange: a daemon with two cameras, and 32 pings and 8 snaps that start together
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        using var start = new ManualResetEventSlim(false);
+        var calls = new List<Task<bool>>();
+        for (var index = 0; index < 32; index++)
+        {
+            calls.Add(OnOwnThread(() =>
+            {
+                start.Wait(Patience);
+                return daemon.Client.Ping().ProcessId == Environment.ProcessId;
+            }));
+        }
+
+        for (var index = 0; index < 8; index++)
+        {
+            var path = folder.File($"snap{index}.png");
+            var camera = index % 2 == 0 ? "Fake:a" : "Fake:b";
+            calls.Add(OnOwnThread(() =>
+            {
+                start.Wait(Patience);
+                var result = daemon.Client.Snap(new SnapRequest(camera, path) { Options = TestCameras.QuickOptions() });
+                return result.Width == 64 && File.Exists(path);
+            }));
+        }
+
+        // Act: release them all
+        start.Set();
+        var results = await Task.WhenAll(calls).WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // Assert: every call succeeded, and each camera was opened once
+        Assert.All(results, result => Assert.True(result));
+        Assert.Equal(2, daemon.Source.Devices.Count);
+    }
+
+    /// <summary>
+    ///     Test that a client that connects and sends nothing is dropped after the request timeout, and the server
+    ///     goes on.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_SilentClient_DroppedAfterTimeoutAndServerKeepsRunning()
+    {
+        // Arrange: a daemon with a short request timeout, and a client that connects and says nothing
+        await using var daemon = TestDaemon.Start(
+            TestCameras.StreamingSource(),
+            new DaemonServerOptions { RequestTimeout = TimeSpan.FromMilliseconds(300) });
+        await using var silent = await ConnectRawAsync(daemon.Endpoint);
+
+        // Act: wait for the server to drop it (the read ends with the end of the stream)
+        using var timeout = new CancellationTokenSource(Patience);
+        var line = await DaemonProtocol.ReadLineAsync(silent, timeout.Token);
+
+        // Assert: nothing came back, and the daemon still answers
+        Assert.Null(line);
+        Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that a client that sends garbage gets an invalid-request error and the server goes on.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_GarbageClient_GetsInvalidRequestAndServerKeepsRunning()
+    {
+        // Arrange: a running daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: send text that is not a request, and a request with no command
+        var garbage = await RawPipe.ExchangeAsync(daemon.Endpoint, "this is not json");
+        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1}");
+
+        // Assert: both are answered with an invalid-request error, and the daemon still answers
+        Assert.Equal(DaemonErrorKind.InvalidRequest, DaemonProtocol.ParseResponse(garbage!).Error!.ErrorKind);
+        Assert.Equal(DaemonErrorKind.InvalidRequest, DaemonProtocol.ParseResponse(noCommand!).Error!.ErrorKind);
+        Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that a request that is longer than the limit is rejected, and the server goes on.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_OversizeRequest_RejectedAndServerKeepsRunning()
+    {
+        // Arrange: a running daemon and a connection that sends 100 KiB in one line
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        await using var client = await ConnectRawAsync(daemon.Endpoint);
+        using var timeout = new CancellationTokenSource(Patience);
+        var payload = new byte[(100 * 1024) + 1];
+        Array.Fill(payload, (byte)'a');
+        payload[^1] = (byte)'\n';
+
+        // Act: send it and read the answer
+        await client.WriteAsync(payload, timeout.Token);
+        await client.FlushAsync(timeout.Token);
+        var answer = await DaemonProtocol.ReadLineAsync(client, timeout.Token);
+
+        // Assert: an invalid-request error that names the limit, and the daemon still answers
+        var response = DaemonProtocol.ParseResponse(answer!);
+        Assert.Equal(DaemonErrorKind.InvalidRequest, response.Error!.ErrorKind);
+        Assert.Contains("limit", response.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that a client that leaves in the middle of its request does not disturb the server.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_ClientLeavesMidRequest_ServerKeepsRunning()
+    {
+        // Arrange: a running daemon, and a client that sends half a request and disconnects
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        await using (var leaving = await ConnectRawAsync(daemon.Endpoint))
+        {
+            await leaving.WriteAsync("{\"v\":1,\"cmd\":\"sn"u8.ToArray(), TestContext.Current.CancellationToken);
+            await leaving.FlushAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act: ask the daemon afterwards
+        var ping = daemon.Client.Ping();
+
+        // Assert: it still answers
+        Assert.Equal(Environment.ProcessId, ping.ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that a shutdown request is answered, then the server stops, closes its cameras, and frees the endpoint.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_ShutdownRequest_AnswersThenStopsAndFreesEndpoint()
+    {
+        // Arrange: a daemon with an open camera
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: ask it to shut down, and wait for it to stop
+        var closed = daemon.Client.Shutdown();
+        var outcome = await daemon.WaitForStopAsync();
+
+        // Assert: the answer arrived, the camera is closed, the lock is free, and nobody answers any more
+        Assert.Single(closed.Closed);
+        Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+        Assert.True(daemon.Source.LastDevice.IsDisposed);
+        Assert.False(daemon.Endpoint.IsDaemonLockHeld());
+        Assert.Throws<DaemonNotRunningException>(() => daemon.Client.Ping());
+    }
+
+    /// <summary>
+    ///     Test that the endpoint can be served again after the server stopped.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_AfterShutdown_NewServerCanStartOnSameEndpoint()
+    {
+        // Arrange: a daemon that was shut down
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        daemon.Client.Shutdown();
+        await daemon.WaitForStopAsync();
+        var again = new DaemonServer(TestCameras.StreamingSource(), daemon.Endpoint);
+        using var cancel = new CancellationTokenSource();
+
+        // Act: start a new server on the same endpoint
+        var run = again.RunAsync(cancel.Token);
+        var ping = daemon.Client.Ping();
+        await cancel.CancelAsync();
+        var outcome = await run.WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // Assert: it answered and stopped normally
+        Assert.Equal(Environment.ProcessId, ping.ProcessId);
+        Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+    }
+
+    /// <summary>
+    ///     Test that canceling the token stops the server gracefully and closes its cameras.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_Cancelled_StopsAndClosesCameras()
+    {
+        // Arrange: a daemon with an open camera
+        var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: dispose, which cancels and waits
+        var source = daemon.Source;
+        var endpoint = daemon.Endpoint;
+        var completion = daemon.Completion;
+        await daemon.DisposeAsync();
+
+        // Assert: it stopped normally, the camera is closed, and the lock is free
+        Assert.Equal(DaemonRunOutcome.Stopped, await completion);
+        Assert.True(source.LastDevice.IsDisposed);
+        Assert.False(endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that a server can be run only once.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_CalledTwice_ThrowsInvalidOperationException()
+    {
+        // Arrange: a server that has run
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act / Assert: the second run is refused
+        await Assert.ThrowsAsync<InvalidOperationException>(() => daemon.Server.RunAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Test that the pipe of the server and the pipe of the client are restricted to the current user.
+    /// </summary>
+    [Fact]
+    public void DaemonServer_PipeOptions_ServerAndClient_AreCurrentUserOnly()
+    {
+        // Arrange / Act / Assert: both ends ask for the restriction, so a pipe of another user is never used
+        Assert.True(DaemonServer.ServerPipeOptions.HasFlag(PipeOptions.CurrentUserOnly));
+        Assert.True(DaemonClient.ClientPipeOptions.HasFlag(PipeOptions.CurrentUserOnly));
+    }
+
+    /// <summary>
+    ///     Test that the constructor rejects a null source.
+    /// </summary>
+    [Fact]
+    public void DaemonServer_Constructor_NullSource_ThrowsArgumentNullException()
+    {
+        // Arrange / Act / Assert: a daemon needs cameras
+        Assert.Throws<ArgumentNullException>(() => new DaemonServer(null!));
+    }
+
+    /// <summary>
+    ///     Runs a function on a thread of its own, so that many blocking client calls never starve the thread pool
+    ///     that the server needs.
+    /// </summary>
+    /// <param name="work">The function.</param>
+    /// <returns>A task with the result of the function.</returns>
+    private static Task<bool> OnOwnThread(Func<bool> work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    /// <summary>
+    ///     Connects a raw client to the daemon.
+    /// </summary>
+    /// <param name="endpoint">The endpoint of the daemon.</param>
+    /// <returns>The connected pipe; the caller disposes it.</returns>
+    private static async Task<NamedPipeClientStream> ConnectRawAsync(DaemonEndpoint endpoint)
+    {
+        var pipe = new NamedPipeClientStream(
+            ".",
+            endpoint.PipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var timeout = new CancellationTokenSource(Patience);
+        await pipe.ConnectAsync(timeout.Token);
+        return pipe;
+    }
+}

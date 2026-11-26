@@ -19,7 +19,7 @@ This document covers the verification design for the following software items:
 **Local items:**
 
 - **AgentVisionCore** — system verification of the `DemaConsulting.AgentVision.Core` library, with the
-  **Cameras**, **Capture**, and **Imaging** subsystems
+  **Cameras**, **Capture**, **Imaging**, and **Daemon** subsystems
   - **Cameras** subsystem
     - **CameraEnumerator** — camera list policy and camera types
     - **FlashCapCameraSource** — FlashCap adapter
@@ -32,6 +32,13 @@ This document covers the verification design for the following software items:
   - **Imaging** subsystem
     - **FrameDecoder** — decodes camera frames and repairs their defects
     - **CameraImage** — the picture: crop and save
+  - **Daemon** subsystem
+    - **DaemonEndpoint** — the pipe, lock, and log of one daemon per user
+    - **DaemonProtocol** — the versioned JSON-line protocol
+    - **CameraRegistry** — the open cameras of the daemon
+    - **DaemonRequestHandler** — one request to one response
+    - **DaemonServer** — the transport and lifetime of the daemon
+    - **DaemonClient** — the typed client
 - **AgentVisionTool** — system, subsystem, and unit verification of the command-line tool:
   - **Program** — entry point and execution orchestrator
   - **CamerasCommand** — the `cameras` command

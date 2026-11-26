@@ -300,4 +300,73 @@ public class CameraSnapperTests
         Assert.Throws<InvalidDataException>(() => new CameraSnapper(source).Snap(request));
         Assert.True(source.LastDevice.IsDisposed);
     }
+
+    /// <summary>
+    ///     Test that the shared validation step accepts a good request and rejects the requests that the snapper
+    ///     rejects, without touching any camera.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_ValidateRequest_GoodAndBadRequests_AcceptedAndRejected()
+    {
+        // Arrange: a folder, and requests that are good, empty, of an unsupported type, and with an invalid crop
+        using var folder = new TempDirectory();
+        var good = new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(0, 0, 8, 8) };
+        var empty = new SnapRequest("0", " ");
+        var gif = new SnapRequest("0", folder.File("a.gif"));
+        var crop = new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(-1, 0, 8, 8) };
+
+        // Act / Assert: the step needs no camera, and gives the exceptions of the snapper
+        CameraSnapper.ValidateRequest(good);
+        Assert.Throws<ArgumentException>(() => CameraSnapper.ValidateRequest(empty));
+        Assert.Throws<ArgumentException>(() => CameraSnapper.ValidateRequest(gif));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CameraSnapper.ValidateRequest(crop));
+        Assert.Throws<ArgumentNullException>(() => CameraSnapper.ValidateRequest(null!));
+    }
+
+    /// <summary>
+    ///     Test that the shared crop check compares the crop with the format, and accepts no crop.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_AcceptedAndRejected()
+    {
+        // Arrange: a camera with a 64x48 format, and three requests
+        var camera = TestCameras.Camera();
+        var format = camera.Formats[0];
+        var none = new SnapRequest("0", "a.png");
+        var inside = new SnapRequest("0", "a.png") { Crop = new CropRectangle(32, 24, 32, 24) };
+        var outside = new SnapRequest("0", "a.png") { Crop = new CropRectangle(33, 24, 32, 24) };
+
+        // Act / Assert: no crop and the whole picture fit; one pixel too far does not, and the message says why
+        CameraSnapper.CheckCropFitsFormat(none, camera, format);
+        CameraSnapper.CheckCropFitsFormat(inside, camera, format);
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => CameraSnapper.CheckCropFitsFormat(outside, camera, format));
+        Assert.Contains("64x48", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the shared save step decodes, crops, and saves a frame in the format of the extension.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize()
+    {
+        // Arrange: a real frame from a camera, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.StreamingSource();
+        using var session = TestCameras.Open(source);
+        var frame = session.Snapshot();
+
+        // Act: save the whole frame as PNG and a crop of it as JPEG
+        var whole = CameraSnapper.SaveFrame(frame, null, folder.File("whole.png"));
+        var cropped = CameraSnapper.SaveFrame(frame, new CropRectangle(4, 4, 10, 6), folder.File("part.jpg"));
+
+        // Assert: the sizes are reported and the files have them
+        Assert.Equal((64, 48), whole);
+        Assert.Equal((10, 6), cropped);
+        using var savedWhole = PngCodec.Load(folder.File("whole.png"));
+        using var savedPart = JpegCodec.Load(folder.File("part.jpg"));
+        Assert.Equal((64, 48), (savedWhole.Width, savedWhole.Height));
+        Assert.Equal((10, 6), (savedPart.Width, savedPart.Height));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => CameraSnapper.SaveFrame(frame, new CropRectangle(60, 40, 10, 10), folder.File("bad.png")));
+    }
 }

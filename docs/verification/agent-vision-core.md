@@ -13,17 +13,22 @@ System-level verification combines two kinds of evidence:
   assembly by name and inspect its identity, metadata, target framework, and referenced assemblies through
   reflection.
 
-The library has three subsystems, **Cameras**, **Capture**, and **Imaging**, verified in their own documents (see
-*Cameras Verification*, *Capture Verification*, and *Imaging Verification*), and the system tests in
-`AgentVisionCoreTests.cs` exercise the public API end to end: they enumerate cameras from a custom source, confirm that
-no camera gives an empty list, enumerate with the default source (the real FlashCap) on the machine that runs the test,
-open cameras of a hand-written source and take snapshots (by index, identifier, and name, with a requested and a default
-format, with a warm-up, from several threads, with two cameras open, and with every documented failure), crop and save a
-captured frame, take a one-shot snapshot, and inspect the public signatures. When a capability is added, its subsystem
-and unit verification documents and its end-to-end tests in `AgentVisionCoreTests.cs` extend this approach.
+The library has four subsystems, **Cameras**, **Capture**, **Imaging**, and **Daemon**, verified in their own documents
+(see *Cameras Verification*, *Capture Verification*, *Imaging Verification*, and *Daemon Verification*), and the system
+tests in `AgentVisionCoreTests.cs` exercise the public API end to end: they enumerate cameras from a custom source,
+confirm that no camera gives an empty list, enumerate with the default source (the real FlashCap) on the machine that
+runs the test, open cameras of a hand-written source and take snapshots (by index, identifier, and name, with a
+requested and a default format, with a warm-up, from several threads, with two cameras open, and with every documented
+failure), crop and save a captured frame, take a one-shot snapshot, run an in-process daemon over a hand-written source
+(a hot snap after an open, the wire protocol as another program would speak it, the per-user pipe options, many clients
+and a bad request, and one daemon per endpoint with stale leftovers), and inspect the public signatures. When a
+capability is added, its subsystem and unit verification documents and its end-to-end tests in `AgentVisionCoreTests.cs`
+extend this approach.
 
-Hardware is never needed by these tests. The opt-in hardware smoke tests and the manual checklist (see *Capture
-Verification*) cover what a camera-less run cannot, and they are not requirement evidence.
+Hardware is never needed by these tests. The opt-in hardware smoke tests (capture and daemon) and the manual checklists
+(see *Capture Verification* and *Daemon Verification*) cover what a camera-less run cannot, and they are not requirement
+evidence. The daemon tests run a real server and client over real pipes in the test process, each on a unique endpoint
+with a temporary state folder, so they never touch the daemon of a real user.
 
 ## Test Environment
 
@@ -49,6 +54,9 @@ after another.
   stops its device when it is closed.
 - Each failure (unknown camera, open failure, camera that stops, camera without frames) gives its documented exception.
 - A captured frame can be cropped and saved as PNG and JPEG, and one call takes a cropped picture and closes the camera.
+- A daemon keeps a camera open so that snaps do not open it again, speaks the versioned JSON-line protocol, is reachable
+  only through per-user pipes that only the current user may use, serves many clients, survives bad requests, and allows
+  one daemon per endpoint despite stale leftovers.
 
 ## Test Scenarios
 
@@ -139,3 +147,28 @@ as a PNG and a JPEG file. This scenario is tested by
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested
 by `AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`.
+
+**AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening**: A daemon over a streaming camera opens
+the camera for a client; three snaps (PNG, JPEG, and a cropped PNG) take the newest frame, none of them opens the camera
+again, and only one device was ever opened. This scenario is tested by
+`AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening`.
+
+**AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion**: Hand-written lines are sent to a daemon:
+a version 1 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
+status gets a protocol-version error in the same form. This scenario is tested by
+`AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion`.
+
+**AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly**: Two users and one instance of a
+user get three different pipe names, and both ends of the pipe ask for the current-user-only option (the cross-user
+denial itself is checked by the manual checklist of *Daemon Verification*). This scenario is tested by
+`AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly`.
+
+**AgentVisionCore_DaemonConcurrency_ManyClientsAndBadRequest_AllServedAndDaemonSurvives**: Sixteen snaps of two cameras
+start together and are all served; a request for a camera that does not exist then fails with its kind and the daemon
+still answers. This scenario is tested by
+`AgentVisionCore_DaemonConcurrency_ManyClientsAndBadRequest_AllServedAndDaemonSurvives`.
+
+**AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts**: A first daemon starts over a
+stale lock file; a second daemon of the same endpoint steps aside and the first answers; after the first stops, a third
+daemon starts. This scenario is tested by
+`AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts`.

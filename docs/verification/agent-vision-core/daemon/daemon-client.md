@@ -1,0 +1,67 @@
+### DaemonClient
+
+#### Verification Approach
+
+`DaemonClient` is verified with unit tests defined in `DaemonClientTests.cs`. Two kinds of daemon are used. A real
+`DaemonServer` over a hand-written camera source (on a unique endpoint with a temporary state folder) answers the typed
+commands and the failures that a real daemon reports. A scripted daemon (a test helper that holds the lock of an
+endpoint, listens on its pipe, and answers each line by script) gives the answers that no real daemon gives: another
+protocol version, answers whose payload has another shape, garbage, an empty line, and silence. A lock holder that does
+not listen at all gives the connect timeout. The timeout tests use limits of a few hundred milliseconds and assert the
+exception and its message, never how long the call took.
+
+#### Test Environment
+
+N/A - standard test environment. The tests create and delete temporary folders and open pipes (or sockets) with unique
+names.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures.
+- No lock holder (also with a stale lock file or socket file) is `DaemonNotRunningException`, with the advice to start
+  the daemon.
+- A lock holder that does not accept the connection and a daemon that does not answer each end in a `DaemonException`
+  with its own message; the commands that can open cameras use the long limit.
+- A daemon of another version is a `DaemonProtocolException` that names both versions and the remedy; ping and shutdown
+  still work with it.
+- A failed request is a `DaemonRequestException` with the kind and message of the daemon, and the daemon answers
+  afterwards; an unreadable answer is a protocol failure.
+- Every command returns its typed result; the options reach the daemon; a relative output path and null values are
+  refused.
+
+#### Test Scenarios
+
+**DaemonClient_Ping_NoDaemon_ThrowsNotRunning** and **DaemonClient_Ping_StaleLeftovers_ThrowsNotRunning**: An endpoint
+that nobody serves, and one with a stale lock file and socket file, are reported as not running, with the advice to run
+`agentvision start`. Each scenario is tested by the test of the same name.
+
+**DaemonClient_Ping_LockHeldButNobodyAccepts_ThrowsDaemonExceptionAfterConnectTimeout**: A lock holder that listens on
+nothing gives a `DaemonException` (not the not-running exception) about the connection. This scenario is tested by the
+test of the same name.
+
+**DaemonClient_Ping_DaemonNeverAnswers_ThrowsDaemonExceptionAfterResponseTimeout** and
+**DaemonClient_Open_DaemonNeverAnswers_UsesLongResponseTimeout**: A daemon that reads and never answers gives a
+`DaemonException` that says it did not answer and how to restart; an open waits for the long limit, which the message
+names. Each scenario is tested by the test of the same name.
+
+**DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy** and
+**DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2**: A daemon that answers with an error of kind
+`protocolVersion`, and one that answers success with version 2, both give a `DaemonProtocolException` that names version
+2, version 1, and the commands to stop and start. Each scenario is tested by the test of the same name.
+
+**DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork**: Against a daemon of version 2 whose payloads cannot be
+read, ping reports version 2 and shutdown counts as done. This scenario is tested by the test of the same name.
+
+**DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException**: Garbage and an empty line as the answer are
+protocol failures. This scenario is tested by the test of the same name.
+
+**DaemonClient_Snap_UnknownCamera_ThrowsRequestExceptionWithKindAndDaemonSurvives**: A snap of a camera that does not
+exist is a `DaemonRequestException` of kind camera-not-found whose message names the camera, and a ping afterwards is
+answered. This scenario is tested by the test of the same name.
+
+**DaemonClient_Commands_AgainstDaemon_ReturnTypedResults**: Ping, status, open (twice), snap with a crop, status, close,
+close all (twice), and shutdown each return their typed result.
+**DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat**: the size in the options reaches the daemon, which opens
+that format. **DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException** and
+**DaemonClient_Commands_NullArguments_ThrowsArgumentNullException**: a relative or empty path and null values are
+refused before anything is sent. Each scenario is tested by the test of the same name.

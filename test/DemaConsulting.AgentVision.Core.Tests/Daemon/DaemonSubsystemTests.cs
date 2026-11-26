@@ -1,0 +1,374 @@
+// Copyright (c) DEMA Consulting
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Imaging;
+using DemaConsulting.AgentVision.Core.Tests.TestSupport;
+using DemaConsulting.CanvasNet.Codecs;
+
+namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
+
+/// <summary>
+///     Subsystem tests for the Daemon subsystem: a real in-process server and client over real pipes, with two fake
+///     cameras and the real Imaging subsystem, exercising the endpoint, the protocol, the registry, the handler, the
+///     server, and the client together.
+/// </summary>
+public class DaemonSubsystemTests
+{
+    /// <summary>
+    ///     The longest a test waits for something that should happen at once.
+    /// </summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    ///     Test that a camera is opened once and then serves every snap from memory.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce()
+    {
+        // Arrange: a daemon with two cameras, and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+
+        // Act: open a camera, snap it five times, and snap the other camera cold
+        var opened = daemon.Client.Open("Alpha", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
+        var snaps = Enumerable.Range(0, 5)
+            .Select(index => daemon.Client.Snap(new SnapRequest("Alpha", folder.File($"a{index}.png"))))
+            .ToList();
+        var cold = daemon.Client.Snap(new SnapRequest("Beta", folder.File("b.png")) { Options = TestCameras.QuickOptions() });
+        var status = daemon.Client.GetStatus();
+
+        // Assert: the camera was opened by the open only, the cold snap opened the other, and both are hot
+        Assert.False(opened.AlreadyOpen);
+        Assert.All(snaps, snap => Assert.False(snap.OpenedNow));
+        Assert.All(snaps, snap => Assert.Equal((64, 48), (snap.Width, snap.Height)));
+        Assert.True(cold.OpenedNow);
+        Assert.Equal(2, daemon.Source.Devices.Count);
+        Assert.Equal(2, status.Cameras.Count);
+        Assert.Equal(6, Directory.GetFiles(folder.Path).Length);
+    }
+
+    /// <summary>
+    ///     Test that the pictures are cropped and saved in the format of the extension, and that the files are the size
+    ///     of the crop.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize()
+    {
+        // Arrange: a daemon and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        using var folder = new TempDirectory();
+        var crop = new CropRectangle(8, 4, 20, 16);
+
+        // Act: snap the same crop as PNG and JPEG
+        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png")) { Crop = crop, Options = TestCameras.QuickOptions() });
+        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg")) { Crop = crop });
+
+        // Assert: both files have the size of the crop
+        using var savedPng = PngCodec.Load(png.OutputPath);
+        using var savedJpeg = JpegCodec.Load(jpeg.OutputPath);
+        Assert.Equal((20, 16), (savedPng.Width, savedPng.Height));
+        Assert.Equal((20, 16), (savedJpeg.Width, savedJpeg.Height));
+    }
+
+    /// <summary>
+    ///     Test that closing one camera leaves the other hot, and that a camera that was closed is opened again by the
+    ///     next snap.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap()
+    {
+        // Arrange: two open cameras
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("Alpha", TestCameras.QuickOptions());
+        daemon.Client.Open("Beta", TestCameras.QuickOptions());
+
+        // Act: close Alpha, snap Beta, and snap Alpha again
+        daemon.Client.Close("Alpha");
+        var statusAfterClose = daemon.Client.GetStatus();
+        var beta = daemon.Client.Snap(new SnapRequest("Beta", folder.File("b.png")));
+        var alpha = daemon.Client.Snap(new SnapRequest("Alpha", folder.File("a.png")) { Options = TestCameras.QuickOptions() });
+
+        // Assert: only Beta was hot, Beta did not reopen, Alpha did, and three devices were opened in all
+        Assert.Equal("Fake:b", Assert.Single(statusAfterClose.Cameras).Camera.Id);
+        Assert.False(beta.OpenedNow);
+        Assert.True(alpha.OpenedNow);
+        Assert.Equal(3, daemon.Source.Devices.Count);
+    }
+
+    /// <summary>
+    ///     Test that a request is one JSON line and the answer is one JSON line with the version, the success flag, and
+    ///     the payload.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine()
+    {
+        // Arrange: a daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: send a hand-written status request
+        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"status\"}");
+
+        // Assert: one line of JSON, with the envelope and a status payload
+        Assert.NotNull(answer);
+        Assert.DoesNotContain('\n', answer);
+        Assert.StartsWith("{\"v\":1,\"ok\":true,", answer, StringComparison.Ordinal);
+        Assert.Contains("\"status\":{", answer, StringComparison.Ordinal);
+        Assert.Contains("\"cameras\":[]", answer, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a second server of the same endpoint steps aside, and that the first daemon keeps its cameras.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_SingleInstance_SecondServer_StepsAside()
+    {
+        // Arrange: a daemon with an open camera, and a second server of the same endpoint
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        var intruder = new DaemonServer(
+            TestCameras.StreamingSource(),
+            daemon.Endpoint,
+            new DaemonServerOptions { LockPatience = TimeSpan.FromMilliseconds(50) });
+
+        // Act: run the second server
+        var outcome = await intruder.RunAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(Patience, TestContext.Current.CancellationToken);
+        var status = daemon.Client.GetStatus();
+
+        // Assert: it stepped aside, and the first daemon still holds its camera
+        Assert.Equal(DaemonRunOutcome.AlreadyRunning, outcome);
+        Assert.Single(status.Cameras);
+        Assert.True(daemon.Endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that two users, and two instances of one user, run separate daemons side by side.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_UserIsolation_DifferentUsersAndInstances_RunSeparateDaemons()
+    {
+        // Arrange: daemons for two users with the same instance name, and one more instance of the first user (the
+        // names are unique to this run, because the test hosts of the other frameworks run at the same time)
+        var shared = "s" + Guid.NewGuid().ToString("N")[..8];
+        var another = "a" + Guid.NewGuid().ToString("N")[..8];
+        await using var alice = TestDaemon.Start(
+            TestCameras.StreamingSource(),
+            endpointFactory: folder => new DaemonEndpoint(shared, folder.Path, "alice"));
+        await using var bob = TestDaemon.Start(
+            TestCameras.StreamingSource(),
+            endpointFactory: folder => new DaemonEndpoint(shared, folder.Path, "bob"));
+        await using var other = TestDaemon.Start(
+            TestCameras.StreamingSource(),
+            endpointFactory: folder => new DaemonEndpoint(another, folder.Path, "alice"));
+
+        // Act: open a camera in the first daemon only
+        alice.Client.Open("0", TestCameras.QuickOptions());
+
+        // Assert: the pipes differ, and the cameras of one daemon are not visible in the others
+        Assert.Equal(3, new[] { alice.Endpoint.PipeName, bob.Endpoint.PipeName, other.Endpoint.PipeName }.Distinct().Count());
+        Assert.Single(alice.Client.GetStatus().Cameras);
+        Assert.Empty(bob.Client.GetStatus().Cameras);
+        Assert.Empty(other.Client.GetStatus().Cameras);
+    }
+
+    /// <summary>
+    ///     Test that many clients snapping two cameras at the same time all get their pictures.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed()
+    {
+        // Arrange: a daemon with two cameras and 24 snaps that start together
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        using var start = new ManualResetEventSlim(false);
+        var snaps = Enumerable.Range(0, 24)
+            .Select(index => Task.Factory.StartNew(
+                () =>
+                {
+                    start.Wait(Patience);
+                    return daemon.Client.Snap(new SnapRequest(index % 2 == 0 ? "Alpha" : "Beta", folder.File($"s{index}.jpg"))
+                    {
+                        Crop = new CropRectangle(0, 0, 32, 24),
+                        Options = TestCameras.QuickOptions()
+                    });
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default))
+            .ToList();
+
+        // Act: release them all
+        start.Set();
+        var results = await Task.WhenAll(snaps).WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // Assert: every snap produced a 32x24 picture, and each camera was opened once
+        Assert.All(results, result => Assert.Equal((32, 24), (result.Width, result.Height)));
+        Assert.Equal(24, Directory.GetFiles(folder.Path).Length);
+        Assert.Equal(2, daemon.Source.Devices.Count);
+    }
+
+    /// <summary>
+    ///     Test that every kind of bad request is answered with an error, and the daemon keeps running and keeps its
+    ///     cameras.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_ErrorsKeepDaemonAlive_BadRequests_DaemonKeepsRunning()
+    {
+        // Arrange: a daemon with one open camera
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: an unknown camera, a missing folder, an unsupported extension, a crop outside the picture, a camera
+        // that is not open, and an unknown command
+        var failures = new List<DaemonRequestException>
+        {
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("7", folder.File("a.png")))),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", Path.Combine(folder.Path, "no", "a.png")))),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.gif")))),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(50, 40, 30, 30) })),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Close("Fake Camera 2"))
+        };
+        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"dance\"}");
+        var statusAfter = daemon.Client.GetStatus();
+
+        // Assert: each failure has its kind, the daemon answers, and the camera is still hot
+        Assert.Equal(
+            new[] { DaemonErrorKind.CameraNotFound, DaemonErrorKind.Io, DaemonErrorKind.InvalidRequest, DaemonErrorKind.InvalidRequest, DaemonErrorKind.CameraNotFound },
+            failures.Select(failure => failure.Kind));
+        Assert.Equal(DaemonErrorKind.InvalidRequest, DaemonProtocol.ParseResponse(unknown!).Error!.ErrorKind);
+        Assert.Single(statusAfter.Cameras);
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that a shutdown request closes the cameras, answers, and stops the server, freeing the endpoint.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_Shutdown_ClosesCamerasAndStops()
+    {
+        // Arrange: a daemon with two open cameras
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        daemon.Client.Open("Alpha", TestCameras.QuickOptions());
+        daemon.Client.Open("Beta", TestCameras.QuickOptions());
+
+        // Act: shut down and wait for the server to stop
+        var closed = daemon.Client.Shutdown();
+        var outcome = await daemon.WaitForStopAsync();
+
+        // Assert: both cameras were closed and stopped, the server stopped, and the endpoint is free
+        Assert.Equal(2, closed.Closed.Count);
+        Assert.All(daemon.Source.Devices, device => Assert.True(device.IsDisposed));
+        Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+        Assert.False(daemon.Endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that the leftovers of a crashed daemon do not look like a daemon to the client, and do not stop a new
+    ///     daemon from starting.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_StaleEndpoint_LeftoverFiles_ServerStartsAndClientDetects()
+    {
+        // Arrange: an endpoint with a stale lock file and (on Unix) a stale socket file
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        await File.WriteAllTextAsync(endpoint.LockFilePath, string.Empty, TestContext.Current.CancellationToken);
+        var socket = endpoint.SocketFilePath;
+        if (socket != null)
+        {
+            await File.WriteAllTextAsync(socket, "stale", TestContext.Current.CancellationToken);
+        }
+
+        var client = new DaemonClient(endpoint);
+
+        // Act: ask before and after a daemon starts on the endpoint
+        var before = Assert.Throws<DaemonNotRunningException>(() => client.Ping());
+        var server = new DaemonServer(TestCameras.StreamingSource(), endpoint);
+        using var cancel = new CancellationTokenSource();
+        var run = server.RunAsync(cancel.Token);
+        DaemonPingResult ping;
+        try
+        {
+            ping = client.Ping();
+        }
+        finally
+        {
+            await cancel.CancelAsync();
+            await run.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        }
+
+        // Assert: the client saw no daemon before, and the new daemon answered
+        Assert.NotNull(before);
+        Assert.Equal(Environment.ProcessId, ping.ProcessId);
+    }
+
+    /// <summary>
+    ///     Test that a client gives up on a daemon that does not answer, and on a lock holder that does not listen.
+    /// </summary>
+    [Fact]
+    public void DaemonSubsystem_ClientTimeouts_UnresponsiveDaemon_ClientGivesUp()
+    {
+        // Arrange: one daemon that listens but never answers, and one that holds the lock without listening
+        using var folder = new TempDirectory();
+        var silentEndpoint = TestDaemon.NewEndpoint(folder);
+        var deafEndpoint = TestDaemon.NewEndpoint(folder);
+        using var silent = new ScriptedDaemon(silentEndpoint, _ => null);
+        using var deaf = new ScriptedDaemon(deafEndpoint, _ => null, listen: false);
+        var options = new DaemonClientOptions
+        {
+            ConnectTimeout = TimeSpan.FromMilliseconds(300),
+            ResponseTimeout = TimeSpan.FromMilliseconds(300)
+        };
+
+        // Act / Assert: each client gives up with its own message
+        var noAnswer = Assert.Throws<DaemonException>(() => new DaemonClient(silentEndpoint, options).GetStatus());
+        var noConnection = Assert.Throws<DaemonException>(() => new DaemonClient(deafEndpoint, options).GetStatus());
+        Assert.Contains("did not answer", noAnswer.Message, StringComparison.Ordinal);
+        Assert.Contains("did not accept", noConnection.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a daemon refuses the commands of another protocol version, but answers ping and shutdown, so that
+    ///     it can always be stopped.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown()
+    {
+        // Arrange: a daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: status, ping, and shutdown from a client of version 9
+        var status = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":9,\"cmd\":\"status\"}"))!);
+        var ping = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":9,\"cmd\":\"ping\"}"))!);
+        var shutdown = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":9,\"cmd\":\"shutdown\"}"))!);
+        var outcome = await daemon.WaitForStopAsync();
+
+        // Assert: status is refused with the versions, ping and shutdown work, and the daemon stopped
+        Assert.Equal(DaemonErrorKind.ProtocolVersion, status.Error!.ErrorKind);
+        Assert.Equal(DaemonProtocol.ProtocolVersion, status.Version);
+        Assert.True(ping.Ok);
+        Assert.True(shutdown.Ok);
+        Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+    }
+}

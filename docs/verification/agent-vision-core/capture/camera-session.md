@@ -23,6 +23,8 @@ N/A - standard test environment.
 - Disposal stops the device once, wakes waiting snapshots, and makes later frames harmless.
 - A device failure, also while a snapshot waits, and a silence longer than the stale-frame limit give the disconnected
   exception.
+- The statistics count every frame while the session is open, report no frame age before the first served frame, and do
+  not move after disposal.
 
 #### Test Scenarios
 
@@ -80,6 +82,15 @@ tested by `CameraSession_Snapshot_FaultWhileWaiting_ThrowsDisconnected`.
 **CameraSession_Snapshot_FramesStop_ThrowsDisconnectedAfterStaleTimeout**: With a stale-frame limit of 100 milliseconds
 a frame becomes stale; the snapshot reports a disconnected camera. This scenario is tested by
 `CameraSession_Snapshot_FramesStop_ThrowsDisconnectedAfterStaleTimeout`.
+
+**CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst**: A session with a one-hour
+warm-up receives three frames that the warm-up discards; the frames are counted, no frame age is known, the session is
+not ready, and the open time is the time of the test. This scenario is tested by
+`CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst`.
+
+**CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen**: Two frames are served; the age is known and
+the count is two; after disposal a late frame is not counted and the age is unknown. This scenario is tested by
+`CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen`.
 
 **CameraFrame_ToImage_JpegFrame_ReturnsImageOfFrameSize** and **CameraFrame_ToImage_DamagedFrame_ThrowsInvalidData**: A
 frame that holds a real JPEG decodes to independent images of its size; a frame of arbitrary bytes gives an invalid-data
