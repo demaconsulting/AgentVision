@@ -813,6 +813,202 @@ public class ContextTests
         // Act & Assert
         Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", invalidLogPath]));
     }
+
+    /// <summary>
+    ///     Test that each daemon command is recorded, and only that command.
+    /// </summary>
+    /// <param name="command">The command word.</param>
+    /// <param name="argumentsAfter">Further arguments that the command needs.</param>
+    [Theory]
+    [InlineData("start")]
+    [InlineData("stop")]
+    [InlineData("status")]
+    [InlineData("open", "--camera", "0")]
+    [InlineData("close", "--all")]
+    public void Context_Create_DaemonCommand_SetsOnlyThatCommand(string command, params string[] argumentsAfter)
+    {
+        // Act: create a context from the command
+        using var context = Context.Create([command, .. argumentsAfter]);
+
+        // Assert: exactly the one command is recorded, no action flag is set, and there is no error
+        var flags = new Dictionary<string, bool>
+        {
+            ["start"] = context.Start,
+            ["stop"] = context.Stop,
+            ["status"] = context.Status,
+            ["open"] = context.Open,
+            ["close"] = context.Close
+        };
+        Assert.Equal([command], flags.Where(flag => flag.Value).Select(flag => flag.Key));
+        Assert.False(context.Cameras);
+        Assert.False(context.Snap);
+        Assert.False(context.DaemonHost);
+        Assert.Equal(0, context.ExitCode);
+    }
+
+    /// <summary>
+    ///     Test that the open command takes the camera and the format options.
+    /// </summary>
+    [Fact]
+    public void Context_Create_OpenCommand_SetsCameraAndFormatOptions()
+    {
+        // Act: create a context from the open command with every option that it accepts
+        using var context = Context.Create(
+            ["open", "--camera", "Desk Camera", "--width", "640", "--height", "480", "--fps", "15", "--warmup", "0"]);
+
+        // Assert: the command and every option are recorded
+        Assert.True(context.Open);
+        Assert.Equal("Desk Camera", context.Camera);
+        Assert.Equal(640, context.Width);
+        Assert.Equal(480, context.Height);
+        Assert.Equal(15, context.Fps);
+        Assert.Equal(0, context.WarmupMilliseconds);
+    }
+
+    /// <summary>
+    ///     Test that the close command takes either a camera or all.
+    /// </summary>
+    [Fact]
+    public void Context_Create_CloseCommand_AcceptsCameraOrAll()
+    {
+        // Act: create a context for each form
+        using var one = Context.Create(["close", "--camera", "1"]);
+        using var all = Context.Create(["--all", "close"]);
+
+        // Assert: the camera form has the camera and not all, and the all form the reverse
+        Assert.True(one.Close);
+        Assert.Equal("1", one.Camera);
+        Assert.False(one.All);
+        Assert.True(all.Close);
+        Assert.True(all.All);
+        Assert.Null(all.Camera);
+    }
+
+    /// <summary>
+    ///     Test that help can be asked for the commands that need options, without giving them.
+    /// </summary>
+    /// <param name="command">The command word.</param>
+    [Theory]
+    [InlineData("open")]
+    [InlineData("close")]
+    public void Context_Create_CommandWithHelp_DoesNotRequireOptions(string command)
+    {
+        // Act: create a context that asks for the usage text
+        using var context = Context.Create([command, "--help"]);
+
+        // Assert: the help flag is recorded and nothing is rejected
+        Assert.True(context.Help);
+    }
+
+    /// <summary>
+    ///     Test that the commands that need an option are rejected without it.
+    /// </summary>
+    /// <param name="arguments">The arguments, separated by a space.</param>
+    /// <param name="expected">What the message must contain.</param>
+    [Theory]
+    [InlineData("open", "The 'open' command requires --camera")]
+    [InlineData("open --width 640", "The 'open' command requires --camera")]
+    [InlineData("close", "requires --camera <index|id|name> or --all")]
+    [InlineData("close --camera 0 --all", "either --camera <index|id|name> or --all, not both")]
+    public void Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException(string arguments, string expected)
+    {
+        // Act & Assert: the message names what is missing or what clashes
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+        Assert.Contains(expected, exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that an option is rejected with a command that does not accept it, and that the message names the
+    ///     commands that do.
+    /// </summary>
+    /// <param name="arguments">The arguments, separated by a space.</param>
+    /// <param name="expected">What the message must contain.</param>
+    [Theory]
+    [InlineData("start --output frame.png", "--output can be used only with the 'snap' command")]
+    [InlineData("status --camera 0", "--camera can be used only with the 'snap', 'open', or 'close' command")]
+    [InlineData("stop --width 640", "--width can be used only with the 'snap' or 'open' command")]
+    [InlineData("open --camera 0 --output frame.png", "--output can be used only with the 'snap' command")]
+    [InlineData("open --camera 0 --crop 0,0,1,1", "--crop can be used only with the 'snap' command")]
+    [InlineData("close --camera 0 --warmup 5", "--warmup can be used only with the 'snap' or 'open' command")]
+    [InlineData("cameras --all", "--all can be used only with the 'close' command")]
+    [InlineData("snap --camera 0 --output f.png --all", "--all can be used only with the 'close' command")]
+    [InlineData("--all", "--all can be used only with the 'close' command")]
+    public void Context_Create_OptionWithWrongCommand_ThrowsArgumentExceptionNamingAcceptingCommands(
+        string arguments,
+        string expected)
+    {
+        // Act & Assert: the message names the option and the commands that accept it
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+        Assert.Contains(expected, exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that two different commands are rejected, and that the message does not depend on their order.
+    /// </summary>
+    /// <param name="first">The first command word.</param>
+    /// <param name="second">The second command word.</param>
+    [Theory]
+    [InlineData("start", "stop")]
+    [InlineData("stop", "start")]
+    [InlineData("status", "cameras")]
+    [InlineData("start", "snap")]
+    public void Context_Create_TwoDifferentCommands_ThrowsArgumentException(string first, string second)
+    {
+        // Act & Assert: only one command is allowed
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create([first, second]));
+        Assert.Contains("Only one command can be given", exception.Message);
+        Assert.Contains($"'{first}'", exception.Message);
+        Assert.Contains($"'{second}'", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a daemon command can be given only once.
+    /// </summary>
+    /// <param name="command">The command word.</param>
+    [Theory]
+    [InlineData("start")]
+    [InlineData("stop")]
+    [InlineData("status")]
+    [InlineData("open")]
+    [InlineData("close")]
+    public void Context_Create_RepeatedDaemonCommand_ThrowsArgumentException(string command)
+    {
+        // Act & Assert: the command can be given only once
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create([command, command]));
+        Assert.Contains($"The '{command}' command can be given only once", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that the hidden daemon argument is recorded and stands alone.
+    /// </summary>
+    [Fact]
+    public void Context_Create_HiddenDaemonArgument_SetsDaemonHost()
+    {
+        // Act: create a context from the hidden argument, with a general option
+        using var context = Context.Create(["--daemon", "--silent"]);
+
+        // Assert: the context is the daemon host and no command is set
+        Assert.True(context.DaemonHost);
+        Assert.False(context.Start);
+        Assert.False(context.Snap);
+        Assert.Equal(0, context.ExitCode);
+    }
+
+    /// <summary>
+    ///     Test that the hidden daemon argument cannot be combined with a command or a command option.
+    /// </summary>
+    /// <param name="arguments">The arguments, separated by a space.</param>
+    [Theory]
+    [InlineData("--daemon start")]
+    [InlineData("--daemon snap --camera 0 --output f.png")]
+    [InlineData("--daemon --camera 0")]
+    [InlineData("status --daemon")]
+    public void Context_Create_DaemonArgumentWithCommand_ThrowsArgumentException(string arguments)
+    {
+        // Act & Assert: the daemon host stands alone
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+        Assert.Contains("'--daemon' argument cannot be combined", exception.Message);
+    }
 }
 
 

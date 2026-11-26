@@ -20,6 +20,7 @@
 
 using System.Reflection;
 using DemaConsulting.AgentVision.Tool.Cli;
+using DemaConsulting.AgentVision.Tool.DaemonCommands;
 using DemaConsulting.AgentVision.Tool.SelfTest;
 
 namespace DemaConsulting.AgentVision.Tool;
@@ -114,12 +115,20 @@ internal static class Program
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
     /// <remarks>
-    ///     Dispatch is priority-ordered: version check first, then help, then self-validation, then the
-    ///     <c>cameras</c> command, then the <c>snap</c> command, then the default tool behavior. Only the
-    ///     highest-priority matching action is executed per invocation.
+    ///     Dispatch is priority-ordered: the hidden daemon host argument first (it prints no banner), then the version
+    ///     check, then help, then self-validation, then the <c>cameras</c> command, then the <c>snap</c> command, then
+    ///     the daemon commands (<c>start</c>, <c>stop</c>, <c>status</c>, <c>open</c>, and <c>close</c>), then the
+    ///     default tool behavior. Only the highest-priority matching action is executed per invocation.
     /// </remarks>
     public static void Run(Context context)
     {
+        // Priority 0: the hidden daemon host argument; this process is the background daemon, which prints no banner
+        if (context.DaemonHost)
+        {
+            DaemonHostCommand.Run(context);
+            return;
+        }
+
         // Priority 1: Version query
         if (context.Version)
         {
@@ -158,8 +167,49 @@ internal static class Program
             return;
         }
 
-        // Priority 6: Default behavior when no action flag or command was given
+        // Priority 6: The daemon commands; the parser accepted at most one command
+        if (RunDaemonCommand(context))
+        {
+            return;
+        }
+
+        // Priority 7: Default behavior when no action flag or command was given
         RunToolLogic(context);
+    }
+
+    /// <summary>
+    ///     Runs the daemon command that the context asks for, if any.
+    /// </summary>
+    /// <param name="context">The context containing command line arguments and program state.</param>
+    /// <returns><see langword="true"/> when a daemon command was run; <see langword="false"/> when none was asked for.</returns>
+    private static bool RunDaemonCommand(Context context)
+    {
+        if (context.Start)
+        {
+            StartCommand.Run(context);
+        }
+        else if (context.Stop)
+        {
+            DaemonControlCommands.Stop(context);
+        }
+        else if (context.Status)
+        {
+            DaemonControlCommands.Status(context);
+        }
+        else if (context.Open)
+        {
+            DaemonControlCommands.Open(context);
+        }
+        else if (context.Close)
+        {
+            DaemonControlCommands.Close(context);
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -185,11 +235,21 @@ internal static class Program
         context.WriteLine("Commands:");
         context.WriteLine("  cameras                    List the available cameras and the formats they support");
         context.WriteLine("  snap                       Save one picture of a camera to a file");
+        context.WriteLine("  start                      Start the background daemon that keeps cameras open");
+        context.WriteLine("  stop                       Stop the daemon and close its cameras");
+        context.WriteLine("  status                     Show the daemon and the cameras it holds open");
+        context.WriteLine("  open                       Open a camera in the daemon so that snap is instant");
+        context.WriteLine("  close                      Close one camera (--camera) or every camera (--all) in the daemon");
+        context.WriteLine("");
+        context.WriteLine("Options of the snap, open, and close commands:");
+        context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (required by snap, open, and close)");
+        context.WriteLine("  --all                      Close every open camera (close only; instead of --camera)");
         context.WriteLine("");
         context.WriteLine("Options of the snap command:");
-        context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (required)");
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
         context.WriteLine("  --crop <x,y,w,h>           Keep only this region of the picture, in pixels");
+        context.WriteLine("");
+        context.WriteLine("Options of the snap and open commands:");
         context.WriteLine("  --width <px>               Prefer this frame width");
         context.WriteLine("  --height <px>              Prefer this frame height");
         context.WriteLine("  --fps <n>                  Prefer this frame rate");

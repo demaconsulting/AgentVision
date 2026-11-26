@@ -51,6 +51,32 @@ internal static class Runner
         out string output,
         string? workingDirectory,
         string program,
+        params string[] arguments) =>
+        RunWithEnvironment(out output, workingDirectory, null, program, arguments);
+
+    /// <summary>
+    ///     Runs the specified program with extra environment variables and captures its output.
+    /// </summary>
+    /// <param name="output">Program output (stdout and stderr combined).</param>
+    /// <param name="workingDirectory">Working directory for the process, or null for the current directory.</param>
+    /// <param name="environment">
+    ///     Environment variables to set for the process on top of the inherited ones, or null for none. The
+    ///     daemon tests use this to give each test its own <c>AGENTVISION_INSTANCE</c>.
+    /// </param>
+    /// <param name="program">Program name or path.</param>
+    /// <param name="arguments">Program arguments.</param>
+    /// <returns>Program exit code.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when process fails to start.</exception>
+    /// <remarks>
+    ///     The output is read to its end, so a program that leaves a long-lived child holding its output handles makes
+    ///     this method wait for that child. That is what the tests of the <c>start</c> command rely on to prove that
+    ///     the daemon inherits nothing of its caller.
+    /// </remarks>
+    public static int RunWithEnvironment(
+        out string output,
+        string? workingDirectory,
+        IReadOnlyDictionary<string, string>? environment,
+        string program,
         params string[] arguments)
     {
         // Construct the start information
@@ -66,6 +92,15 @@ internal static class Runner
         if (workingDirectory != null)
         {
             startInfo.WorkingDirectory = workingDirectory;
+        }
+
+        // Add the environment variables if any were provided
+        if (environment != null)
+        {
+            foreach (var (name, value) in environment)
+            {
+                startInfo.Environment[name] = value;
+            }
         }
 
         // Add the arguments

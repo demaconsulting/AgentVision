@@ -13,8 +13,11 @@ package AgentVisionTool_SnapCommand {
         }
     }
 
-    // The command asks the library's camera snapper for one picture and writes the result through the
-    // context. The items are named with their qualified packages, so the unit imports nothing.
+    // The command asks the library's camera snapper for one picture, or the daemon's client when a daemon runs, and
+    // writes the result through the context. The items are named with their qualified packages, so the unit imports
+    // nothing.
     dependency SnapCommandUsesCameraSnapper from SnapCommand to AgentVisionCore_CameraSnapper::CameraSnapper;
+    dependency SnapCommandUsesDaemonClient from SnapCommand to AgentVisionCore_DaemonClient::DaemonClient;
+    dependency SnapCommandUsesDaemonEndpoint from SnapCommand to AgentVisionCore_DaemonEndpoint::DaemonEndpoint;
     dependency SnapCommandUsesContext from SnapCommand to AgentVisionTool_Context::Context;
 }

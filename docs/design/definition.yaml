@@ -9,6 +9,7 @@ resource-path:
   - docs/design/agent-vision-core/imaging
   - docs/design/agent-vision-tool
   - docs/design/agent-vision-tool/cli
+  - docs/design/agent-vision-tool/daemon-commands
   - docs/design/agent-vision-tool/self-test
   - docs/design/agent-vision-tool/utilities
   - docs/design/ots
@@ -43,6 +44,10 @@ input-files:
   - docs/design/agent-vision-tool/program.md
   - docs/design/agent-vision-tool/cameras-command.md
   - docs/design/agent-vision-tool/snap-command.md
+  - docs/design/agent-vision-tool/daemon-commands.md
+  - docs/design/agent-vision-tool/daemon-commands/start-command.md
+  - docs/design/agent-vision-tool/daemon-commands/daemon-host-command.md
+  - docs/design/agent-vision-tool/daemon-commands/daemon-control-commands.md
   - docs/design/agent-vision-tool/cli.md
   - docs/design/agent-vision-tool/cli/context.md
   - docs/design/agent-vision-tool/cli/help-command.md

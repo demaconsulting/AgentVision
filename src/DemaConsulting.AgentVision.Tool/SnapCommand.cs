@@ -19,36 +19,40 @@
 // SOFTWARE.
 
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 
 namespace DemaConsulting.AgentVision.Tool;
 
 /// <summary>
-///     Implements the <c>snap</c> command: opens a camera, saves one frame to a file, and closes the camera.
+///     Implements the <c>snap</c> command: saves one frame of a camera to a file, through the background daemon when
+///     one runs and by opening and closing the camera in this process otherwise.
 /// </summary>
 /// <remarks>
 ///     The command is a thin front-end. Everything to do with the camera (choosing it, the format, the warm-up,
 ///     the crop, and saving the file) belongs to the AgentVision.Core library and is done by
-///     <see cref="CameraSnapper"/>; this unit only maps the options of the <see cref="Context"/> to a request,
-///     reports the result or the error through the context, and so decides the exit code. Problems of the camera,
-///     the request, or the file are expected and become a message and exit code 1; anything else propagates to the
-///     entry point, as for the other commands.
+///     <see cref="CameraSnapper"/> or, through the daemon, by <see cref="DaemonClient"/>; this unit only maps the
+///     options of the <see cref="Context"/> to a request, chooses the route, reports the result or the error through
+///     the context, and so decides the exit code. Problems of the camera,
+///     the request, the daemon, or the file are expected and become a message and exit code 1; anything else
+///     propagates to the entry point, as for the other commands.
 /// </remarks>
 internal static class SnapCommand
 {
     /// <summary>
-    ///     Takes one picture with the cameras of the host.
+    ///     Takes one picture, through the daemon when one runs and with the cameras of the host otherwise.
     /// </summary>
     /// <param name="context">The context with the options and the output. Must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="context"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the <c>AGENTVISION_INSTANCE</c> environment variable is invalid.</exception>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the context lacks the camera or the output file, which a context created from a command line
     ///     that asks for the command always has.
     /// </exception>
-    public static void Run(Context context) => Run(context, new CameraSnapper());
+    public static void Run(Context context) => Run(context, new CameraSnapper(), DaemonEndpoint.Default);
 
     /// <summary>
-    ///     Takes one picture with the given snapper.
+    ///     Takes one picture with the given snapper, never through a daemon.
     /// </summary>
     /// <param name="context">The context with the options and the output. Must not be null.</param>
     /// <param name="snapper">The snapper that takes the picture. Must not be null.</param>
@@ -60,9 +64,39 @@ internal static class SnapCommand
     /// </exception>
     /// <remarks>
     ///     This overload exists so tests can take a picture from a source that needs no hardware, and so that another
-    ///     host of the command can supply its own snapper. The snapper closes the camera before it returns or throws.
+    ///     host of the command can supply its own snapper. It ignores any daemon of the machine, so that a test never
+    ///     depends on one. The snapper closes the camera before it returns or throws.
     /// </remarks>
-    public static void Run(Context context, CameraSnapper snapper)
+    public static void Run(Context context, CameraSnapper snapper) => Run(context, snapper, null);
+
+    /// <summary>
+    ///     Takes one picture through the daemon of the endpoint when one runs, and with the given snapper otherwise.
+    /// </summary>
+    /// <param name="context">The context with the options and the output. Must not be null.</param>
+    /// <param name="snapper">The snapper that takes the picture when no daemon runs. Must not be null.</param>
+    /// <param name="endpoint">
+    ///     The endpoint of the daemon to prefer, or <see langword="null"/> to take the picture in this process
+    ///     without looking for a daemon.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="context"/> or <paramref name="snapper"/> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the context lacks the camera or the output file.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         The daemon is used when a process holds the lock of the endpoint. A daemon that is then unreachable or
+    ///         speaks another protocol version is an error and not a reason to fall back: a second process that opens
+    ///         the camera would fail or fight the daemon for it, and the message tells the user how to repair it.
+    ///     </para>
+    ///     <para>
+    ///         The daemon runs in another working directory, so the client resolves the output path against its own
+    ///         directory before it sends the request. The result line is built from the path the user typed, so it is
+    ///         the same in both modes.
+    ///     </para>
+    /// </remarks>
+    public static void Run(Context context, CameraSnapper snapper, DaemonEndpoint? endpoint)
     {
         // Reject missing collaborators before any output is produced
         ArgumentNullException.ThrowIfNull(context);
@@ -73,11 +107,22 @@ internal static class SnapCommand
         // Expected problems become one clear message and exit code 1
         try
         {
+            // Route to the daemon when one runs; otherwise take the picture in this process
+            if (endpoint != null && endpoint.IsDaemonLockHeld())
+            {
+                var absolute = request with { OutputPath = Path.GetFullPath(request.OutputPath) };
+                var daemonResult = new DaemonClient(endpoint).Snap(absolute);
+                context.WriteLine(
+                    $"Saved {request.OutputPath} ({daemonResult.Width}x{daemonResult.Height}) from {daemonResult.Camera.Name}");
+                return;
+            }
+
             var result = snapper.Snap(request);
             context.WriteLine(
                 $"Saved {result.OutputPath} ({result.Width}x{result.Height}) from {result.Camera.Name}");
         }
         catch (Exception ex) when (ex is CameraException
+                                       or DaemonException
                                        or ArgumentException
                                        or IOException
                                        or UnauthorizedAccessException
@@ -100,6 +145,19 @@ internal static class SnapCommand
         var output = context.OutputFile
                      ?? throw new InvalidOperationException("The 'snap' command requires --output <file>");
 
+        return new SnapRequest(camera, output) { Crop = context.Crop, Options = BuildOpenOptions(context) };
+    }
+
+    /// <summary>
+    ///     Maps the format options of the context to the options of opening a camera.
+    /// </summary>
+    /// <param name="context">The context with the options.</param>
+    /// <returns>
+    ///     The options; those that were not given keep the defaults of the library. The <c>open</c> command uses the
+    ///     same mapping, so that both commands open a camera the same way.
+    /// </returns>
+    internal static CameraOpenOptions BuildOpenOptions(Context context)
+    {
         // Options that were not given keep the defaults of the library
         var options = new CameraOpenOptions
         {
@@ -112,7 +170,7 @@ internal static class SnapCommand
             options = options with { WarmUp = TimeSpan.FromMilliseconds(warmup) };
         }
 
-        return new SnapRequest(camera, output) { Crop = context.Crop, Options = options };
+        return options;
     }
 
     /// <summary>

@@ -82,3 +82,15 @@ sections:
                   leftovers are stale.
                 tests:
                   - DaemonServer_RunAsync_LeftoverLockAndSocketFiles_StartsAndAnswers
+
+              - id: AgentVisionCore-DaemonServer-DeviceCameras
+                title: >-
+                  The DaemonServer shall serve the cameras of the machine when it is created by its factory for device
+                  cameras, so that a host of the daemon needs no knowledge of the capture library.
+                justification: |
+                  The command-line tool hosts the daemon process but contains no camera logic, so it cannot name the
+                  capture library. As with the one-shot snapshot, the library supplies its own real cameras by default.
+                  No device is touched until a client asks for a camera, so the default is safe on a machine without
+                  one.
+                tests:
+                  - DaemonServer_RunAsync_NoSourceGiven_ServesDeviceCamerasAndAnswersStatus

@@ -208,3 +208,34 @@ scenario is tested by `Context_WriteError_WritesToLogFile`.
 `Context.Create` is called with `["--log", "/invalid/\x00path.log"]`; an
 `InvalidOperationException` is thrown because the log file cannot be opened. This
 scenario is tested by `Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException`.
+
+**Context_Create_DaemonCommand_SetsOnlyThatCommand**: Each of `start`, `stop`, `status`, `open --camera 0`, and
+`close --all` is passed to `Context.Create`; exactly that command property is true, no other command and not the daemon
+host is set, and there is no error. This scenario is tested by `Context_Create_DaemonCommand_SetsOnlyThatCommand`.
+
+**Context_Create_OpenCommand_SetsCameraAndFormatOptions** and **Context_Create_CloseCommand_AcceptsCameraOrAll**: The
+`open` command with the camera, width, height, frame rate, and warm-up, and the `close` command with `--camera` and with
+`--all` (before the command), record every value. Each scenario is tested by the test of the same name.
+
+**Context_Create_CommandWithHelp_DoesNotRequireOptions**: `open --help` and `close --help` are accepted although their
+required options are missing. This scenario is tested by `Context_Create_CommandWithHelp_DoesNotRequireOptions`.
+
+**Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException**: `open`, `open --width 640`, `close`, and
+`close --camera 0 --all` each throw an `ArgumentException` that says what is required or that the two options exclude
+each other. This scenario is tested by `Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException`.
+
+**Context_Create_OptionWithWrongCommand_ThrowsArgumentExceptionNamingAcceptingCommands**: An option with a command that
+does not accept it, or without a command (`start --output`, `status --camera`, `stop --width`, `open --crop`,
+`close --warmup`, `cameras --all`, `snap ... --all`, and `--all` alone) throws an `ArgumentException` that names the
+option and one, two, or three commands that accept it. This scenario is tested by
+`Context_Create_OptionWithWrongCommand_ThrowsArgumentExceptionNamingAcceptingCommands`.
+
+**Context_Create_TwoDifferentCommands_ThrowsArgumentException** and
+**Context_Create_RepeatedDaemonCommand_ThrowsArgumentException**: Two different commands throw an `ArgumentException`
+that names both, whichever order they were typed in; each daemon command given twice throws an `ArgumentException` that
+says it can be given only once. Each scenario is tested by the test of the same name.
+
+**Context_Create_HiddenDaemonArgument_SetsDaemonHost** and
+**Context_Create_DaemonArgumentWithCommand_ThrowsArgumentException**: `--daemon` with a general option sets the daemon
+host and no command; `--daemon` with a command or a command option throws an `ArgumentException`. Each scenario is
+tested by the test of the same name.

@@ -8,7 +8,7 @@ The AgentVisionTool system is the `agentvision` command-line application built o
 front-end of the AgentVision product: it handles arguments, output, exit codes, help, and self-validation, and
 calls the *AgentVisionCore* library for everything to do with cameras, which never depends on the tool. It is
 structured as one system containing three top-level units (`Program`, `CamerasCommand`, and `SnapCommand`) and
-three subsystems (`Cli`, `SelfTest`, `Utilities`):
+four subsystems (`Cli`, `DaemonCommands`, `SelfTest`, `Utilities`):
 
 ```mermaid
 flowchart TD
@@ -19,6 +19,11 @@ flowchart TD
         Context
         HelpCommand
     end
+    subgraph DaemonCommands
+        StartCommand
+        DaemonHostCommand
+        DaemonControlCommands
+    end
     subgraph SelfTest
         Validation
     end
@@ -28,6 +33,8 @@ flowchart TD
     subgraph AgentVisionCore
         CameraEnumerator
         CameraSnapper
+        DaemonClient
+        DaemonServer
     end
     Program --> HelpCommand
     Program --> Context
@@ -37,19 +44,31 @@ flowchart TD
     CamerasCommand --> Context
     Program --> SnapCommand
     SnapCommand --> CameraSnapper
+    SnapCommand --> DaemonClient
     SnapCommand --> Context
+    Program --> StartCommand
+    Program --> DaemonHostCommand
+    Program --> DaemonControlCommands
+    StartCommand --> DaemonClient
+    DaemonHostCommand --> DaemonServer
+    DaemonControlCommands --> DaemonClient
     Validation --> Program
     Validation --> PathHelpers
 ```
 
-`Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the
-`help` command from the built-in help cards; otherwise it creates a `Context` from the `Cli`
-subsystem, dispatches to `Validation` when `--validate` is passed, to `CamerasCommand` when the
-`cameras` command is given, or to `SnapCommand` when the `snap` command is given, and returns the exit code
-from `Context`. `CamerasCommand` prints the cameras that the library's `CameraEnumerator` lists.
-`SnapCommand` maps the options to a request for the library's `CameraSnapper`, which opens the camera, saves one
-picture, and closes the camera, and reports the result or the error. `Validation` calls `Program.Run` recursively to
-exercise the tool during self-testing, and uses `PathHelpers` to construct safe temporary file paths.
+`Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the `help` command from the
+built-in help cards; otherwise it creates a `Context` from the `Cli` subsystem, hands the process to `DaemonHostCommand`
+when the hidden `--daemon` argument is given, dispatches to `Validation` when `--validate` is passed, to
+`CamerasCommand` when the `cameras` command is given, to `SnapCommand` when the `snap` command is given, or to the
+`DaemonCommands` subsystem when `start`, `stop`, `status`, `open`, or `close` is given, and returns the exit code from
+`Context`. `CamerasCommand` prints the cameras that the library's `CameraEnumerator` lists. `SnapCommand` maps the
+options to a request for one picture and takes it through the library's `DaemonClient` when the background daemon runs,
+and otherwise with the library's `CameraSnapper`, which opens the camera, saves one picture, and closes the camera, and
+reports the result or the error. The `DaemonCommands` subsystem starts the daemon as a detached copy of the tool
+(`StartCommand`), makes a process the daemon (`DaemonHostCommand`, over the library's `DaemonServer`), and controls it
+through the library's client (`DaemonControlCommands`); the daemon keeps cameras open between commands. `Validation`
+calls `Program.Run` recursively to exercise the tool during self-testing, and uses `PathHelpers` to construct safe
+temporary file paths.
 
 ## External Interfaces
 
@@ -57,19 +76,31 @@ exercise the tool during self-testing, and uses `PathHelpers` to construct safe 
 
 - *Type*: CLI.
 - *Role*: Consumer (the host environment invokes the system with command-line arguments).
-- *Contract*: Accepts the `help` command as the first argument (see Help Command below), or the
-  `cameras` or `snap` command, which may stand among the options, and the
-  arguments `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`,
-  `--results <file>`, `--result <file>` (legacy alias for `--results`), `--depth <n>`, and
-  `--log <file>`; the `snap` command also takes `--camera <index|id|name>`, `--output <file>`,
-  `--crop <x,y,w,h>`, `--width <px>`, `--height <px>`, `--fps <n>`, and `--warmup <ms>`. Returns exit code 0
-  for success and 1 for failures. The `cameras` command returns 0 also when no camera is found; the `snap`
-  command returns 0 only when the picture was saved.
-- *Constraints*: Unknown arguments, a command given twice, the `cameras` and `snap` commands together, a `snap`
-  option without the `snap` command, a `snap` command without `--camera` or `--output`, and invalid option
+- *Contract*: Accepts the `help` command as the first argument (see Help Command below), or one of the `cameras`,
+  `snap`, `start`, `stop`, `status`, `open`, and `close` commands, which may stand among the options, and the arguments
+  `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias
+  for `--results`), `--depth <n>`, and `--log <file>`; the `snap`, `open`, and `close` commands also take
+  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>` and
+  `--crop <x,y,w,h>`, and the `snap` and `open` commands take `--width <px>`, `--height <px>`, `--fps <n>`, and
+  `--warmup <ms>`. The hidden argument `--daemon` makes the process the background daemon and is not part of the public
+  contract. Returns exit code 0 for success and 1 for failures. The `cameras` command returns 0 also when no camera is
+  found; the `snap` command returns 0 only when the picture was saved; `stop`, `status`, and `close --all` return 0 also
+  when no daemon runs, while `open` and `close --camera` return 1 then.
+- *Constraints*: Unknown arguments, a command given twice, two different commands, an option without a command that
+  accepts it, a command without an option that it requires, and invalid option
   values cause exit code 1 and an error message on stderr. Argument
   errors are found before `--silent` and `--log` take effect, so they are always printed and never
-  logged.
+  logged. The environment variable `AGENTVISION_INSTANCE` (letters, digits, `-`, and `_`, at most 32 characters)
+  selects a separate daemon for the commands that use one.
+
+**Background Daemon**: The long-lived process that keeps cameras open.
+
+- *Type*: Operating system process, reached through the per-user pipe of the AgentVisionCore library.
+- *Role*: Provider (the process that `start` creates) and Consumer (the commands that ask it).
+- *Contract*: `start` creates it as a detached copy of the tool, `stop` ends it, and `status`, `open`, `close`, and
+  `snap` talk to it. It writes a log file in the `AgentVision` folder of the per-user application data folder.
+- *Constraints*: One daemon per user and instance. It holds the program files of the tool open, so it must be stopped
+  before the tool is replaced.
 
 **Help Command**: Built-in help, answered from help cards embedded in the tool assembly.
 
@@ -130,8 +161,10 @@ exercise the tool during self-testing, and uses `PathHelpers` to construct safe 
 ## Dependencies
 
 - **AgentVisionCore** (the `DemaConsulting.AgentVision.Core` library, produced in this repository): the
-  `CamerasCommand` unit uses its `CameraEnumerator` to list the cameras, and the `SnapCommand` unit uses its
-  `CameraSnapper` to take a picture. The tool package bundles the library, and through it FlashCap (see
+  `CamerasCommand` unit uses its `CameraEnumerator` to list the cameras, the `SnapCommand` unit uses its
+  `CameraSnapper` to take a picture and its `DaemonClient` to take one through the daemon, and the `DaemonCommands`
+  subsystem uses its `DaemonServer`, `DaemonClient`, and `DaemonEndpoint` to host, reach, and find the daemon. The tool
+  package bundles the library, and through it FlashCap (see
   *FlashCap Integration Design*) and CanvasNet (see *CanvasNet Integration Design*), which only the library uses.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results.
@@ -156,6 +189,7 @@ N/A - not a safety-classified software item.
    file if `--log` was specified. An `ArgumentException` or `InvalidOperationException` at
    this point is caught, written to stderr, and causes exit code 1.
 4. `Program.Run(context)` inspects the parsed flags and dispatches to one handler:
+   - hidden `--daemon` argument → `DaemonHostCommand.Run(context)`, which runs until the daemon is stopped; no banner.
    - `--version` flag → `context.WriteLine(Version)`, then return.
    - Otherwise, `PrintBanner` is called first; then:
      - `--help` flag → `PrintHelp(context)`, which ends with the pointer to the help command,
@@ -163,13 +197,16 @@ N/A - not a safety-classified software item.
      - `--validate` flag → `Validation.Run(context)`.
      - `cameras` command → `CamerasCommand.Run(context)`.
      - `snap` command → `SnapCommand.Run(context)`.
-     - Neither → `RunToolLogic(context)`, which writes one line of guidance.
+     - `start` command → `StartCommand.Run(context)`; `stop`, `status`, `open`, or `close` command → the matching
+       method of `DaemonControlCommands`.
+     - None → `RunToolLogic(context)`, which writes one line of guidance.
 5. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise).
 
 ## Design Constraints
 
 - Platform: multi-targets net10.0 and net11.0 framework compatibility specifications on Windows and Linux.
-- Threading: single-threaded console application; no shared mutable state between invocations.
+- Threading: single-threaded console application; no shared mutable state between invocations. The daemon process is
+  the library's server, which serves clients on tasks of its own.
 - Immutability: `Context` properties are set once at construction via `init` accessors and are
   read-only thereafter.
 - Resource lifecycle: `Context` implements `IDisposable`; callers must dispose it to flush and

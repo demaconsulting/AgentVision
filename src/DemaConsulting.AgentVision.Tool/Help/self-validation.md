@@ -5,11 +5,12 @@ aliases:
   - validate
 tags:
   - reference
-order: 5
+order: 11
 see-also:
   - command-line
   - cameras
   - snap
+  - daemon
 examples:
   - name: run
     kind: command

@@ -146,6 +146,27 @@ public sealed class DaemonServer
     }
 
     /// <summary>
+    ///     Creates a server that serves the cameras of this machine.
+    /// </summary>
+    /// <param name="endpoint">The endpoint to serve, or <see langword="null"/> for <see cref="DaemonEndpoint.Default"/>.</param>
+    /// <param name="options">The timing limits, or <see langword="null"/> for the defaults.</param>
+    /// <param name="log">Receives a line for events worth a diagnostic; may be <see langword="null"/>.</param>
+    /// <returns>The server; nothing runs before <see cref="RunAsync"/>.</returns>
+    /// <exception cref="ArgumentException">Thrown when the default endpoint is used and the instance environment variable is invalid.</exception>
+    /// <remarks>
+    ///     This is how a host of the daemon, such as the command-line tool, gets a server with the real cameras: the
+    ///     capture library that finds and opens them is an implementation detail of this library, so a host needs no
+    ///     knowledge of it, as for <see cref="Capture.CameraSnapper"/>. It is a factory and not a constructor, so that it
+    ///     can never be mistaken for the constructor that takes a source. No device is touched before a client asks for a
+    ///     camera.
+    /// </remarks>
+    public static DaemonServer CreateForDeviceCameras(
+        DaemonEndpoint? endpoint = null,
+        DaemonServerOptions? options = null,
+        Action<string>? log = null) =>
+        new(new FlashCapCameraSource(), endpoint, options, log);
+
+    /// <summary>
     ///     Runs the daemon until it is asked to stop.
     /// </summary>
     /// <param name="cancellationToken">Stops the daemon gracefully when it is cancelled.</param>

@@ -20,6 +20,7 @@
 
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -471,5 +472,240 @@ public class SnapCommandTests
 
         // Act / Assert: a null snapper throws
         Assert.Throws<ArgumentNullException>(() => SnapCommand.Run(context, null!));
+    }
+
+    /// <summary>
+    ///     Runs the command with an endpoint, so that it routes to a daemon when one runs there.
+    /// </summary>
+    /// <param name="source">The fake source of the in-process snapper.</param>
+    /// <param name="endpoint">The endpoint to prefer.</param>
+    /// <param name="arguments">The command-line arguments of the context.</param>
+    /// <returns>The captured output, error output, and exit code.</returns>
+    private static RunResult RunRouted(FakeCameraSource source, DaemonEndpoint endpoint, params string[] arguments)
+    {
+        var result = CommandCapture.Run(
+            context => SnapCommand.Run(context, new CameraSnapper(source), endpoint),
+            arguments);
+        return new RunResult(result.Output, result.Error, result.ExitCode);
+    }
+
+    /// <summary>
+    ///     Test that a snap goes to the daemon when one runs, and that the camera is opened once for many snaps.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonRunning_RoutesToDaemonAndOpensCameraOnce()
+    {
+        // Arrange: a running daemon over a fake camera, and a local source that must stay unused
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            var local = CreateSource();
+            var first = Path.Combine(folder, "first.png");
+            var second = Path.Combine(folder, "second.png");
+
+            // Act: snap the camera twice through the endpoint of the daemon
+            var one = RunRouted(local, daemon.Endpoint, "snap", "--camera", "0", "--output", first, "--warmup", "0");
+            var two = RunRouted(local, daemon.Endpoint, "snap", "--camera", "0", "--output", second, "--warmup", "0");
+
+            // Assert: both pictures were saved by the daemon, which opened the camera once; this process opened none
+            Assert.Equal(0, one.ExitCode);
+            Assert.Equal(0, two.ExitCode);
+            Assert.Equal((64, 48), ReadSize(first));
+            Assert.Equal((64, 48), ReadSize(second));
+            Assert.Equal(1, daemon.Source.OpenCount);
+            Assert.Equal(0, local.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the result line is the same whether the picture came from the daemon or from this process.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonOrInProcess_PrintsTheSameLine()
+    {
+        // Arrange: one folder, a running daemon, and an endpoint that nobody serves
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        using var idle = new TempFolder();
+        try
+        {
+            var path = Path.Combine(folder, "frame.png");
+
+            // Act: snap through the daemon, then in this process, with the same arguments
+            var viaDaemon = RunRouted(
+                CreateSource(), daemon.Endpoint, "snap", "--camera", "0", "--output", path, "--warmup", "0");
+            var inProcess = RunRouted(
+                CreateSource(), idle.NewEndpoint(), "snap", "--camera", "0", "--output", path, "--warmup", "0");
+
+            // Assert: the two lines are equal
+            Assert.Equal(0, viaDaemon.ExitCode);
+            Assert.Equal(0, inProcess.ExitCode);
+            Assert.Equal(inProcess.Output, viaDaemon.Output);
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera", viaDaemon.Output.TrimEnd());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the command takes the picture in this process when no daemon runs.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_NoDaemon_TakesPictureInProcess()
+    {
+        // Arrange: an endpoint that nobody serves, and a local source
+        var folder = CreateFolder();
+        using var idle = new TempFolder();
+        try
+        {
+            var local = CreateSource();
+
+            // Act: snap with that endpoint
+            var result = RunRouted(
+                local, idle.NewEndpoint(), "snap", "--camera", "0", "--output", Path.Combine(folder, "a.png"), "--warmup", "0");
+
+            // Assert: this process opened the camera and closed it again
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(1, local.OpenCount);
+            Assert.Equal(1, local.DisposeCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the overload without an endpoint never uses a daemon, so that tests do not depend on one.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_SnapperOverload_IgnoresRunningDaemon()
+    {
+        // Arrange: a running daemon, and a local source
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            var local = CreateSource();
+
+            // Act: snap with the overload that takes only the snapper
+            var result = RunCommand(
+                local, "snap", "--camera", "0", "--output", Path.Combine(folder, "a.png"), "--warmup", "0");
+
+            // Assert: the picture came from this process
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(1, local.OpenCount);
+            Assert.Equal(0, daemon.Source.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a relative output path is made absolute before it is sent, because the daemon runs elsewhere, and
+    ///     that the printed line keeps the path as it was typed.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath()
+    {
+        // Arrange: a daemon that records the request and answers with a snap result
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        var answer = DaemonProtocol.Serialize(new DaemonResponse
+        {
+            Ok = true,
+            Snap = new DaemonSnapResult(
+                "unused",
+                10,
+                8,
+                new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(10, 8, "JPEG", 30)),
+                false)
+        });
+        string? received = null;
+        using var scripted = new ScriptedDaemon(endpoint, answer, line => received = line);
+
+        // Act: snap to a relative path
+        var result = RunRouted(CreateSource(), endpoint, "snap", "--camera", "0", "--output", Path.Combine("sub", "rel.png"));
+
+        // Assert: the request carries the absolute path, and the line shows what the user typed
+        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(received);
+        var output = DaemonProtocol.ParseRequest(received).Output;
+        Assert.NotNull(output);
+        Assert.True(Path.IsPathFullyQualified(output));
+        Assert.Equal(Path.GetFullPath(Path.Combine("sub", "rel.png")), output);
+        Assert.Equal($"Saved {Path.Combine("sub", "rel.png")} (10x8) from Desk Camera", result.Output.TrimEnd());
+    }
+
+    /// <summary>
+    ///     Test that a failure of the daemon is an error of the command, without a parameter name, and that the daemon
+    ///     goes on.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonReportsErrors_WritesErrorAndDaemonSurvives()
+    {
+        // Arrange: a running daemon, and a folder for the output
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            var local = CreateSource();
+
+            // Act: ask for an unknown camera, then for an unsupported file type
+            var unknown = RunRouted(
+                local, daemon.Endpoint, "snap", "--camera", "99", "--output", Path.Combine(folder, "a.png"));
+            var badType = RunRouted(
+                local, daemon.Endpoint, "snap", "--camera", "0", "--output", Path.Combine(folder, "a.gif"));
+
+            // Assert: each is an error on the error channel, without a parameter suffix, and the daemon still answers
+            Assert.Equal(1, unknown.ExitCode);
+            Assert.Contains("Error: Camera '99' was not found", unknown.Error);
+            Assert.Equal(1, badType.ExitCode);
+            Assert.Contains("Error: ", badType.Error);
+            Assert.DoesNotContain("(Parameter", badType.Error);
+            Assert.Equal(string.Empty, unknown.Output + badType.Output);
+            Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a daemon of another protocol version is an error with the way to replace it, and that the command
+    ///     does not fall back to taking the picture itself.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack()
+    {
+        // Arrange: a daemon that answers every request with a protocol version error
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        var answer = DaemonProtocol.Serialize(new DaemonResponse
+        {
+            Version = 2,
+            Ok = false,
+            Error = DaemonError.Create(DaemonErrorKind.ProtocolVersion, "other version")
+        });
+        using var scripted = new ScriptedDaemon(endpoint, answer);
+        var local = CreateSource();
+
+        // Act: snap
+        var result = RunRouted(local, endpoint, "snap", "--camera", "0", "--output", folder.File("a.png"), "--warmup", "0");
+
+        // Assert: the error names the commands that replace the daemon, and this process opened no camera
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("agentvision stop", result.Error);
+        Assert.Equal(0, local.OpenCount);
     }
 }

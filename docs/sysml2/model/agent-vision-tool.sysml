@@ -3,6 +3,7 @@ package AgentVisionTool {
     public import AgentVisionTool_CamerasCommand::*;
     public import AgentVisionTool_SnapCommand::*;
     public import AgentVisionTool_CliSubsystem::*;
+    public import AgentVisionTool_DaemonCommandsSubsystem::*;
     public import AgentVisionTool_SelfTestSubsystem::*;
     public import AgentVisionTool_UtilitiesSubsystem::*;
     private import SoftwareItemMetadata::*;
@@ -12,7 +13,8 @@ package AgentVisionTool {
      * AgentVisionTool is the .NET command-line application (command agentvision) that
      * exposes AgentVision, low-latency webcam capture for AI agents, from the command
      * line. It is a thin front-end only: argument parsing, console and log output, exit
-     * codes, built-in help, and self-validation. All camera logic belongs in the
+     * codes, built-in help, self-validation, and starting its own process as the background
+     * daemon host (the DaemonCommands subsystem). All camera logic belongs in the
      * AgentVisionCore library.
      */
 
@@ -30,6 +32,7 @@ package AgentVisionTool {
         part camerasCommand : CamerasCommand;
         part snapCommand : SnapCommand;
         part cli : CliSubsystem;
+        part daemonCommands : DaemonCommandsSubsystem;
         part selfTest : SelfTestSubsystem;
         part utilities : UtilitiesSubsystem;
     }

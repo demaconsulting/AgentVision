@@ -1,0 +1,93 @@
+---
+# Software Unit Requirements for the StartCommand Class
+#
+# The StartCommand unit implements the `start` command: it starts a copy of the tool as the background daemon, detached
+# from the caller, and waits until the daemon answers. It is process-level glue and contains no camera logic; the
+# daemon and its client belong to the AgentVisionCore library.
+#
+# The tests of this unit replace the process that the command starts by a spawner that runs the daemon in the test
+# process, so they need neither a camera nor a child process. The one requirement that only a real process can show
+# (the daemon inherits nothing of the caller) is evidenced by the integration test that runs the built tool.
+
+sections:
+  - title: AgentVisionTool Requirements
+    sections:
+      - title: DaemonCommands Subsystem Requirements
+        sections:
+          - title: StartCommand Unit Requirements
+            requirements:
+              - id: AgentVisionTool-StartCommand-Spawn
+                title: >-
+                  The StartCommand class shall start a new daemon process when no daemon holds the lock of the
+                  endpoint, wait until a daemon answers, and report that it started, with the id of the process that
+                  answered, with exit code 0.
+                justification: |
+                  This is the purpose of the command. The reported id is the one that answered, which is the daemon
+                  that serves the user, whichever process won when two were started at once.
+                tests:
+                  - StartCommand_Run_NoDaemon_SpawnsAndReportsStarted
+
+              - id: AgentVisionTool-StartCommand-Idempotent
+                title: >-
+                  The StartCommand class shall start no process when a daemon already holds the lock of the
+                  endpoint, and shall report that the daemon is already running, with exit code 0.
+                justification: |
+                  Scripts call the command before every use, so it must be safe to repeat. A second process would only
+                  lose the lock and end.
+                tests:
+                  - StartCommand_Run_DaemonRunning_DoesNotSpawnAndReportsAlreadyRunning
+
+              - id: AgentVisionTool-StartCommand-StaleEndpoint
+                title: >-
+                  The StartCommand class shall start a daemon when the endpoint holds only the leftovers of one that
+                  ended, a lock file that nobody holds.
+                justification: |
+                  A daemon that was killed or crashed must never need manual cleanup before the next start. The lock
+                  that the operating system releases, not the file, tells whether a daemon runs.
+                tests:
+                  - StartCommand_Run_StaleLockFile_StartsDaemon
+
+              - id: AgentVisionTool-StartCommand-ReadyTimeout
+                title: >-
+                  The StartCommand class shall report an error with exit code 1 when the new process ends before the
+                  daemon answers, when the daemon does not answer within the time limit, when the process cannot be
+                  started, and when the daemon that answers speaks another protocol version, and shall show the end of
+                  the daemon log in the first two cases.
+                justification: |
+                  A command that waits forever, or that reports success for a daemon that is not there, would leave the
+                  agent with a failure that it cannot diagnose. The log is where the daemon writes why it ended, and a
+                  daemon of another version is the one failure that has an exact remedy.
+                tests:
+                  - StartCommand_Run_ProcessEndsEarly_ReportsExitCodeAndLog
+                  - StartCommand_Run_NeverReady_ReportsTimeout
+                  - StartCommand_Run_SpawnerFails_ReportsErrorAndExitCodeOne
+                  - StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy
+                  - StartCommand_Run_NullArguments_ThrowsArgumentNullException
+
+              - id: AgentVisionTool-StartCommand-LaunchResolution
+                title: >-
+                  The StartCommand class shall start the daemon as the same program that runs the command: the
+                  installed tool itself, or the dotnet host with the tool assembly, with the hidden daemon argument,
+                  and shall quote the arguments so that a path with spaces survives.
+                justification: |
+                  The daemon must be the same version as the command, whether the tool is installed, run with dotnet,
+                  or run from a build folder. The working out is a pure function so that every case is tested without
+                  starting a process.
+                tests:
+                  - StartCommand_ResolveLaunch_InstalledTool_RunsItselfWithDaemonArgument
+                  - StartCommand_ResolveLaunch_DotnetHost_PassesAssemblyAndDaemonArgument
+                  - StartCommand_ResolveLaunch_UnknownProgramOrAssembly_ThrowsInvalidOperationException
+                  - StartCommand_JoinArguments_SpecialCharacters_QuotesAsTheRuntimeParses
+
+              - id: AgentVisionTool-StartCommand-NoInheritedHandles
+                title: >-
+                  The StartCommand class shall start the daemon so that it inherits no handle of the caller, so that a
+                  caller that reads the output of the command to its end gets it back as soon as the command returns.
+                justification: |
+                  Agent harnesses read the output of a command until every handle of it is closed. A daemon that held
+                  the caller's output handle would make the command appear to run for as long as the daemon lives. The
+                  property belongs to the operating system's process creation, so only a real process can show it: the
+                  integration test runs the built tool with an output reader that waits for the end of the output.
+                tests:
+                  - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
+                  - AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon

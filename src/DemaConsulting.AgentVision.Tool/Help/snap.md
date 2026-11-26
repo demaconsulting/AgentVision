@@ -12,6 +12,7 @@ order: 4
 see-also:
   - cameras
   - command-line
+  - daemon
 examples:
   - name: list-then-snap
     kind: snippet
@@ -102,14 +103,26 @@ moments, while exposure and white balance settle. The tool discards the frames
 of the warm-up, 1 second by default. Raise it for a camera that needs longer,
 as [[#warmup]] shows, or use 0 to take the first frame.
 
+**With the daemon.** When the background daemon runs (see [[daemon]]), `snap`
+asks it for the picture instead of opening the camera, so the picture is
+nearly instant once the camera is open. The first `snap` of a camera opens it,
+and it stays open. The output path is resolved against your current folder
+before it is sent, the printed line is the same, and the daemon writes the
+file. `--width`, `--height`, `--fps`, and `--warmup` apply only when the
+daemon opens the camera; a camera that is already open keeps its format.
+A daemon that does not answer is an error, not a reason to open the camera
+yourself.
+
 **Errors.** A problem prints `Error: ...` on the error channel and exits 1, and
 the camera is closed. This covers a missing or unknown camera
 ([[#missing-camera]] and
 [[#unknown-camera]]), a camera that is in use or cannot
 be opened, a camera that delivers no frame within 5 seconds after the warm-up,
 a missing folder, and a crop outside the picture. The `VideoForWindows` entry
-of a camera (usually named `Default`) is a legacy backend that often cannot be
-opened; use the `DirectShow` or `MediaFoundation` entry of the same camera. If
+of a camera (usually named `Default`) is a legacy backend that FlashCap, the
+capture library of the tool, cannot open; use the `DirectShow` or
+`MediaFoundation` entry of the same camera. Some integrated webcams send real frames
+for about the first second and then a "camera off" placeholder picture. If
 every picture is a placeholder image, check the camera's privacy
 shutter/switch and the OS camera privacy settings. `--silent` hides the message
 and keeps the exit code, and `--log` also writes it to a file. See

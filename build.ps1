@@ -16,10 +16,12 @@
 #                                              core library; -Help lists this repository's names)
 #   Add -DryRun to any scope to print the selection without building anything.
 #   Add -Hardware to a scope to also run the opt-in hardware smoke tests: they open the real cameras of this
-#   machine (test/DemaConsulting.AgentVision.Core.Tests/Hardware); otherwise they are skipped. They are not part of
-#   any requirement evidence. -All alone still runs the standard suite, which needs no camera. The smoke tests of the
-#   two target frameworks run one after another (a lock file in the temporary folder), because a camera can be open in
-#   one process only; the hardware run is therefore slower, but passes.
+#   machine (test/DemaConsulting.AgentVision.Core.Tests/Hardware and test/DemaConsulting.AgentVision.Tool.Tests/Hardware,
+#   including the daemon tests, which start a real daemon in a unique instance); otherwise they are skipped. They are
+#   not part of any requirement evidence. -All alone still runs the standard suite, which needs no camera. All
+#   hardware test hosts (library and tool, both target frameworks) run one after another (one lock file in the
+#   temporary folder), because a camera can be open in one process only; the hardware run is therefore slower, but
+#   passes.
 #   With no arguments the usage text is printed and the script exits 1 (a scope must be chosen).
 #
 #   A changed project selects every project that references it, directly or transitively, from the
@@ -77,10 +79,11 @@ param(
 
 Import-Module (Join-Path $PSScriptRoot 'scripts/ProjectScripts.psm1') -Force
 
-# [PROJECT-SPECIFIC] The hardware smoke tests (Core.Tests/Hardware) run only when this variable is 1; they open the
-# real cameras of the machine, so they are an opt-in tier and the standard run (-All) never sets it. The test hosts of
-# the two target frameworks run at the same time, so each hardware test takes an exclusive lock file in the temporary
-# folder; the smoke tests of the two frameworks therefore run one after another.
+# [PROJECT-SPECIFIC] The hardware smoke tests (Core.Tests/Hardware and Tool.Tests/Hardware, the latter with child
+# processes and a real daemon) run only when this variable is 1; they open the real cameras of the machine, so they
+# are an opt-in tier and the standard run (-All) never sets it. The test hosts of the two target frameworks run at the
+# same time, so each hardware test takes an exclusive lock file in the temporary folder, the same file for the library
+# and the tool tests; the smoke tests of all hosts therefore run one after another.
 if ($Hardware) { $env:AGENTVISION_HARDWARE_TESTS = '1' }
 
 # [PROJECT-SPECIFIC] Repository files that tests read at run time (through the repository root, not through a

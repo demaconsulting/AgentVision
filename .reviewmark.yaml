@@ -506,6 +506,61 @@ reviews:
       - "src/**/Help/**"
       - "test/**/Cli/HelpCommandTests.cs"
 
+  # AgentVisionTool - DaemonCommands
+  - id: AgentVisionTool-DaemonCommands
+    title: Review that AgentVisionTool DaemonCommands Satisfies Subsystem Requirements
+    context:
+      - docs/design/agent-vision-tool.md
+      - docs/reqstream/agent-vision-tool.yaml
+    paths:
+      - "docs/reqstream/agent-vision-tool/daemon-commands.yaml"
+      - "docs/design/agent-vision-tool/daemon-commands.md"
+      - "docs/verification/agent-vision-tool/daemon-commands.md"
+      - "test/**/DaemonCommands/DaemonCommandsSubsystemTests.cs"
+      - "test/**/Hardware/DaemonToolHardwareSmokeTests.cs"
+
+  - id: AgentVisionTool-DaemonCommands-StartCommand
+    title: Review that AgentVisionTool DaemonCommands StartCommand Implementation is Correct
+    context:
+      - docs/design/agent-vision-tool.md
+      - docs/reqstream/agent-vision-tool.yaml
+      - docs/design/agent-vision-tool/daemon-commands.md
+      - docs/reqstream/agent-vision-tool/daemon-commands.yaml
+    paths:
+      - "docs/reqstream/agent-vision-tool/daemon-commands/start-command.yaml"
+      - "docs/design/agent-vision-tool/daemon-commands/start-command.md"
+      - "docs/verification/agent-vision-tool/daemon-commands/start-command.md"
+      - "src/**/DaemonCommands/StartCommand.cs"
+      - "test/**/DaemonCommands/StartCommandTests.cs"
+
+  - id: AgentVisionTool-DaemonCommands-DaemonHostCommand
+    title: Review that AgentVisionTool DaemonCommands DaemonHostCommand Implementation is Correct
+    context:
+      - docs/design/agent-vision-tool.md
+      - docs/reqstream/agent-vision-tool.yaml
+      - docs/design/agent-vision-tool/daemon-commands.md
+      - docs/reqstream/agent-vision-tool/daemon-commands.yaml
+    paths:
+      - "docs/reqstream/agent-vision-tool/daemon-commands/daemon-host-command.yaml"
+      - "docs/design/agent-vision-tool/daemon-commands/daemon-host-command.md"
+      - "docs/verification/agent-vision-tool/daemon-commands/daemon-host-command.md"
+      - "src/**/DaemonCommands/DaemonHostCommand.cs"
+      - "test/**/DaemonCommands/DaemonHostCommandTests.cs"
+
+  - id: AgentVisionTool-DaemonCommands-DaemonControlCommands
+    title: Review that AgentVisionTool DaemonCommands DaemonControlCommands Implementation is Correct
+    context:
+      - docs/design/agent-vision-tool.md
+      - docs/reqstream/agent-vision-tool.yaml
+      - docs/design/agent-vision-tool/daemon-commands.md
+      - docs/reqstream/agent-vision-tool/daemon-commands.yaml
+    paths:
+      - "docs/reqstream/agent-vision-tool/daemon-commands/daemon-control-commands.yaml"
+      - "docs/design/agent-vision-tool/daemon-commands/daemon-control-commands.md"
+      - "docs/verification/agent-vision-tool/daemon-commands/daemon-control-commands.md"
+      - "src/**/DaemonCommands/DaemonControlCommands.cs"
+      - "test/**/DaemonCommands/DaemonControlCommandsTests.cs"
+
   # AgentVisionTool - SelfTest
   - id: AgentVisionTool-SelfTest
     title: Review that AgentVisionTool SelfTest Satisfies Subsystem Requirements
@@ -565,6 +620,7 @@ reviews:
       - docs/verification/agent-vision-tool.md
       - docs/verification/agent-vision-tool/cameras-command.md
       - docs/verification/agent-vision-tool/snap-command.md
+      - docs/verification/agent-vision-tool/daemon-commands.md
     paths:
       - "test/DemaConsulting.AgentVision.Tool.Tests/TestSupport/*.cs"
 

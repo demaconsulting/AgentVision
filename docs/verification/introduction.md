@@ -43,6 +43,10 @@ This document covers the verification design for the following software items:
   - **Program** — entry point and execution orchestrator
   - **CamerasCommand** — the `cameras` command
   - **SnapCommand** — the `snap` command
+  - **DaemonCommands** subsystem
+    - **StartCommand** — the `start` command, which starts the detached daemon process
+    - **DaemonHostCommand** — the hidden `--daemon` argument, which makes the process the daemon
+    - **DaemonControlCommands** — the `stop`, `status`, `open`, and `close` commands
   - **Cli** subsystem
     - **Context** — argument parser and I/O owner
     - **HelpCommand** — built-in help command

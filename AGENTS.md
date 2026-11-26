@@ -10,8 +10,8 @@
   line, optionally through a background daemon. The camera features are being added
   incrementally; camera enumeration (listing the cameras and their formats), saving one picture with the `snap`
   command, and, in the library, hot capture with image operations (crop and save) and the background daemon (server,
-  protocol, and client) that keeps cameras open for other processes are available; the daemon commands of the tool
-  follow.
+  protocol, and client) that keeps cameras open for other processes are available; the tool starts and controls the
+  daemon with the `start`, `stop`, `status`, `open`, and `close` commands, and `snap` uses it when it runs.
 - **languages**: C#
 - **technologies**: .NET, FlashCap, DemaConsulting.CanvasNet
 

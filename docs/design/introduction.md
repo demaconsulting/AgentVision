@@ -29,7 +29,9 @@ Local items:
 - **AgentVisionTool**: system, subsystem, and unit design for all local components of the command-line tool
   (command `agentvision`): the **Cli** subsystem (argument parsing and output, and **HelpCommand**, which answers the
   built-in `help` command), the **SelfTest** subsystem, the **Utilities** subsystem, the **Program** unit, and the
-  **CamerasCommand** unit (the `cameras` command), and the **SnapCommand** unit (the `snap` command).
+  **CamerasCommand** unit (the `cameras` command), the **SnapCommand** unit (the `snap` command, through the daemon when
+  one runs), and the **DaemonCommands** subsystem (the `start`, `stop`, `status`, `open`, and `close` commands and the
+  hidden daemon host argument; the **StartCommand**, **DaemonHostCommand**, and **DaemonControlCommands** units).
 
 OTS items:
 
@@ -99,6 +101,8 @@ design, and verification, and the tool only gains the command-line options and o
     - **Daemon/** - background daemon subsystem (endpoint, protocol, registry, request handler, server, and client)
   - **DemaConsulting.AgentVision.Tool/** - command-line tool source
     - **Cli/** - command-line interface subsystem, including `HelpCommand.cs` for the built-in help
+    - **DaemonCommands/** - daemon command subsystem (start, daemon host, and the stop, status, open, and close
+      commands)
     - **Help/** - built-in help cards (Markdown with front matter), embedded in the assembly
     - **SelfTest/** - self-validation subsystem
     - **Utilities/** - shared utilities subsystem

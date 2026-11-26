@@ -262,3 +262,165 @@ sections:
           - AgentVisionTool-Cli-ResultAlias
         tests:
           - AgentVisionTool_ResultAlias_LegacyFlag_WritesResultsFile
+
+      - id: AgentVisionTool-System-Start
+        title: >-
+          The tool shall start a background daemon that keeps cameras open when run with the `start` command, shall
+          return once the daemon answers, shall report a daemon that already runs instead of starting another, and
+          shall start a new daemon when the endpoint holds only the leftovers of one that ended.
+        tags: [system]
+        justification: |
+          Opening a camera takes several seconds, which is too slow for an AI agent that takes many pictures. A
+          daemon that keeps the cameras open removes that wait, and the agent needs one command that gets it running
+          safely: calling it twice, or at the same time from two scripts, must not start two daemons, and a daemon
+          that was killed must not leave anything that blocks the next start.
+        children:
+          - AgentVisionTool-Program-DaemonCommands
+          - AgentVisionTool-DaemonCommands-Lifecycle
+          - AgentVisionTool-DaemonCommands-Start
+          - AgentVisionTool-StartCommand-Spawn
+          - AgentVisionTool-StartCommand-Idempotent
+        tests:
+          - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
+          - AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon
+          - AgentVisionTool_Daemon_KilledDaemon_StartReplacesIt
+
+      - id: AgentVisionTool-System-DaemonDetached
+        title: >-
+          The tool shall start the daemon as a process that is detached from the caller, so that a caller which reads
+          the output of the `start` command to its end gets it back at once, and the daemon shall print nothing and
+          end cleanly when it is stopped.
+        tags: [system]
+        justification: |
+          An AI agent runs commands through a harness that waits until every handle of the command's output is
+          closed. A daemon that inherited those handles would make the `start` command appear to hang for as long as
+          the daemon lives. The daemon also has no console that anyone reads, so it must be silent and keep its
+          diagnostics in a log file.
+        children:
+          - AgentVisionTool-Program-DaemonHost
+          - AgentVisionTool-DaemonCommands-Detached
+        tests:
+          - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
+          - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
+
+      - id: AgentVisionTool-System-Stop
+        title: >-
+          The tool shall stop the daemon, closing its cameras, when run with the `stop` command, shall return only
+          when the daemon has ended, and shall report that no daemon runs, with exit code 0, when there is none.
+        tags: [system]
+        justification: |
+          The user must be able to get the cameras back and replace the program files of the tool, which a running
+          daemon locks. Stopping is the end of every script, so it must be safe to run when the daemon is already
+          gone.
+        children:
+          - AgentVisionTool-DaemonControlCommands-Stop
+          - AgentVisionTool-DaemonControlCommands-StopNotRunning
+        tests:
+          - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
+          - AgentVisionTool_Daemon_StopWithoutDaemon_ExitsZeroAndSaysNotRunning
+
+      - id: AgentVisionTool-System-Status
+        title: >-
+          The tool shall show the daemon and every camera it holds open, with the format, the time open, the frames
+          received, and the age of the newest frame, when run with the `status` command, and shall report that no
+          daemon runs, with exit code 0, when there is none.
+        tags: [system]
+        justification: |
+          An AI agent or a script must be able to tell whether a daemon runs and whether a camera is delivering
+          frames before it relies on them. Asking must never fail only because the daemon is not there.
+        children:
+          - AgentVisionTool-DaemonControlCommands-Status
+          - AgentVisionTool-DaemonControlCommands-StatusNotRunning
+        tests:
+          - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
+          - AgentVisionTool_Daemon_StopWithoutDaemon_ExitsZeroAndSaysNotRunning
+
+      - id: AgentVisionTool-System-Open
+        title: >-
+          The tool shall open a camera in the running daemon, with the requested format options, when run with the
+          `open` command, and shall report an error with exit code 1, and the way to start the daemon, when no daemon
+          runs or the camera cannot be opened.
+        tags: [system]
+        justification: |
+          Paying the start-up time of a camera ahead of the first picture lets an agent choose the moment. The daemon
+          is never started by surprise, because a camera that is switched on by a command that did not say so would
+          be unexpected, and the error says what to do. The success path needs a camera, which the build machines do
+          not have; it is evidenced by the unit and subsystem tests with a fake camera source and by the manual
+          hardware checklist in the verification design.
+        children:
+          - AgentVisionTool-DaemonControlCommands-Open
+        tests:
+          - AgentVisionTool_Daemon_OpenAndCloseWithoutDaemon_FailOrSucceedAsDocumented
+          - AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives
+
+      - id: AgentVisionTool-System-Close
+        title: >-
+          The tool shall close one camera, or every camera, in the running daemon when run with the `close` command
+          with `--camera` or `--all`, shall succeed when `--all` finds nothing open or no daemon, and shall report an
+          error with exit code 1 when the named camera is not open.
+        tags: [system]
+        justification: |
+          Closing a camera frees it for other programs without ending the daemon. Closing all cameras is the state
+          that the user wants whether or not anything was open, so it is safe to repeat; naming a camera that is not
+          open is more likely a mistake, so it fails.
+        children:
+          - AgentVisionTool-DaemonControlCommands-Close
+          - AgentVisionTool-DaemonControlCommands-CloseAll
+        tests:
+          - AgentVisionTool_Daemon_OpenAndCloseWithoutDaemon_FailOrSucceedAsDocumented
+          - AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives
+
+      - id: AgentVisionTool-System-SnapViaDaemon
+        title: >-
+          The tool shall take the picture of the `snap` command through the daemon when one runs, with the output path
+          resolved against the working directory of the caller and the same result line as without the daemon, and
+          shall take it in its own process when no daemon runs.
+        tags: [system]
+        justification: |
+          The reason for the daemon is that the picture is taken from a camera that is already open. The agent must
+          not need to know which way the picture was taken: the command line, the result line, and the errors are the
+          same, and a relative path means the same file because the daemon runs in another directory. The success path
+          needs a camera; it is evidenced by the unit tests with a fake camera source, the library's daemon tests, and
+          the manual hardware checklist in the verification design.
+        children:
+          - AgentVisionTool-SnapCommand-DaemonRouting
+          - AgentVisionTool-SnapCommand-AbsoluteOutput
+          - AgentVisionTool-SnapCommand-SameOutput
+        tests:
+          - AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives
+
+      - id: AgentVisionTool-System-DaemonErrors
+        title: >-
+          The tool shall report a request that the daemon refuses, or a daemon that cannot be reached, as a clear
+          message on the error channel with exit code 1, shall leave the daemon running after a refused request, and
+          shall not fall back to opening the camera itself when the daemon is the problem.
+        tags: [system]
+        justification: |
+          A daemon is a long-lived process that many commands share, so one bad request, such as a camera that does
+          not exist, must never end it. A daemon that does not answer must be reported with the way to repair it,
+          because a second process that opened the camera would fight the daemon for it.
+        children:
+          - AgentVisionTool-DaemonCommands-Errors
+          - AgentVisionTool-SnapCommand-DaemonErrors
+        tests:
+          - AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives
+
+      - id: AgentVisionTool-System-DaemonOptions
+        title: >-
+          The tool shall accept the `start`, `stop`, `status`, `open`, and `close` commands and the `--all` option,
+          shall
+          list them, but not the hidden daemon argument, in the usage text, and shall reject a command that lacks a
+          required option, an option that its command does not accept, and two commands, with an error message and
+          exit code 1.
+        tags: [system]
+        justification: |
+          A wrong command line must fail at once, with a message that names the option and the commands that accept
+          it, before any process is started or any camera is touched. The usage text is how a person finds the
+          commands, and the argument that launches the daemon is an implementation detail that users must not rely
+          on.
+        children:
+          - AgentVisionTool-Cli-DaemonCommands
+          - AgentVisionTool-Program-DaemonHelp
+        tests:
+          - AgentVisionTool_Daemon_InvalidOptions_ReportErrorAndExitNonZero
+          - AgentVisionTool_HelpFlag_Provided_OutputsUsageInformation

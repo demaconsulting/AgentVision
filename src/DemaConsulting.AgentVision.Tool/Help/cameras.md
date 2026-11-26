@@ -12,6 +12,7 @@ see-also:
   - getting-started
   - command-line
   - snap
+  - daemon
 examples:
   - name: list
     kind: command
@@ -71,8 +72,11 @@ Camera 0: Integrated Webcam
 several backends: DirectShow, Media Foundation, and Video for
 Windows. The same camera may then appear more than once, each
 time with its own `Backend` and `Id`. The Video for Windows entry
-(usually named `Default`) is a legacy backend that often cannot be
-opened; use the DirectShow or Media Foundation entry of the camera.
+(usually named `Default`) is a legacy backend that FlashCap, the capture
+library of the tool, cannot open; use the DirectShow or Media Foundation
+entry of the camera. Some integrated webcams send real frames for about the
+first second and then a "camera off" placeholder picture when the camera is
+turned off by a privacy switch or setting; see [[daemon]].
 Linux reports cameras
 through V4L2, which lists each video device node.
 

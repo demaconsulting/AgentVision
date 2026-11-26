@@ -18,7 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
+using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
 
 namespace DemaConsulting.AgentVision.Tool.Tests;
 
@@ -429,6 +431,104 @@ public class ProgramTests
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    /// <summary>
+    ///     Runs the program logic for a command line with a unique daemon instance of its own, so that the daemon
+    ///     commands never reach a daemon of the machine, and captures the output.
+    /// </summary>
+    /// <param name="arguments">The command-line arguments.</param>
+    /// <returns>The captured output, error output, and exit code.</returns>
+    private static CommandResult RunWithOwnInstance(params string[] arguments)
+    {
+        var variable = DaemonEndpoint.InstanceVariableName;
+        var original = Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
+            return CommandCapture.Run(Program.Run, arguments);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the usage text lists the daemon commands and their options, and hides the daemon host argument.
+    /// </summary>
+    [Fact]
+    public void Program_Run_Help_ListsDaemonCommandsAndHidesDaemonArgument()
+    {
+        // Act: print the usage text
+        var result = CommandCapture.Run(Program.Run, "--help");
+
+        // Assert: every daemon command and the new option are listed, and the hidden argument is not
+        Assert.Equal(0, result.ExitCode);
+        foreach (var command in new[] { "start ", "stop ", "status ", "open ", "close " })
+        {
+            Assert.Contains($"  {command}", result.Output);
+        }
+
+        Assert.Contains("--all", result.Output);
+        Assert.DoesNotContain("--daemon", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that the status command is dispatched and answers when no daemon runs.
+    /// </summary>
+    [Fact]
+    public void Program_Run_StatusCommand_WithoutDaemon_SaysNotRunning()
+    {
+        // Act: run the status command against an instance that nobody serves
+        var result = RunWithOwnInstance("status");
+
+        // Assert: the banner and the plain fact, with exit code 0
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("AgentVision Tool version", result.Output);
+        Assert.Contains("The AgentVision daemon is not running.", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that the stop command is dispatched and succeeds when no daemon runs.
+    /// </summary>
+    [Fact]
+    public void Program_Run_StopCommand_WithoutDaemon_SucceedsAndSaysNotRunning()
+    {
+        // Act: run the stop command against an instance that nobody serves
+        var result = RunWithOwnInstance("stop");
+
+        // Assert: nothing to stop is no error
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("not running", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that the open command is dispatched and fails when no daemon runs.
+    /// </summary>
+    [Fact]
+    public void Program_Run_OpenCommand_WithoutDaemon_ReportsErrorWithStartHint()
+    {
+        // Act: run the open command against an instance that nobody serves
+        var result = RunWithOwnInstance("open", "--camera", "0");
+
+        // Assert: the error says how to start the daemon, and the exit code is 1
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("agentvision start", result.Error);
+    }
+
+    /// <summary>
+    ///     Test that the close command is dispatched.
+    /// </summary>
+    [Fact]
+    public void Program_Run_CloseCommand_AllWithoutDaemon_SucceedsAndSaysNoCameraIsOpen()
+    {
+        // Act: run the close command against an instance that nobody serves
+        var result = RunWithOwnInstance("close", "--all");
+
+        // Assert: nothing is open, which is no error
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("no camera is open", result.Output);
     }
 }
 

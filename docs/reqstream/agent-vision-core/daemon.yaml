@@ -38,6 +38,7 @@ sections:
               - AgentVisionCore-DaemonRequestHandler-Snap
               - AgentVisionCore-DaemonRequestHandler-SameOutputAsCold
               - AgentVisionCore-DaemonClient-Commands
+              - AgentVisionCore-DaemonServer-DeviceCameras
             tests:
               - DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce
               - DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize

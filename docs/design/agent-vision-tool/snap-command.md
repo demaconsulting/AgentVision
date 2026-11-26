@@ -5,12 +5,14 @@
 ### Purpose
 
 `SnapCommand` implements the `snap` command of the tool. Its single responsibility is to turn the options of the
-`Context` into one request for the AgentVisionCore library's `CameraSnapper`, run it, and report the saved picture or
-the error through the `Context` output channels, so that the exit code says whether the picture was saved. It is a
+`Context` into one request for one picture, take it, and report the saved picture or the error through the `Context`
+output channels, so that the exit code says whether the picture was saved. The picture is taken through the background
+daemon (the library's `DaemonClient`) when one runs, so that the camera stays open between pictures, and by the
+AgentVisionCore library's `CameraSnapper`, which opens the camera, takes the picture, and closes it, otherwise. It is a
 thin front-end: choosing the camera and the format, the warm-up, decoding, cropping, saving, and closing the camera
-belong to the library, so the unit contains no camera logic. It keeps no state about the run and does not depend on
-how it was called, so another host of the command (a background service that keeps its own `CameraSnapper`) can call
-the same `Run` overload.
+belong to the library, so the unit contains no camera logic. It keeps no state about the run and does not depend on how
+it was called, so another host of the command (a background service that keeps its own `CameraSnapper`) can call the
+same `Run` overload.
 
 ### Data Model
 
@@ -18,7 +20,7 @@ the same `Run` overload.
 
 ### Key Methods
 
-**Run (context)**: Takes one picture with the cameras of the host.
+**Run (context)**: Takes one picture, through the daemon when one runs and with the cameras of the host otherwise.
 
 - *Parameters*: `Context context` — the options and the output target.
 - *Returns*: `void`.
@@ -26,19 +28,30 @@ the same `Run` overload.
 - *Postconditions*: Either the line `Saved <file> (<width>x<height>) from <camera name>` has been written, or an error
   has been reported and the exit code of `context` is 1.
 
-Creates a `CameraSnapper` that uses the cameras of the host and calls the overload below.
+Creates a `CameraSnapper` that uses the cameras of the host and calls the overload below with the default endpoint of
+the user (which the `AGENTVISION_INSTANCE` environment variable can select).
 
-**Run (context, snapper)**: Takes one picture with the given snapper. The overload exists so that tests can take a
-picture from a source that needs no hardware.
+**Run (context, snapper)**: Takes one picture with the given snapper, never through a daemon. The overload exists so
+that tests can take a picture from a source that needs no hardware without depending on a daemon of the machine.
 
-- *Parameters*: `Context context` — the options and the output target; `CameraSnapper snapper` — the snapper to use.
+**Run (context, snapper, endpoint)**: Takes one picture through the daemon of the endpoint when one runs, and with the
+given snapper otherwise.
+
+- *Parameters*: `Context context` — the options and the output target; `CameraSnapper snapper` — the snapper to use when
+  no daemon runs; `DaemonEndpoint? endpoint` — the daemon to prefer, or null to never look for one.
 - *Returns*: `void`.
-- *Preconditions*: neither argument is null; `context` has the camera and the output file.
-- *Postconditions*: As above. The snapper has closed the camera before the method returns.
+- *Preconditions*: `context` and `snapper` are not null; `context` has the camera and the output file.
+- *Postconditions*: As above. With the snapper, the camera is closed before the method returns.
 
 The method maps the options to a `SnapRequest`: the camera and output file; the crop; a `CameraOpenOptions` with the
 width, height, and frame rate, and, only when `--warmup` was given, the warm-up in milliseconds (options that were not
-given keep the library defaults). It calls `CameraSnapper.Snap` and writes the result line through `Context.WriteLine`.
+given keep the library defaults; `BuildOpenOptions` does the mapping and is shared with the `open` command). It then
+chooses the route. When a process holds the lock of the endpoint, the daemon is used: the output path is resolved
+against the working directory of the command (the daemon runs in another directory and writes the file itself), and
+`DaemonClient.Snap` takes the picture. Otherwise `CameraSnapper.Snap` takes it in this process. A daemon that is
+unreachable, speaks another protocol version, or refuses the request is an error and not a reason to fall back, because
+a second process that opened the camera would fail or fight the daemon for it. Both routes write the result line from
+the path as the user typed it, so the output is the same.
 
 Output, on success:
 
@@ -52,7 +65,9 @@ A null argument is rejected with `ArgumentNullException`. A context without the 
 with `InvalidOperationException`; a context created from a command line that asks for the command always has them.
 
 The problems that a user can cause or meet are expected: the library's `CameraException` family (camera not found,
-cannot be opened, delivers no frame in time, fails while it is used), `ArgumentException` (unsupported extension, a
+cannot be opened, delivers no frame in time, fails while it is used), the library's `DaemonException` family (no
+answer, another protocol version, a request that the daemon refused, whose message the daemon has already cleaned of
+parameter names), `ArgumentException` (unsupported extension, a
 name that several cameras share, a crop outside the picture, an invalid option), `IOException` (also a missing
 folder), `UnauthorizedAccessException`, and `InvalidDataException` (a damaged frame). Each is written as
 `Error: <message>` through `Context.WriteError`, which sets the exit code to 1 and writes to the error channel, the
@@ -65,9 +80,12 @@ re-throws it, as for the other commands.
 
 - **CameraSnapper**, **SnapRequest**, **SnapResult**, **CameraOpenOptions**, and the **CameraException** types of the
   AgentVisionCore library (see *Capture Design*): the camera work and its errors.
+- **DaemonEndpoint**, **DaemonClient**, and the **DaemonException** types of the AgentVisionCore library (see *Daemon
+  Design*): the lock probe that says whether a daemon runs, and the picture through it.
 - **Context** — the options (`Camera`, `OutputFile`, `Crop`, `Width`, `Height`, `Fps`, `WarmupMilliseconds`) and the
   output channels `WriteLine` and `WriteError`, which honor `--silent` and `--log`.
 
 ### Callers
 
 - **Program** — calls `Run(context)` when the `snap` command is given.
+- **DaemonControlCommands** — calls `BuildOpenOptions` to map the format options of the `open` command.

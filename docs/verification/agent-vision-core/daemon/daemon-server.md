@@ -26,6 +26,8 @@ names; on Linux they also create and remove a file in the temporary folder with 
 - A shutdown request is answered, then the server stops, its cameras are closed, and the endpoint is free for a new
   server; canceling the token does the same.
 - A server runs once, and both ends of the pipe ask for the current-user-only option.
+- A server created by the factory for device cameras answers clients, so a host needs no knowledge of the capture
+  library.
 
 #### Test Scenarios
 
@@ -36,6 +38,10 @@ tested by the test of the same name.
 
 **DaemonServer_RunAsync_LeftoverLockAndSocketFiles_StartsAndAnswers**: With a stale lock file (and socket file on Linux)
 a new server starts and answers. This scenario is tested by the test of the same name.
+
+**DaemonServer_RunAsync_NoSourceGiven_ServesDeviceCamerasAndAnswersStatus**: A server created by the factory for device
+cameras runs on a unique endpoint and answers a status request with no open camera; no device is touched, so the test
+needs no camera. This scenario is tested by the test of the same name.
 
 **DaemonServer_RunAsync_ManyConcurrentClients_AllSucceed**: Thirty-two pings and eight snaps start together; all succeed
 and two devices were opened. This scenario is tested by the test of the same name.

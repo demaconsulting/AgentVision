@@ -56,6 +56,36 @@ public class DaemonServerTests
     }
 
     /// <summary>
+    ///     Test that a server built without a camera source serves the cameras of the machine: it answers clients and
+    ///     reports no open camera, without touching any device until a camera is asked for.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_NoSourceGiven_ServesDeviceCamerasAndAnswersStatus()
+    {
+        // Arrange: a server of the constructor that takes no source, on a unique endpoint
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var cancel = new CancellationTokenSource();
+        var server = DaemonServer.CreateForDeviceCameras(endpoint);
+        var run = server.RunAsync(cancel.Token);
+
+        try
+        {
+            // Act: ask for the status, which needs no device
+            var status = new DaemonClient(endpoint).GetStatus();
+
+            // Assert: the daemon answers as this process and holds no camera
+            Assert.Equal(Environment.ProcessId, status.ProcessId);
+            Assert.Empty(status.Cameras);
+        }
+        finally
+        {
+            await cancel.CancelAsync();
+            await run.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
     ///     Test that a second server on a live endpoint steps aside and the first keeps answering.
     /// </summary>
     [Fact]

@@ -74,8 +74,46 @@ internal sealed class Context : IDisposable
     public bool Snap { get; private init; }
 
     /// <summary>
-    ///     Gets the camera of the <c>snap</c> command (index, identifier, or name), or <see langword="null"/> when
-    ///     <c>--camera</c> was not given.
+    ///     Gets a value indicating whether the <c>start</c> command was specified.
+    /// </summary>
+    public bool Start { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the <c>stop</c> command was specified.
+    /// </summary>
+    public bool Stop { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the <c>status</c> command was specified.
+    /// </summary>
+    public bool Status { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the <c>open</c> command was specified.
+    /// </summary>
+    public bool Open { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the <c>close</c> command was specified.
+    /// </summary>
+    public bool Close { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether <c>--all</c> was given, which makes the <c>close</c> command close every
+    ///     open camera.
+    /// </summary>
+    public bool All { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the hidden <c>--daemon</c> argument was given, which makes this process
+    ///     the background daemon host. It is how the <c>start</c> command launches its own process and is not
+    ///     listed in the usage text.
+    /// </summary>
+    public bool DaemonHost { get; private init; }
+
+    /// <summary>
+    ///     Gets the camera of the <c>snap</c>, <c>open</c>, and <c>close</c> commands (index, identifier, or name), or
+    ///     <see langword="null"/> when <c>--camera</c> was not given.
     /// </summary>
     public string? Camera { get; private init; }
 
@@ -155,6 +193,13 @@ internal sealed class Context : IDisposable
             Validate = parser.Validate,
             Cameras = parser.Cameras,
             Snap = parser.Snap,
+            Start = parser.Start,
+            Stop = parser.Stop,
+            Status = parser.Status,
+            Open = parser.Open,
+            Close = parser.Close,
+            All = parser.All,
+            DaemonHost = parser.DaemonHost,
             Camera = parser.Camera,
             OutputFile = parser.OutputFile,
             Crop = parser.Crop,
@@ -201,6 +246,34 @@ internal sealed class Context : IDisposable
     /// </summary>
     private sealed class ArgumentParser
     {
+        /// <summary>The word of the <c>cameras</c> command.</summary>
+        private const string CamerasName = "cameras";
+
+        /// <summary>The word of the <c>snap</c> command.</summary>
+        private const string SnapName = "snap";
+
+        /// <summary>The word of the <c>start</c> command.</summary>
+        private const string StartName = "start";
+
+        /// <summary>The word of the <c>stop</c> command.</summary>
+        private const string StopName = "stop";
+
+        /// <summary>The word of the <c>status</c> command.</summary>
+        private const string StatusName = "status";
+
+        /// <summary>The word of the <c>open</c> command.</summary>
+        private const string OpenName = "open";
+
+        /// <summary>The word of the <c>close</c> command.</summary>
+        private const string CloseName = "close";
+
+        /// <summary>
+        ///     The commands in the order in which an error message names two of them, which keeps the message the same
+        ///     whichever order the user typed them in.
+        /// </summary>
+        private static readonly string[] CommandOrder =
+            [SnapName, CamerasName, StartName, StopName, StatusName, OpenName, CloseName];
+
         /// <summary>
         ///     Gets a value indicating whether the version flag was specified.
         /// </summary>
@@ -222,17 +295,58 @@ internal sealed class Context : IDisposable
         public bool Validate { get; private set; }
 
         /// <summary>
+        ///     The commands that were given, in the order they were given. Each command is a whole run of its
+        ///     own, so validation insists on at most one.
+        /// </summary>
+        private readonly List<string> _commands = [];
+
+        /// <summary>
         ///     Gets a value indicating whether the <c>cameras</c> command was specified.
         /// </summary>
-        public bool Cameras { get; private set; }
+        public bool Cameras => _commands.Contains(CamerasName);
 
         /// <summary>
         ///     Gets a value indicating whether the <c>snap</c> command was specified.
         /// </summary>
-        public bool Snap { get; private set; }
+        public bool Snap => _commands.Contains(SnapName);
 
         /// <summary>
-        ///     Gets the camera of the <c>snap</c> command.
+        ///     Gets a value indicating whether the <c>start</c> command was specified.
+        /// </summary>
+        public bool Start => _commands.Contains(StartName);
+
+        /// <summary>
+        ///     Gets a value indicating whether the <c>stop</c> command was specified.
+        /// </summary>
+        public bool Stop => _commands.Contains(StopName);
+
+        /// <summary>
+        ///     Gets a value indicating whether the <c>status</c> command was specified.
+        /// </summary>
+        public bool Status => _commands.Contains(StatusName);
+
+        /// <summary>
+        ///     Gets a value indicating whether the <c>open</c> command was specified.
+        /// </summary>
+        public bool Open => _commands.Contains(OpenName);
+
+        /// <summary>
+        ///     Gets a value indicating whether the <c>close</c> command was specified.
+        /// </summary>
+        public bool Close => _commands.Contains(CloseName);
+
+        /// <summary>
+        ///     Gets a value indicating whether <c>--all</c> was specified.
+        /// </summary>
+        public bool All { get; private set; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the hidden <c>--daemon</c> argument was specified.
+        /// </summary>
+        public bool DaemonHost { get; private set; }
+
+        /// <summary>
+        ///     Gets the camera of the <c>snap</c>, <c>open</c>, and <c>close</c> commands.
         /// </summary>
         public string? Camera { get; private set; }
 
@@ -304,83 +418,117 @@ internal sealed class Context : IDisposable
         ///     Checks that the commands and options that were given belong together.
         /// </summary>
         /// <exception cref="ArgumentException">
-        ///     Thrown when two commands are given, a <c>snap</c> option is given without the command, or the
-        ///     <c>snap</c> command lacks <c>--camera</c> or <c>--output</c>.
+        ///     Thrown when two commands are given, an option is given without a command that accepts it, or a
+        ///     command lacks an option it requires.
         /// </exception>
         private void ValidateCombination()
         {
-            // Only one command may be given, because each command is a whole run of its own
-            if (Snap && Cameras)
+            // The hidden daemon host argument stands alone: this process is the daemon, not a command of a user
+            if (DaemonHost)
             {
-                throw new ArgumentException("Only one command can be given: use either 'snap' or 'cameras'");
-            }
-
-            // A snap option does nothing without the command, which is almost certainly a mistake
-            if (!Snap)
-            {
-                var stray = FirstSnapOption();
-                if (stray != null)
+                if (_commands.Count > 0 || GetGivenOptions().Any(option => option.Given))
                 {
-                    throw new ArgumentException($"{stray} can be used only with the 'snap' command");
+                    throw new ArgumentException("The '--daemon' argument cannot be combined with a command or a command option");
                 }
 
                 return;
             }
 
-            // The snap command needs its camera and its file, unless the user only asked for help or the version
-            if (Help || Version)
+            // Only one command may be given, because each command is a whole run of its own
+            if (_commands.Count > 1)
             {
-                return;
+                var pair = CommandOrder.Where(_commands.Contains).Take(2).ToArray();
+                throw new ArgumentException($"Only one command can be given: use either '{pair[0]}' or '{pair[1]}'");
             }
 
-            if (Camera == null)
+            // An option does nothing without a command that accepts it, which is almost certainly a mistake
+            var command = _commands.Count == 1 ? _commands[0] : null;
+            foreach (var (name, given, accepted) in GetGivenOptions())
             {
-                throw new ArgumentException("The 'snap' command requires --camera <index|id|name>");
+                if (given && (command == null || !accepted.Contains(command)))
+                {
+                    throw new ArgumentException($"{name} can be used only with {DescribeCommands(accepted)}");
+                }
             }
 
-            if (OutputFile == null)
+            // The commands need their options, unless the user only asked for help or the version
+            if (command != null && !Help && !Version)
             {
-                throw new ArgumentException("The 'snap' command requires --output <file>");
+                CheckRequiredOptions(command);
             }
         }
 
         /// <summary>
-        ///     Finds the first option of the <c>snap</c> command that was given.
+        ///     Checks that a command has the options it requires.
         /// </summary>
-        /// <returns>The option name, or <see langword="null"/> when none was given.</returns>
-        private string? FirstSnapOption()
+        /// <param name="command">The command that was given.</param>
+        /// <exception cref="ArgumentException">Thrown when a required option is missing or two exclusive ones are given.</exception>
+        private void CheckRequiredOptions(string command)
         {
-            if (Camera != null)
+            switch (command)
             {
-                return "--camera";
+                case SnapName when Camera == null:
+                case OpenName when Camera == null:
+                    throw new ArgumentException($"The '{command}' command requires --camera <index|id|name>");
+
+                case SnapName when OutputFile == null:
+                    throw new ArgumentException("The 'snap' command requires --output <file>");
+
+                case CloseName when Camera == null && !All:
+                    throw new ArgumentException("The 'close' command requires --camera <index|id|name> or --all");
+
+                case CloseName when Camera != null && All:
+                    throw new ArgumentException("The 'close' command takes either --camera <index|id|name> or --all, not both");
+            }
+        }
+
+        /// <summary>
+        ///     Lists every option that belongs to some command, whether it was given, and the commands that accept it.
+        /// </summary>
+        /// <returns>The options in the order in which a stray one is reported.</returns>
+        private IEnumerable<(string Name, bool Given, string[] Accepted)> GetGivenOptions()
+        {
+            yield return ("--camera", Camera != null, [SnapName, OpenName, CloseName]);
+            yield return ("--output", OutputFile != null, [SnapName]);
+            yield return ("--crop", Crop != null, [SnapName]);
+            yield return ("--width", Width != null, [SnapName, OpenName]);
+            yield return ("--height", Height != null, [SnapName, OpenName]);
+            yield return ("--fps", Fps != null, [SnapName, OpenName]);
+            yield return ("--warmup", WarmupMilliseconds != null, [SnapName, OpenName]);
+            yield return ("--all", All, [CloseName]);
+        }
+
+        /// <summary>
+        ///     Words the commands that accept an option for an error message.
+        /// </summary>
+        /// <param name="commands">The accepting commands, one or more.</param>
+        /// <returns>For example <c>the 'snap' command</c> or <c>the 'snap', 'open', or 'close' command</c>.</returns>
+        private static string DescribeCommands(string[] commands)
+        {
+            var quoted = commands.Select(command => $"'{command}'").ToArray();
+            var list = quoted.Length switch
+            {
+                1 => quoted[0],
+                2 => $"{quoted[0]} or {quoted[1]}",
+                _ => string.Join(", ", quoted[..^1]) + ", or " + quoted[^1]
+            };
+            return $"the {list} command";
+        }
+
+        /// <summary>
+        ///     Records a command, which may be given only once.
+        /// </summary>
+        /// <param name="command">The command word.</param>
+        /// <exception cref="ArgumentException">Thrown when the command was already given.</exception>
+        private void AddCommand(string command)
+        {
+            // A command may be given only once; repeating it is almost certainly a mistake
+            if (_commands.Contains(command))
+            {
+                throw new ArgumentException($"The '{command}' command can be given only once");
             }
 
-            if (OutputFile != null)
-            {
-                return "--output";
-            }
-
-            if (Crop != null)
-            {
-                return "--crop";
-            }
-
-            if (Width != null)
-            {
-                return "--width";
-            }
-
-            if (Height != null)
-            {
-                return "--height";
-            }
-
-            if (Fps != null)
-            {
-                return "--fps";
-            }
-
-            return WarmupMilliseconds != null ? "--warmup" : null;
+            _commands.Add(command);
         }
 
         /// <summary>
@@ -414,23 +562,22 @@ internal sealed class Context : IDisposable
                     return index;
 
                 case "cameras":
-                    // A command may be given only once; repeating it is almost certainly a mistake
-                    if (Cameras)
-                    {
-                        throw new ArgumentException("The 'cameras' command can be given only once", nameof(args));
-                    }
-
-                    Cameras = true;
+                case "snap":
+                case "start":
+                case "stop":
+                case "status":
+                case "open":
+                case "close":
+                    AddCommand(arg);
                     return index;
 
-                case "snap":
-                    // A command may be given only once; repeating it is almost certainly a mistake
-                    if (Snap)
-                    {
-                        throw new ArgumentException("The 'snap' command can be given only once", nameof(args));
-                    }
+                case "--all":
+                    All = true;
+                    return index;
 
-                    Snap = true;
+                case "--daemon":
+                    // Hidden: the start command launches its own process with this argument; it is not in the usage text
+                    DaemonHost = true;
                     return index;
 
                 case "--camera":

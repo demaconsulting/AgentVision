@@ -1,0 +1,127 @@
+---
+# Software Unit Requirements for the DaemonControlCommands Class
+#
+# The DaemonControlCommands unit implements the commands that control a running daemon: `stop`, `status`, `open`, and
+# `close`. Each is a thin front-end for the AgentVisionCore library's DaemonClient: it maps the options to one call and
+# prints the answer through the context.
+#
+# The tests of this unit talk through the real client and pipe to a daemon of the library that runs in the test process
+# over fake cameras, on a unique endpoint with a temporary state folder, so they need no camera and no child process.
+
+sections:
+  - title: AgentVisionTool Requirements
+    sections:
+      - title: DaemonCommands Subsystem Requirements
+        sections:
+          - title: DaemonControlCommands Unit Requirements
+            requirements:
+              - id: AgentVisionTool-DaemonControlCommands-Stop
+                title: >-
+                  The DaemonControlCommands class shall ask the daemon to close its cameras and end when the `stop`
+                  command runs, shall return only when the daemon has ended and released its lock, and shall report
+                  that it stopped.
+                justification: |
+                  The caller starts a new daemon or replaces the program files straight after the command, so the
+                  daemon must really be gone, which only the released lock shows.
+                tests:
+                  - DaemonControlCommands_Stop_RunningDaemon_ClosesCamerasAndWaitsUntilGone
+
+              - id: AgentVisionTool-DaemonControlCommands-StopNotRunning
+                title: >-
+                  The DaemonControlCommands class shall report that the daemon is not running, with exit code 0, when
+                  the `stop` command finds none.
+                justification: |
+                  The state that the user asked for is reached, and stopping is the last line of scripts that may have
+                  run before.
+                tests:
+                  - DaemonControlCommands_Stop_NoDaemon_SaysNotRunningAndExitsZero
+
+              - id: AgentVisionTool-DaemonControlCommands-Status
+                title: >-
+                  The DaemonControlCommands class shall show the process, protocol version, and start time of the
+                  daemon, and for every open camera its index, name, identifier, backend, format, time open, frames
+                  received, age of the newest frame, and state, or that none is open.
+                justification: |
+                  An agent decides from the status whether a camera delivers frames, so it needs to see the time since
+                  the newest frame, not only that the camera is open.
+                tests:
+                  - DaemonControlCommands_Status_NoCamerasOpen_ShowsDaemonAndNoCameras
+                  - DaemonControlCommands_Status_TwoCamerasOpen_ShowsEachCamera
+
+              - id: AgentVisionTool-DaemonControlCommands-StatusNotRunning
+                title: >-
+                  The DaemonControlCommands class shall report that the daemon is not running, with exit code 0, when
+                  the `status` command finds none.
+                justification: |
+                  Asking whether a daemon runs is how a script decides whether to start one, so the answer "no" is a
+                  result and not a failure.
+                tests:
+                  - DaemonControlCommands_Status_NoDaemon_SaysNotRunningAndExitsZero
+
+              - id: AgentVisionTool-DaemonControlCommands-Open
+                title: >-
+                  The DaemonControlCommands class shall open the chosen camera in the daemon with the requested size,
+                  frame rate, and warm-up when the `open` command runs, shall report the camera and its format, and
+                  shall report an already open camera as it is, without opening it again and with a note that the
+                  format options were not applied.
+                justification: |
+                  Opening ahead of time is the purpose of the command. Opening an open camera again is not an error
+                  but must not change a camera that other pictures depend on, and the user must learn why the options
+                  had no effect.
+                tests:
+                  - DaemonControlCommands_Open_Camera_OpensItInDaemonAndReportsFormat
+                  - DaemonControlCommands_Open_WithFormatOptions_DaemonOpensThatFormat
+                  - DaemonControlCommands_Open_TwiceWithOtherFormat_ReportsAlreadyOpenAndKeepsFormat
+                  - DaemonControlCommands_Open_ContextWithoutCamera_ThrowsInvalidOperationException
+
+              - id: AgentVisionTool-DaemonControlCommands-Close
+                title: >-
+                  The DaemonControlCommands class shall close only the chosen camera in the daemon when the `close`
+                  command runs with `--camera`, shall report it, and shall report an error with exit code 1 when that
+                  camera is not open or no daemon runs.
+                justification: |
+                  Closing frees one camera for other programs while the others stay hot. Naming a camera that is not
+                  open is more likely a typo than a wish, so it fails and names the camera.
+                tests:
+                  - DaemonControlCommands_Close_OneCamera_ClosesOnlyThatCamera
+                  - DaemonControlCommands_Close_CameraNotOpen_ReportsErrorAndExitsOne
+                  - DaemonControlCommands_Close_CameraNoDaemon_ReportsErrorAndExitsOne
+                  - DaemonControlCommands_Close_ContextWithoutCameraOrAll_ThrowsInvalidOperationException
+
+              - id: AgentVisionTool-DaemonControlCommands-CloseAll
+                title: >-
+                  The DaemonControlCommands class shall close every open camera in the daemon when the `close`
+                  command runs with `--all`, shall report them, and shall succeed with exit code 0 when no camera is
+                  open or no daemon runs.
+                justification: |
+                  Closing all cameras is a wish for a state, not for a particular object, so it is safe to repeat, as
+                  the last line of a script is.
+                tests:
+                  - DaemonControlCommands_Close_All_ClosesEveryCameraAndRepeatSucceeds
+                  - DaemonControlCommands_Close_AllNoDaemon_SaysSoAndExitsZero
+
+              - id: AgentVisionTool-DaemonControlCommands-Errors
+                title: >-
+                  The DaemonControlCommands class shall report a missing daemon, a camera that is not found or cannot
+                  be opened, a daemon that does not answer, and a daemon of another protocol version as `Error: ...`
+                  with exit code 1, naming the command that starts the daemon or replaces it, and shall leave the
+                  daemon running.
+                justification: |
+                  The message tells the user what to do, the exit code lets a script stop, and a failed request must
+                  not change the daemon that other commands share.
+                tests:
+                  - DaemonControlCommands_Open_NoDaemon_ReportsErrorWithStartHintAndExitsOne
+                  - DaemonControlCommands_Open_UnknownCamera_ReportsErrorAndDaemonSurvives
+                  - DaemonControlCommands_Status_DaemonOfOtherVersion_ReportsErrorWithRemedy
+                  - DaemonControlCommands_Commands_NullArguments_ThrowsArgumentNullException
+
+              - id: AgentVisionTool-DaemonControlCommands-Output
+                title: >-
+                  The DaemonControlCommands class shall write the results and the errors through the context, so that
+                  the silent and log options apply to them.
+                justification: |
+                  Scripts and AI agents use the same output options for every command: hidden from the console under
+                  the silent option, kept in the log file when one is given, with the exit code still reporting a
+                  failure.
+                tests:
+                  - DaemonControlCommands_Status_SilentWithLog_WritesNothingToConsoleAndLogsOutput

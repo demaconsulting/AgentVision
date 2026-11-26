@@ -90,3 +90,20 @@ tested by `Program_Run_WithQuestionMarkFlag_DisplaysUsage`.
 is not an option; the captured console output contains the help topic index and no banner, and
 the exit code is 0, confirming the help command is answered before the options are parsed. This
 scenario is tested by `Program_Main_WithHelpVerb_PrintsHelpIndex`.
+
+**Program_Run_Help_ListsDaemonCommandsAndHidesDaemonArgument**: `Program.Run` is called with a context from
+`["--help"]`; the usage text lists the `start`, `stop`, `status`, `open`, and `close` commands and `--all`, and does not
+contain `--daemon`. This scenario is tested by `Program_Run_Help_ListsDaemonCommandsAndHidesDaemonArgument`.
+
+**Program_Run_StatusCommand_WithoutDaemon_SaysNotRunning**,
+**Program_Run_StopCommand_WithoutDaemon_SucceedsAndSaysNotRunning**,
+**Program_Run_OpenCommand_WithoutDaemon_ReportsErrorWithStartHint**, and
+**Program_Run_CloseCommand_AllWithoutDaemon_SucceedsAndSaysNoCameraIsOpen**: `Program.Run` is called with a context from
+the command, with the environment variable `AGENTVISION_INSTANCE` set to a unique value so that no daemon of the machine
+is reached; the answer of the command is printed (the status and stop say that no daemon runs and exit 0, `open` exits 1
+with the hint to run `agentvision start`, and `close --all` exits 0), which shows that `Program` dispatched the command.
+Each scenario is tested by the test of the same name.
+
+**Hidden daemon argument**: The dispatch of `--daemon` would block the test process until the daemon stops, so it is
+verified through a real process by `AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly`, described
+in the *AgentVisionTool* verification design.

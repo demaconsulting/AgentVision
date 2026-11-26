@@ -44,6 +44,10 @@ package AgentVisionDesignViews {
         expose CliSubsystem;
     }
 
+    view DaemonCommandsView {
+        expose DaemonCommandsSubsystem;
+    }
+
     view SelfTestView {
         expose SelfTestSubsystem;
     }

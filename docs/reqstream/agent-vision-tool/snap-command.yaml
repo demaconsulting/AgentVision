@@ -59,3 +59,50 @@ sections:
               - SnapCommand_Run_SilentContext_WritesNothingToConsole
               - SnapCommand_Run_SilentContextWithError_StillExitsNonZero
               - SnapCommand_Run_LogFile_ReceivesOutput
+
+          - id: AgentVisionTool-SnapCommand-DaemonRouting
+            title: >-
+              The SnapCommand class shall take the picture through the daemon of the endpoint when a daemon holds its
+              lock, so that the camera stays open between pictures, and shall take it with its own snapper when no
+              daemon runs, and the overload that takes only a snapper shall never use a daemon.
+            justification: |
+              The reason for the daemon is that the picture is read from a camera that is already open. When there is
+              no daemon the command works as it always did. The overload without an endpoint keeps the tests of the
+              command independent of any daemon on the machine.
+            tests:
+              - SnapCommand_Run_DaemonRunning_RoutesToDaemonAndOpensCameraOnce
+              - SnapCommand_Run_NoDaemon_TakesPictureInProcess
+              - SnapCommand_Run_SnapperOverload_IgnoresRunningDaemon
+
+          - id: AgentVisionTool-SnapCommand-AbsoluteOutput
+            title: >-
+              The SnapCommand class shall resolve the output path against its own working directory before it sends the
+              request to the daemon.
+            justification: |
+              The daemon runs in another directory and writes the file itself. A relative path that was sent as it is
+              would name a file in the daemon's directory, not the one the user meant.
+            tests:
+              - SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath
+
+          - id: AgentVisionTool-SnapCommand-SameOutput
+            title: >-
+              The SnapCommand class shall print the same result line, built from the path as typed, whether the picture
+              came from the daemon or from its own snapper.
+            justification: |
+              An agent must not need to know which way the picture was taken. The same line means that scripts and
+              parsers work in both modes.
+            tests:
+              - SnapCommand_Run_DaemonOrInProcess_PrintsTheSameLine
+              - SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath
+
+          - id: AgentVisionTool-SnapCommand-DaemonErrors
+            title: >-
+              The SnapCommand class shall report a failure of the daemon, a request that it refuses, and a daemon of
+              another protocol version as `Error: ...` with exit code 1 and without parameter names of the library,
+              and shall not take the picture with its own snapper instead.
+            justification: |
+              A second process that opened the camera while the daemon holds it would fail or fight the daemon for
+              it. The message says how to repair the daemon, and the daemon keeps running after a refused request.
+            tests:
+              - SnapCommand_Run_DaemonReportsErrors_WritesErrorAndDaemonSurvives
+              - SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack

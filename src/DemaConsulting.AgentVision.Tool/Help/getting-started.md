@@ -2,7 +2,6 @@
 title: Getting started
 summary: Install the tool, check that it works, and find the other topics.
 aliases:
-  - start
   - quickstart
   - examples
 tags:
@@ -12,6 +11,7 @@ see-also:
   - command-line
   - cameras
   - snap
+  - daemon
   - self-validation
 examples:
   - name: install-local
@@ -66,11 +66,22 @@ examples:
     save-as: snap.sh
     description: Save one picture of the first camera to a file. Needs a camera.
     content: '{{tool}} snap --camera 0 --output frame.png'
+  - name: daemon
+    kind: snippet
+    language: shell
+    save-as: daemon.sh
+    description: Keep a camera open for fast pictures, then stop. Needs a camera.
+    content: |
+      {{tool}} start
+      {{tool}} snap --camera 0 --output first.png
+      {{tool}} snap --camera 0 --output second.png
+      {{tool}} stop
 ---
 {{tool}} {{version}} is a .NET tool.
-It reads and writes only the files that options name, apart from a temporary folder that `--validate` uses.
-It looks at the video capture devices of the machine when you run `cameras`, and it switches a camera on
-for a moment when you run `snap`.
+It reads and writes only the files that options name, apart from a temporary folder that `--validate` uses and
+the small lock and log files of the daemon. It looks at the video capture devices of the machine when you run
+`cameras`, and it switches a camera on for a moment when you run `snap`. The daemon, which you start yourself with
+`start`, keeps cameras on until you `stop` it.
 
 1. **Install it.** The tool needs the .NET 10 SDK or later. For a
    repository or CI, install it as a local tool. Run the commands
@@ -98,6 +109,10 @@ for a moment when you run `snap`.
 5. **Save a picture.** The command that [[#snap]] prints saves one
    picture of a camera to a file. Use the index or the `Id` that `cameras`
    shows; see [[snap]] for cropping, sizes, and the warm-up.
+6. **Make it fast.** Opening a camera takes several seconds. The commands
+   that [[#daemon]] prints start a background daemon that keeps the
+   camera open, so that every later `snap` is almost instant, and then stop
+   it. See [[daemon]] for the details and the camera quirks.
 
 Print any help topic with `{{tool}} help <topic>`, as in the command that
 [[#topic]] prints. Add `--search <words>` to find a topic, and `--json` to

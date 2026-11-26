@@ -40,11 +40,15 @@ and returns `context.ExitCode`. Catches `ArgumentException` and `InvalidOperatio
 - *Preconditions*: `context` is not null.
 - *Postconditions*: Exactly one handler has been called.
 
-Inspects flags in priority order: (1) if `context.Version` is true, calls
+Inspects flags in priority order: (0) if `context.DaemonHost` is true (the hidden `--daemon` argument), calls
+`DaemonHostCommand.Run(context)` and returns, before the banner and before the version query, because the daemon process
+prints nothing; (1) if `context.Version` is true, calls
 `context.WriteLine(Version)` and returns; (2) calls `PrintBanner`; (3) if `context.Help` is
 true, calls `PrintHelp` and returns; (4) if `context.Validate` is true, calls
 `Validation.Run(context)`; (5) if `context.Cameras` is true, calls `CamerasCommand.Run(context)`;
-(6) if `context.Snap` is true, calls `SnapCommand.Run(context)`; (7) otherwise calls `RunToolLogic(context)`.
+(6) if `context.Snap` is true, calls `SnapCommand.Run(context)`; (7) if the context asks for `start`, `stop`, `status`,
+`open`, or `close`, calls `StartCommand.Run` or the matching method of `DaemonControlCommands`; (8) otherwise calls
+`RunToolLogic(context)`.
 
 **PrintBanner**: Writes the tool name, version, and copyright line to `context`.
 
@@ -52,8 +56,9 @@ true, calls `PrintHelp` and returns; (4) if `context.Validate` is true, calls
 - *Returns*: `void`.
 
 **PrintHelp**: Writes the usage synopsis (`agentvision [options] [command]` and `agentvision help [topic]`), the
-commands table (`cameras` and `snap`), the options of the `snap` command, and the options table to `context`, and ends
-with `HelpCommand.Default.Footer`, the pointer to the help command.
+commands table (`cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close`), the options of the `snap`, `open`,
+and `close` commands, and the options table to `context`, and ends
+with `HelpCommand.Default.Footer`, the pointer to the help command. The hidden `--daemon` argument is not listed.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.
@@ -85,6 +90,8 @@ propagate to `Main`.
 - **CamerasCommand** — `Program.Run` calls `CamerasCommand.Run(context)` when the `cameras` command
   is given.
 - **SnapCommand** — `Program.Run` calls `SnapCommand.Run(context)` when the `snap` command is given.
+- **StartCommand**, **DaemonControlCommands**, and **DaemonHostCommand** (the *DaemonCommands* subsystem) —
+  `Program.Run` calls them for the daemon commands and for the hidden `--daemon` argument.
 
 ### Callers
 

@@ -8,7 +8,9 @@
 listens on a pipe that only the current user may use, serves every client on its own task, survives clients that
 misbehave, and stops in order, closing every camera and releasing the endpoint. It is constructed with an
 `ICameraSource` (a fake in tests, the real capture library in production), so the same code runs with and without
-hardware.
+hardware. A static factory without a source (`CreateForDeviceCameras`) serves the cameras of the machine (the capture
+library is chosen by the library itself), which is how the command-line tool hosts the daemon without containing any
+camera logic.
 
 #### Data Model
 

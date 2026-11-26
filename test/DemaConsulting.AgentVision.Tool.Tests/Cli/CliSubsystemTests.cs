@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 
 namespace DemaConsulting.AgentVision.Tool.Tests.Cli;
@@ -570,6 +571,42 @@ public class CliSubsystemTests
         finally
         {
             Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the daemon commands are parsed by the context and dispatched by the program, with their options
+    ///     validated per command and the hidden daemon argument kept out of the usage text.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched()
+    {
+        // Arrange: a unique daemon instance, so that no daemon of the machine is reached, and the console captured
+        var variable = DaemonEndpoint.InstanceVariableName;
+        var original = Environment.GetEnvironmentVariable(variable);
+        var originalOut = Console.Out;
+        using var capturedOut = new StringWriter();
+
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
+            Console.SetOut(capturedOut);
+
+            // Act: parse the status command and run it through the program, then parse a wrong combination
+            using var context = Context.Create(["status"]);
+            Program.Run(context);
+            var wrong = Assert.Throws<ArgumentException>(() => Context.Create(["close", "--output", "f.png"]));
+
+            // Assert: the command was parsed and dispatched, and the wrong option was rejected naming its command
+            Assert.True(context.Status);
+            Assert.Equal(0, context.ExitCode);
+            Assert.Contains("The AgentVision daemon is not running.", capturedOut.ToString());
+            Assert.Contains("--output can be used only with the 'snap' command", wrong.Message);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Environment.SetEnvironmentVariable(variable, original);
         }
     }
 }

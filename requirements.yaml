@@ -33,6 +33,10 @@ includes:
   - docs/reqstream/agent-vision-tool/program.yaml
   - docs/reqstream/agent-vision-tool/cameras-command.yaml
   - docs/reqstream/agent-vision-tool/snap-command.yaml
+  - docs/reqstream/agent-vision-tool/daemon-commands.yaml
+  - docs/reqstream/agent-vision-tool/daemon-commands/start-command.yaml
+  - docs/reqstream/agent-vision-tool/daemon-commands/daemon-host-command.yaml
+  - docs/reqstream/agent-vision-tool/daemon-commands/daemon-control-commands.yaml
   - docs/reqstream/agent-vision-tool/cli.yaml
   - docs/reqstream/agent-vision-tool/cli/context.yaml
   - docs/reqstream/agent-vision-tool/cli/help-command.yaml

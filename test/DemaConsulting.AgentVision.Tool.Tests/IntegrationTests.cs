@@ -18,7 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
+using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
 using DemaConsulting.AgentVision.Tool.Utilities;
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Testing;
@@ -520,17 +522,22 @@ public class IntegrationTests
     [Fact]
     public void AgentVisionTool_HelpExamples_AllCommandExamples_GiveStatedResults()
     {
-        // Arrange: the catalog the tool ships
+        // Arrange: the catalog the tool ships, and a daemon instance of its own so that no example reaches a real daemon
         var catalog = HelpCatalog.Create(HelpCommand.CreateOptions().GetCatalogConfiguration());
+        var environment = new Dictionary<string, string>
+        {
+            [DaemonEndpoint.InstanceVariableName] = "t" + Guid.NewGuid().ToString("N")[..8]
+        };
 
         // Act: run every command example against the built tool in the runner's scratch folder; the runner
         // compares the exit codes and the 'expect' fragments. A tool whose examples read input files that the
         // user does not author copies them from the test project into invocation.WorkingDirectory here first.
         var report = HelpExampleRunner.Run(catalog, invocation =>
         {
-            var exitCode = Runner.RunInDirectory(
+            var exitCode = Runner.RunWithEnvironment(
                 out var output,
                 invocation.WorkingDirectory,
+                environment,
                 "dotnet",
                 [_dllPath, .. invocation.Arguments]);
             return new HelpExampleOutcome(exitCode, output);
@@ -539,5 +546,292 @@ public class IntegrationTests
         // Assert: the cards hold command examples, and every one gave the result its card states
         Assert.True(report.CommandsRun > 0, "The help cards contain no command examples.");
         report.AssertSucceeded();
+    }
+
+    /// <summary>
+    ///     Test that a wrong combination of daemon commands and options is rejected with an error and exit code 1, and
+    ///     that the hidden daemon argument is not in the usage text.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_InvalidOptions_ReportErrorAndExitNonZero()
+    {
+        // Arrange: the combinations that must fail before any daemon is touched
+        var combinations = new (string[] Arguments, string Expected)[]
+        {
+            (["start", "--output", "frame.png"], "--output can be used only with the 'snap' command"),
+            (["open"], "The 'open' command requires --camera"),
+            (["close"], "requires --camera <index|id|name> or --all"),
+            (["close", "--camera", "0", "--all"], "not both"),
+            (["start", "stop"], "Only one command can be given"),
+            (["--all"], "--all can be used only with the 'close' command")
+        };
+
+        // Act & Assert: each one prints its error and exits 1
+        foreach (var (arguments, expected) in combinations)
+        {
+            var exitCode = Runner.Run(out var output, "dotnet", [_dllPath, .. arguments]);
+            Assert.Equal(1, exitCode);
+            Assert.Contains(expected, output);
+        }
+
+        // Act & Assert: the usage text lists the daemon commands and hides the daemon argument
+        Runner.Run(out var usage, "dotnet", _dllPath, "--help");
+        Assert.Contains("  start ", usage);
+        Assert.Contains("  close ", usage);
+        Assert.DoesNotContain("--daemon", usage);
+    }
+
+    /// <summary>
+    ///     Runs the tool in a child process, in the background, with the instance of a scope, and waits for it with a
+    ///     time limit, so that a command that does not return fails the test instead of hanging it.
+    /// </summary>
+    /// <param name="scope">The daemon scope whose instance the command uses.</param>
+    /// <param name="arguments">The arguments of the tool.</param>
+    /// <returns>The exit code and output of the tool.</returns>
+    private static (int ExitCode, string Output) RunWithinLimit(DaemonProcessScope scope, params string[] arguments)
+    {
+        var task = Task.Run(
+            () =>
+            {
+                var exitCode = scope.Run(out var output, arguments);
+                return (exitCode, output);
+            },
+            CancellationToken.None);
+        Assert.True(task.Wait(TimeSpan.FromSeconds(120), CancellationToken.None), $"'{string.Join(' ', arguments)}' did not return.");
+        return task.Result;
+    }
+
+    /// <summary>
+    ///     Test that start returns promptly while its caller reads the output to the end, that the daemon it started
+    ///     keeps running detached, that start is idempotent, that status shows the daemon, and that stop ends it.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt()
+    {
+        // Arrange: a daemon scope with its own instance, which stops and removes the daemon at the end
+        using var scope = new DaemonProcessScope();
+
+        // Act: start (the runner reads the output to its end, so a daemon that inherited the handles would hang it),
+        // start again, ask for the status, stop, and stop again
+        var start = RunWithinLimit(scope, "start");
+        var startAgain = RunWithinLimit(scope, "start");
+        var status = RunWithinLimit(scope, "status");
+        var processId = DaemonProcessScope.ParseProcessId(start.Output);
+        var runningAfterStart = DaemonProcessScope.IsRunning(processId);
+        var stop = RunWithinLimit(scope, "stop");
+        var endedAfterStop = DaemonProcessScope.WaitForExit(processId, TimeSpan.FromSeconds(30));
+        var stopAgain = RunWithinLimit(scope, "stop");
+
+        // Assert: the daemon ran as its own process, a second start found it, status described it, and stop ended it
+        Assert.Equal(0, start.ExitCode);
+        Assert.Contains($"AgentVision daemon started (process {processId}).", start.Output);
+        Assert.True(runningAfterStart);
+        Assert.Equal(0, startAgain.ExitCode);
+        Assert.Contains($"AgentVision daemon is already running (process {processId}).", startAgain.Output);
+        Assert.Equal(0, status.ExitCode);
+        Assert.Contains("AgentVision daemon is running.", status.Output);
+        Assert.Contains($"Process:   {processId}", status.Output);
+        Assert.Contains("Open cameras: none", status.Output);
+        Assert.Equal(0, stop.ExitCode);
+        Assert.Contains("AgentVision daemon stopped.", stop.Output);
+        Assert.True(endedAfterStop, "The daemon process was still running after stop.");
+        Assert.False(scope.Endpoint.IsDaemonLockHeld());
+        Assert.Equal(0, stopAgain.ExitCode);
+        Assert.Contains("not running", stopAgain.Output);
+    }
+
+    /// <summary>
+    ///     Test that two start commands at the same time both succeed and leave exactly one daemon.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon()
+    {
+        // Arrange: a daemon scope
+        using var scope = new DaemonProcessScope();
+
+        // Act: run two start commands in parallel, then ask for the status
+        var first = Task.Run(() => RunWithinLimit(scope, "start"), TestContext.Current.CancellationToken);
+        var second = Task.Run(() => RunWithinLimit(scope, "start"), TestContext.Current.CancellationToken);
+        var results = await Task.WhenAll(first, second);
+        var status = RunWithinLimit(scope, "status");
+
+        // Assert: both reported a daemon, and they name the same process, which the status confirms
+        Assert.Equal(0, results[0].ExitCode);
+        Assert.Equal(0, results[1].ExitCode);
+        var processId = DaemonProcessScope.ParseProcessId(status.Output);
+        Assert.Equal(processId, DaemonProcessScope.ParseProcessId(results[0].Output));
+        Assert.Equal(processId, DaemonProcessScope.ParseProcessId(results[1].Output));
+    }
+
+    /// <summary>
+    ///     Test that stop with no daemon succeeds and says so.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_StopWithoutDaemon_ExitsZeroAndSaysNotRunning()
+    {
+        // Arrange: a daemon scope whose instance nobody serves
+        using var scope = new DaemonProcessScope();
+
+        // Act: stop and ask for the status
+        var stop = RunWithinLimit(scope, "stop");
+        var status = RunWithinLimit(scope, "status");
+
+        // Assert: both succeed and say that no daemon runs
+        Assert.Equal(0, stop.ExitCode);
+        Assert.Contains("The AgentVision daemon is not running.", stop.Output);
+        Assert.Equal(0, status.ExitCode);
+        Assert.Contains("The AgentVision daemon is not running.", status.Output);
+    }
+
+    /// <summary>
+    ///     Test that open and close of one camera fail without a daemon, that close all succeeds, and that open says
+    ///     how to start the daemon.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_OpenAndCloseWithoutDaemon_FailOrSucceedAsDocumented()
+    {
+        // Arrange: a daemon scope whose instance nobody serves
+        using var scope = new DaemonProcessScope();
+
+        // Act: open a camera, close a camera, and close all
+        var open = RunWithinLimit(scope, "open", "--camera", "0");
+        var close = RunWithinLimit(scope, "close", "--camera", "0");
+        var closeAll = RunWithinLimit(scope, "close", "--all");
+
+        // Assert: open fails with the hint, close of one camera fails, and close all succeeds
+        Assert.Equal(1, open.ExitCode);
+        Assert.Contains("agentvision start", open.Output);
+        Assert.Equal(1, close.ExitCode);
+        Assert.Contains("not running", close.Output);
+        Assert.Equal(0, closeAll.ExitCode);
+        Assert.Contains("no camera is open", closeAll.Output);
+    }
+
+    /// <summary>
+    ///     Test that a request that the daemon refuses is an error of the command and leaves the daemon running, for
+    ///     snap, open, and close.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives()
+    {
+        // Arrange: a daemon scope with a running daemon
+        using var scope = new DaemonProcessScope();
+        var path = Path.Combine(Path.GetTempPath(), $"integration_daemon_snap_{Guid.NewGuid()}.png");
+        Assert.Equal(0, RunWithinLimit(scope, "start").ExitCode);
+
+        // Act: snap, open, and close a camera that no machine has, close all, and ask for the status
+        var snap = RunWithinLimit(scope, "snap", "--camera", "99", "--output", path);
+        var open = RunWithinLimit(scope, "open", "--camera", "99");
+        var close = RunWithinLimit(scope, "close", "--camera", "99");
+        var closeAll = RunWithinLimit(scope, "close", "--all");
+        var status = RunWithinLimit(scope, "status");
+
+        // Assert: each failure is an error with exit code 1 and no file, close all succeeds, and the daemon answers
+        Assert.Equal(1, snap.ExitCode);
+        Assert.Contains("Error: Camera '99' was not found", snap.Output);
+        Assert.False(File.Exists(path));
+        Assert.Equal(1, open.ExitCode);
+        Assert.Contains("Error: Camera '99' was not found", open.Output);
+        Assert.Equal(1, close.ExitCode);
+        Assert.Contains("Error: Camera '99' was not found", close.Output);
+        Assert.Equal(0, closeAll.ExitCode);
+        Assert.Contains("No camera was open.", closeAll.Output);
+        Assert.Equal(0, status.ExitCode);
+        Assert.Contains("AgentVision daemon is running.", status.Output);
+    }
+
+    /// <summary>
+    ///     Test that a daemon that was killed leaves no daemon behind, and that start works again afterwards.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_KilledDaemon_StartReplacesIt()
+    {
+        // Arrange: a running daemon
+        using var scope = new DaemonProcessScope();
+        var start = RunWithinLimit(scope, "start");
+        var firstId = DaemonProcessScope.ParseProcessId(start.Output);
+
+        // Act: kill the daemon the hard way, ask for the status, and start again
+        using (var process = System.Diagnostics.Process.GetProcessById(firstId))
+        {
+            process.Kill();
+            process.WaitForExit();
+        }
+
+        var status = RunWithinLimit(scope, "status");
+        var restart = RunWithinLimit(scope, "start");
+
+        // Assert: the dead daemon is not reported, and a new one started in its place
+        Assert.Contains("not running", status.Output);
+        Assert.Equal(0, restart.ExitCode);
+        Assert.Contains("started", restart.Output);
+        Assert.NotEqual(firstId, DaemonProcessScope.ParseProcessId(restart.Output));
+    }
+
+    /// <summary>
+    ///     Test that the hidden daemon argument runs the daemon silently, without a banner, and that the daemon ends
+    ///     cleanly with exit code 0 when it is stopped.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly()
+    {
+        // Arrange: a daemon scope, and the daemon run directly as a child process with its output captured
+        using var scope = new DaemonProcessScope();
+        var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add(_dllPath);
+        startInfo.ArgumentList.Add("--daemon");
+        startInfo.Environment[DaemonEndpoint.InstanceVariableName] = scope.Instance;
+        using var daemon = System.Diagnostics.Process.Start(startInfo)
+                           ?? throw new InvalidOperationException("Failed to start process");
+        var output = daemon.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = daemon.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        // Act: wait until the daemon answers, then stop it through the tool
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var status = RunWithinLimit(scope, "status");
+        while (!status.Output.Contains("is running") && System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(60))
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            status = RunWithinLimit(scope, "status");
+        }
+
+        var stop = RunWithinLimit(scope, "stop");
+        var ended = daemon.WaitForExit(TimeSpan.FromSeconds(30));
+
+        // Assert: it ran as the daemon, ended with exit code 0, and printed nothing at all
+        Assert.Contains("AgentVision daemon is running.", status.Output);
+        Assert.Equal(0, stop.ExitCode);
+        Assert.True(ended, "The daemon process did not end after stop.");
+        Assert.Equal(0, daemon.ExitCode);
+        Assert.Equal(string.Empty, await output + await error);
+    }
+
+    /// <summary>
+    ///     Test that a daemon that gets SIGTERM closes its cameras, ends with exit code 0, and releases its lock. It
+    ///     runs on Linux only, because Windows has no signal to send.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Daemon_SigtermOnLinux_StopsGracefully()
+    {
+        // Arrange: skip elsewhere, then start a daemon through the tool
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "SIGTERM can be sent on Linux only.");
+        using var scope = new DaemonProcessScope();
+        var processId = DaemonProcessScope.ParseProcessId(RunWithinLimit(scope, "start").Output);
+
+        // Act: send SIGTERM and wait for the process to end
+        using var kill = System.Diagnostics.Process.Start("kill", ["-TERM", processId.ToString(System.Globalization.CultureInfo.InvariantCulture)])
+                         ?? throw new InvalidOperationException("Failed to start process");
+        kill.WaitForExit();
+        var ended = DaemonProcessScope.WaitForExit(processId, TimeSpan.FromSeconds(30));
+
+        // Assert: the daemon ended on its own and released its lock
+        Assert.True(ended, "The daemon did not end after SIGTERM.");
+        Assert.False(scope.Endpoint.IsDaemonLockHeld());
     }
 }

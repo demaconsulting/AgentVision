@@ -157,3 +157,43 @@ sections:
                   compliance workflows.
                 tests:
                   - Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException
+
+              - id: AgentVisionTool-Context-DaemonCommands
+                title: >-
+                  The Context class shall expose which of the `start`, `stop`, `status`, `open`, and `close` commands
+                  was given, and the `--all` option, and shall let the `open` command take the camera and the format
+                  options.
+                justification: |
+                  The daemon commands are words among the options. The Context class recognizes them, so the rest of
+                  the tool reads properties and never parses the command line itself.
+                tests:
+                  - Context_Create_DaemonCommand_SetsOnlyThatCommand
+                  - Context_Create_OpenCommand_SetsCameraAndFormatOptions
+                  - Context_Create_CloseCommand_AcceptsCameraOrAll
+                  - Context_Create_CommandWithHelp_DoesNotRequireOptions
+
+              - id: AgentVisionTool-Context-DaemonOptionValidation
+                title: >-
+                  The Context class shall reject, with a message that names the option and the commands that accept it,
+                  an option that the given command does not accept, shall reject a command that lacks a required
+                  option, `close` with both or neither of `--camera` and `--all`, two different commands, and a
+                  command that is given twice.
+                justification: |
+                  A wrong command line must fail at once, before a daemon is started or a camera is touched. The
+                  message names what to change.
+                tests:
+                  - Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException
+                  - Context_Create_OptionWithWrongCommand_ThrowsArgumentExceptionNamingAcceptingCommands
+                  - Context_Create_TwoDifferentCommands_ThrowsArgumentException
+                  - Context_Create_RepeatedDaemonCommand_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-HiddenDaemon
+                title: >-
+                  The Context class shall expose the hidden `--daemon` argument, and shall reject it in combination
+                  with a command or a command option.
+                justification: |
+                  The process that is the daemon is not a command of a user. Combining the argument with a command
+                  would be ambiguous, so it is refused.
+                tests:
+                  - Context_Create_HiddenDaemonArgument_SetsDaemonHost
+                  - Context_Create_DaemonArgumentWithCommand_ThrowsArgumentException

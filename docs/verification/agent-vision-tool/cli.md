@@ -107,3 +107,9 @@ option, the error output contains `not found`, and exit code is 1. This scenario
 **CliSubsystem_Snap_MissingRequiredOption_IsRejected**: Arguments `["snap", "--camera", "0"]` are passed directly to
 `Program.Main`; exit code is 1 and standard error says that `--output` is required. This scenario is tested by
 `CliSubsystem_Snap_MissingRequiredOption_IsRejected`.
+
+**CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched**: With a unique `AGENTVISION_INSTANCE`, the arguments
+`["status"]` are passed through `Context.Create` and `Program.Run`; the context records the command, standard output
+says that the daemon is not running, and exit code is 0; the arguments `["close", "--output", "f.png"]` are rejected
+with a message that names the `snap` command. This scenario is tested by
+`CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched`.

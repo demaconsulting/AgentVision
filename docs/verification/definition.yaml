@@ -8,6 +8,7 @@ resource-path:
   - docs/verification/agent-vision-core/imaging
   - docs/verification/agent-vision-tool
   - docs/verification/agent-vision-tool/cli
+  - docs/verification/agent-vision-tool/daemon-commands
   - docs/verification/agent-vision-tool/self-test
   - docs/verification/agent-vision-tool/utilities
   - docs/verification/ots
@@ -40,6 +41,10 @@ input-files:
   - docs/verification/agent-vision-tool/program.md
   - docs/verification/agent-vision-tool/cameras-command.md
   - docs/verification/agent-vision-tool/snap-command.md
+  - docs/verification/agent-vision-tool/daemon-commands.md
+  - docs/verification/agent-vision-tool/daemon-commands/start-command.md
+  - docs/verification/agent-vision-tool/daemon-commands/daemon-host-command.md
+  - docs/verification/agent-vision-tool/daemon-commands/daemon-control-commands.md
   - docs/verification/agent-vision-tool/cli.md
   - docs/verification/agent-vision-tool/cli/context.md
   - docs/verification/agent-vision-tool/cli/help-command.md

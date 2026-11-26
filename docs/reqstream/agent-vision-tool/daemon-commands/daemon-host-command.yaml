@@ -1,0 +1,64 @@
+---
+# Software Unit Requirements for the DaemonHostCommand Class
+#
+# The DaemonHostCommand unit implements the hidden `--daemon` argument: it makes the process the background daemon,
+# which is the AgentVisionCore library's DaemonServer over the cameras of the machine. It is process-level glue and
+# contains no camera logic.
+#
+# The tests of this unit run the host in the test process over fake cameras on a unique endpoint with a temporary
+# state folder; the silent behavior of the whole process is evidenced by the integration test that runs the built tool.
+
+sections:
+  - title: AgentVisionTool Requirements
+    sections:
+      - title: DaemonCommands Subsystem Requirements
+        sections:
+          - title: DaemonHostCommand Unit Requirements
+            requirements:
+              - id: AgentVisionTool-DaemonHostCommand-Silent
+                title: >-
+                  The DaemonHostCommand class shall run the daemon without printing a banner or any other output when
+                  all goes well, and shall write what happened to the log file of the endpoint.
+                justification: |
+                  No one reads the console of a detached daemon, and a banner on the output would be noise that the
+                  `start` command does not want. The log file is where a person looks when something is wrong.
+                tests:
+                  - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
+                  - DaemonHostCommand_Run_ShutdownRequest_EndsWithExitCodeZeroAndLogs
+
+              - id: AgentVisionTool-DaemonHostCommand-Signals
+                title: >-
+                  The DaemonHostCommand class shall serve until its stop token is canceled, which the stop signals
+                  SIGTERM and SIGINT do, or a client asks it to shut down, and shall then end with exit code 0, with
+                  its cameras closed and its lock released; on Unix it shall ignore a hangup.
+                justification: |
+                  The cameras must be given back when the daemon is stopped, however it is stopped, and the daemon must
+                  outlive the terminal of the user who started it. Cancellation is the one path that every stop takes,
+                  so it is what the tests exercise; the signal handlers only trigger it, and the signal test of Linux
+                  is listed in the manual checklist of the verification design.
+                tests:
+                  - DaemonHostCommand_Run_FakeCameras_ServesUntilCanceled
+                  - DaemonHostCommand_Run_ShutdownRequest_EndsWithExitCodeZeroAndLogs
+                  - DaemonHostCommand_Run_NullEndpoint_ThrowsArgumentNullException
+
+              - id: AgentVisionTool-DaemonHostCommand-SingleInstance
+                title: >-
+                  The DaemonHostCommand class shall end quietly with exit code 0 when a daemon already runs for the
+                  endpoint, and shall leave that daemon undisturbed.
+                justification: |
+                  Two `start` commands at once may start two processes. The one that loses the lock must not fail
+                  noisily or disturb the winner.
+                tests:
+                  - DaemonHostCommand_Run_DaemonAlreadyRunning_EndsWithExitCodeZeroAndFirstStillAnswers
+
+              - id: AgentVisionTool-DaemonHostCommand-StartupFailureLog
+                title: >-
+                  The DaemonHostCommand class shall write a failure to start or to run to the log file, return it, and
+                  end with exit code 1 instead of throwing, and shall start the log afresh when it has grown large.
+                justification: |
+                  The process is detached, so an unhandled exception would leave no trace and the `start` command would
+                  only see a daemon that never answers. A log that grew without bound would fill the disk of a machine
+                  where the daemon is restarted for years.
+                tests:
+                  - DaemonHostCommand_Run_LockFileCannotBeOpened_ReturnsOneAndLogsFailure
+                  - DaemonHostCommand_Run_LargeLog_IsStartedAfresh

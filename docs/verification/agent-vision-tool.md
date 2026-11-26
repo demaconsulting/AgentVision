@@ -12,10 +12,15 @@ outputs; no internal implementation details are assumed.
 (e.g., "standard error is empty") are not possible at this level; all assertions are made
 against the combined output.
 
-The help examples are verified with the example runner of HelpCards. It saves the source
-examples of each help card to a fresh scratch folder and calls a delegate for each command
-example; the delegate runs the built tool in that folder with `Runner.RunInDirectory`, and the
+The help examples are verified with the example runner of HelpCards. It saves the source examples of each help card to a
+fresh scratch folder and calls a delegate for each command example; the delegate runs the built tool in that folder with
+`Runner.RunWithEnvironment`, with an `AGENTVISION_INSTANCE` of its own so that no example reaches a real daemon, and the
 runner compares the exit code and the output with the `exit` and `expect` values of the example.
+
+The daemon scenarios start real daemon processes with the built tool, through `dotnet <dll>`, in the scope that is
+described in *Daemon Tests Isolation* below. They need no camera: the cameras of the machine are never opened, because
+the tests only ask for a camera that no machine has (index 99). The paths that need a camera are evidenced by the unit
+and subsystem tests with fake cameras and by the opt-in hardware smoke test.
 
 ## Test Environment
 
@@ -36,6 +41,13 @@ combinations. Temporary files and directories are created and cleaned up within 
 - The `snap` command exits with a non-zero code and a clear message for an unknown camera, a missing option, and an
   invalid value, on a machine with or without cameras.
 - Every command example in the help cards gives the exit code and output that its card states.
+- `start` returns when a daemon answers, also when its caller reads the output to the end; a second `start` and two at
+  once leave one daemon; `stop` ends the daemon and returns when it is gone; a killed daemon is replaced by the next
+  `start`.
+- `stop`, `status`, and `close --all` succeed when no daemon runs; `open` and `close --camera` exit 1 then.
+- A request that the daemon refuses is an error with exit code 1, and the daemon keeps running.
+- A wrong combination of daemon commands and options exits 1 with a message, and the hidden daemon argument is not in
+  the usage text.
 
 ## Test Scenarios
 
@@ -140,3 +152,72 @@ tool ships is built, and every command example of every card is run against the 
 scratch folder; each run gives the exit code and output fragment that its card states, and at
 least one command example exists. This scenario is tested by
 `AgentVisionTool_HelpExamples_AllCommandExamples_GiveStatedResults`.
+
+**AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt**: In a scope of its own (a unique
+`AGENTVISION_INSTANCE`), the tool is run as a child process with `start`; the runner reads the output to its end, so a
+daemon that inherited the output handles would make the run wait for it, and the run returns with exit code 0 and
+`AgentVision daemon started (process N).`. The process N runs. A second `start` reports the same process as already
+running, `status` shows the daemon with the same process and no open camera, `stop` ends it and N ends, the lock is
+free, and a second `stop` says that no daemon runs with exit code 0. This scenario is tested by
+`AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt`.
+
+**AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon**: Two `start` commands run in parallel; both exit 0,
+and the process that each names is the one that `status` shows. This scenario is tested by
+`AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon`.
+
+**AgentVisionTool_Daemon_KilledDaemon_StartReplacesIt**: The daemon process is killed; `status` says that no daemon
+runs, and `start` starts a new process. This scenario is tested by
+`AgentVisionTool_Daemon_KilledDaemon_StartReplacesIt`.
+
+**AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly**: The tool is run directly with `--daemon`,
+with its output captured; once `status` shows the daemon, `stop` ends it, the process ends with exit code 0, and nothing
+was printed to either output. This scenario is tested by
+`AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly`.
+
+**AgentVisionTool_Daemon_StopWithoutDaemon_ExitsZeroAndSaysNotRunning**: `stop` and `status` run with an instance that
+nobody serves; both exit 0 and say that the daemon is not running. This scenario is tested by
+`AgentVisionTool_Daemon_StopWithoutDaemon_ExitsZeroAndSaysNotRunning`.
+
+**AgentVisionTool_Daemon_OpenAndCloseWithoutDaemon_FailOrSucceedAsDocumented**: Without a daemon, `open` exits 1 and
+names `agentvision start`, `close --camera` exits 1, and `close --all` exits 0. This scenario is tested by
+`AgentVisionTool_Daemon_OpenAndCloseWithoutDaemon_FailOrSucceedAsDocumented`.
+
+**AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives**: With a running daemon, `snap`, `open`, and
+`close` of camera 99 each exit 1 with an error that names the camera (and `snap` writes no file), `close --all` exits 0
+and says that no camera was open, and `status` still shows the daemon. This scenario is tested by
+`AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives`.
+
+**AgentVisionTool_Daemon_InvalidOptions_ReportErrorAndExitNonZero**: Options that a command does not accept, a command
+without a required option, `close` with both options, and two commands each exit 1 with the documented message, and the
+usage text lists the daemon commands and not the hidden daemon argument. This scenario is tested by
+`AgentVisionTool_Daemon_InvalidOptions_ReportErrorAndExitNonZero`.
+
+**AgentVisionTool_Daemon_SigtermOnLinux_StopsGracefully**: On Linux, SIGTERM is sent to the daemon; it ends and releases
+its lock. The test is skipped on Windows, which has no such signal, and is not linked to a requirement, because a
+skipped test cannot be evidence; the signal handling is part of the manual checklist below.
+
+### Daemon Tests Isolation
+
+Every test that starts a daemon builds a scope with a unique instance name (`t` and eight hexadecimal characters) and
+gives it to the child processes through `AGENTVISION_INSTANCE`, so a test never touches the daemon of a developer and
+tests never collide. The scope stops its daemon with `stop` at the end of the test, kills what is left by its process id
+(only while the lock of the instance is held, so a recycled process id is never killed), and deletes the lock and log
+files of the instance. The help examples run with a unique instance too. A running daemon locks the files in the build
+output, so tests must not leave one.
+
+### Manual Hardware Checklist
+
+The automated tests use no camera. On a machine with a camera, before a release that changes the daemon commands, a
+person runs `build.ps1 -Project DemaConsulting.AgentVision.Tool.Tests -Hardware` (the daemon hardware smoke test of
+`Hardware/DaemonToolHardwareSmokeTests.cs`, which is not linked to any requirement) and checks by hand, with the
+installed tool (`dotnet tool install`) and with `dotnet <dll>`:
+
+1. `agentvision start` returns at once even when its output is captured, and prints the process; `snap` twice shows the
+   second picture much faster than the first.
+2. `agentvision status` shows the camera, the format, a growing frame count, and a small last-frame age;
+   `close --camera` and `open --camera` work, and `stop` ends the process, the lock, and the pipe.
+3. Killing the daemon with the operating system and then running `start` gives a new daemon.
+4. On Linux, SIGTERM and closing the terminal that started the daemon: SIGTERM ends the daemon, closing the terminal
+   does not.
+5. The Integrated Webcam can show a "camera off" placeholder picture after about a second of streaming, and camera 4
+   (the VideoForWindows entry named `Default`) cannot be opened; both are documented in the help cards.

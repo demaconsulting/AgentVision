@@ -93,3 +93,38 @@ sections:
               programmatically via the process exit code.
             tests:
               - Program_Main_WithInvalidArgs_ReturnsNonZeroExitCode
+
+          - id: AgentVisionTool-Program-DaemonCommands
+            title: >-
+              The Program class shall run the daemon command that was given, `start`, `stop`, `status`, `open`, or
+              `close`, after the snap command in priority.
+            justification: |
+              The daemon commands are how users and AI agents control the background daemon. The Program class is the
+              dispatcher that routes the parsed command to the code that answers it.
+            tests:
+              - Program_Run_StatusCommand_WithoutDaemon_SaysNotRunning
+              - Program_Run_StopCommand_WithoutDaemon_SucceedsAndSaysNotRunning
+              - Program_Run_OpenCommand_WithoutDaemon_ReportsErrorWithStartHint
+              - Program_Run_CloseCommand_AllWithoutDaemon_SucceedsAndSaysNoCameraIsOpen
+
+          - id: AgentVisionTool-Program-DaemonHost
+            title: >-
+              The Program class shall make the process the background daemon, before the version query and without
+              printing the banner, when the hidden `--daemon` argument is given.
+            justification: |
+              The `start` command launches a copy of the tool with the argument. The copy has no console that anyone
+              reads, so anything it printed, the banner included, would be noise, and nothing else may run first. A
+              dispatch that would block until the daemon ends can only be shown with a real process, so the
+              integration test runs the built tool with the argument.
+            tests:
+              - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
+
+          - id: AgentVisionTool-Program-DaemonHelp
+            title: >-
+              The Program class shall list the daemon commands and the `--all` option in the usage text, and shall not
+              list the hidden daemon argument.
+            justification: |
+              The usage text is where a user first looks for the commands. The argument that launches the daemon is an
+              implementation detail that users must not rely on.
+            tests:
+              - Program_Run_Help_ListsDaemonCommandsAndHidesDaemonArgument

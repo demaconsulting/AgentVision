@@ -10,6 +10,7 @@ order: 2
 see-also:
   - cameras
   - snap
+  - daemon
   - self-validation
 examples:
   - name: usage
@@ -37,13 +38,17 @@ examples:
     expect: "Error: Unsupported argument '--unknown'"
 ---
 Options start with `--` (or a single letter after `-`) and may be given in
-any order. The commands `cameras` and `snap` may stand among them; give only
-one of them.
+any order. The commands may stand among them; give only one command.
 
 | Command | Meaning |
 | --- | --- |
 | `cameras` | List the cameras and their formats; see [[cameras]]. |
 | `snap` | Save one picture of a camera to a file; see [[snap]]. |
+| `start` | Start the background daemon; see [[start]] and [[daemon]]. |
+| `stop` | Stop the daemon and close its cameras; see [[stop]]. |
+| `status` | Show the daemon and its open cameras; see [[status]]. |
+| `open` | Open a camera in the daemon; see [[open]]. |
+| `close` | Close one camera or all cameras in the daemon; see [[close]]. |
 
 | Option | Meaning |
 | --- | --- |
@@ -55,33 +60,39 @@ one of them.
 | `--results <file>` | Write the self-test results as `.trx` or `.xml`. `--result` also works. |
 | `--depth <n>` | First heading level of the self-test report, 1 to 6; default 1. |
 
-These options belong to the `snap` command and are an error without it; see
-[[snap]] for what they do.
+These options belong to the commands named in the second column and are an
+error without one of them; see [[snap]], [[open]], and [[close]] for what
+they do.
 
-| Option | Meaning |
-| --- | --- |
-| `--camera <camera>` | Required. The camera: its index, `Id`, or name. |
-| `--output <file>` | Required. The picture file: `.png`, `.jpg`, `.jpeg`, or `.bmp`. |
-| `--crop <x,y,w,h>` | Keep only this region of the picture, in pixels. |
-| `--width <px>`, `--height <px>` | Prefer this picture size. |
-| `--fps <n>` | Prefer this frame rate. |
-| `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000; default 1000. |
+| Option | Commands | Meaning |
+| --- | --- | --- |
+| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The camera: index, `Id`, or name. |
+| `--all` | `close` | Close every open camera, instead of `--camera`. |
+| `--output <file>` | `snap` | Required. The picture file: `.png`, `.jpg`, `.jpeg`, or `.bmp`. |
+| `--crop <x,y,w,h>` | `snap` | Keep only this region of the picture, in pixels. |
+| `--width <px>`, `--height <px>` | `snap`, `open` | Prefer this picture size. |
+| `--fps <n>` | `snap`, `open` | Prefer this frame rate. |
+| `--warmup <ms>` | `snap`, `open` | Discard the frames of the first milliseconds, 0 to 60000; default 1000. |
+
+`close` needs exactly one of `--camera` and `--all`. The environment variable
+`AGENTVISION_INSTANCE` selects a separate daemon for all commands that use it;
+see [[daemon]].
 
 **Order.** `--version`, when all arguments are valid, prints only the
 version and skips everything else. Without it, the tool prints a banner,
 then handles the first of `--help`, `--validate`, the `cameras`
-command, the `snap` command, or its default behavior, which is one line
-that points to the usage text and the help topics. The command that
+command, the `snap` command, the daemon commands, or its default behavior,
+which is one line that points to the usage text and the help topics. The command that
 [[#silent-log]] prints writes the version to the log file only.
 
 **Errors.** An unknown argument, an option without its value or with an
-invalid value, a command given twice, the `cameras` and `snap` commands
-together, a `snap` option without the `snap` command, or the `snap`
-command without `--camera` or `--output` prints `Error: ...` and exits 1
+invalid value, a command given twice, two different commands together, an
+option without a command that accepts it, or a command without an option
+that it requires prints `Error: ...` and exits 1
 ([[#unknown-option]]). These errors are found
 before `--silent` and `--log` take effect, so they are always printed and
-never logged. Problems that appear while the `snap` command runs, such as an
-unknown camera, are reported through the same channels as the command's
+never logged. Problems that appear while a command runs, such as an
+unknown camera or a daemon that does not run, are reported through the same channels as the command's
 output, so `--silent` hides the message and `--log` keeps it; the exit
 code is 1 in every case.
 

@@ -32,6 +32,9 @@ with a camera.
 - The silent option keeps the result and the errors off the console, and an error still gives exit code 1; the log
   option keeps both in the log file.
 - Null arguments are rejected, and a context without the camera or the output file is rejected.
+- With a daemon running, the picture is taken by the daemon, which opens the camera once for several pictures, the
+  output path sent is absolute, the result line is the same as without the daemon, and a failure of the daemon is an
+  error and not a reason to take the picture in this process.
 
 ### Test Scenarios
 
@@ -96,6 +99,33 @@ thrown. This scenario is tested by `SnapCommand_Run_NullContext_ThrowsArgumentNu
 
 **SnapCommand_Run_NullSnapper_ThrowsArgumentNullException**: A null snapper is passed; an `ArgumentNullException` is
 thrown. This scenario is tested by `SnapCommand_Run_NullSnapper_ThrowsArgumentNullException`.
+
+**SnapCommand_Run_DaemonRunning_RoutesToDaemonAndOpensCameraOnce**: A daemon of the library runs in the test process
+over a fake camera, and the command is run twice with its endpoint and a local snapper over another fake source; both
+pictures exist with the size of the best format, the daemon's source opened the camera once, and the local source opened
+none. This scenario is tested by `SnapCommand_Run_DaemonRunning_RoutesToDaemonAndOpensCameraOnce`.
+
+**SnapCommand_Run_DaemonOrInProcess_PrintsTheSameLine**: The same command line is run through a daemon and with an
+endpoint that nobody serves; the two result lines are equal. This scenario is tested by
+`SnapCommand_Run_DaemonOrInProcess_PrintsTheSameLine`.
+
+**SnapCommand_Run_NoDaemon_TakesPictureInProcess** and **SnapCommand_Run_SnapperOverload_IgnoresRunningDaemon**: With no
+daemon the local source opens the camera and closes it; with the overload that takes only a snapper, a running daemon is
+ignored and its camera is never opened. Each scenario is tested by the test of the same name.
+
+**SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath**: A scripted daemon (a test helper that
+holds the lock of an endpoint and records the request line) answers a snap; the recorded request carries the absolute
+path of a relative output argument, and the printed line shows the relative path as it was typed. This scenario is
+tested by `SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath`.
+
+**SnapCommand_Run_DaemonReportsErrors_WritesErrorAndDaemonSurvives**: Through a running daemon, an unknown camera and an
+unsupported file type each give an error on the error channel, without a parameter name, and the daemon answers a ping
+afterwards. This scenario is tested by `SnapCommand_Run_DaemonReportsErrors_WritesErrorAndDaemonSurvives`.
+
+**SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack**: A scripted daemon answers every
+request with a protocol version error; the error names `agentvision stop`, the exit code is 1, and the local source
+opened no camera. This scenario is tested by
+`SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack`.
 
 ### Manual Hardware Checklist
 
