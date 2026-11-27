@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Collections.Concurrent;
 using System.IO.Pipes;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
@@ -324,7 +325,7 @@ public class DaemonServerTests
     ///     Test that canceling the token stops the server gracefully and closes its cameras.
     /// </summary>
     [Fact]
-    public async Task DaemonServer_RunAsync_Cancelled_StopsAndClosesCameras()
+    public async Task DaemonServer_RunAsync_Canceled_StopsAndClosesCameras()
     {
         // Arrange: a daemon with an open camera
         var daemon = TestDaemon.Start(TestCameras.StreamingSource());
@@ -339,6 +340,85 @@ public class DaemonServerTests
         // Assert: it stopped normally, the camera is closed, and the lock is free
         Assert.Equal(DaemonRunOutcome.Stopped, await completion);
         Assert.True(source.LastDevice.IsDisposed);
+        Assert.False(endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that a failure to create the next pipe is logged and retried, and that the server answers afterwards.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_PipeCreationFailsThenRecovers_KeepsServing()
+    {
+        // Arrange: a pipe factory that fails twice, in the two ways the runtime can fail, and then creates the real pipe
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var calls = 0;
+        var log = new ConcurrentQueue<string>();
+        var options = new DaemonServerOptions
+        {
+            AcceptRetryDelay = TimeSpan.FromMilliseconds(1),
+            PipeFactory = name => Interlocked.Increment(ref calls) switch
+            {
+                1 => throw new IOException("no pipe today"),
+                2 => throw new UnauthorizedAccessException("pipe denied today"),
+                _ => new NamedPipeServerStream(
+                    name,
+                    PipeDirection.InOut,
+                    NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte,
+                    DaemonServer.ServerPipeOptions)
+            }
+        };
+        var server = new DaemonServer(TestCameras.StreamingSource(), endpoint, options, log.Enqueue);
+        using var cancel = new CancellationTokenSource();
+        var run = server.RunAsync(cancel.Token);
+
+        try
+        {
+            // Act: ping the daemon, which only answers once the third creation succeeded
+            var ping = new DaemonClient(endpoint).Ping();
+
+            // Assert: it answers, and each failure was logged
+            Assert.Equal(Environment.ProcessId, ping.ProcessId);
+            Assert.Contains(log, line => line.Contains("no pipe today"));
+            Assert.Contains(log, line => line.Contains("pipe denied today"));
+        }
+        finally
+        {
+            await cancel.CancelAsync();
+            Assert.Equal(DaemonRunOutcome.Stopped, await run.WaitAsync(Patience, CancellationToken.None));
+        }
+    }
+
+    /// <summary>
+    ///     Test that a failure that never goes away is retried a bounded number of times and then ends the run with an
+    ///     I/O failure, with the endpoint released.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_PipeCreationAlwaysFails_BacksOffThenEndsWithIOException()
+    {
+        // Arrange: a pipe factory that always fails, with a pause so short that the test is quick
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var calls = 0;
+        var options = new DaemonServerOptions
+        {
+            AcceptRetryDelay = TimeSpan.FromTicks(10),
+            PipeFactory = _ =>
+            {
+                Interlocked.Increment(ref calls);
+                throw new UnauthorizedAccessException("pipe denied always");
+            }
+        };
+        var server = new DaemonServer(TestCameras.StreamingSource(), endpoint, options);
+
+        // Act: run the server until it gives up
+        var failure = await Assert.ThrowsAsync<IOException>(() => server.RunAsync(TestContext.Current.CancellationToken));
+
+        // Assert: it tried a bounded number of times, names the reason, and freed the endpoint
+        Assert.Equal(DaemonServer.MaxAcceptFailures, calls);
+        Assert.Contains("pipe denied always", failure.Message);
+        Assert.IsType<UnauthorizedAccessException>(failure.InnerException);
         Assert.False(endpoint.IsDaemonLockHeld());
     }
 

@@ -27,7 +27,8 @@ Nothing is written when all goes well, and no banner is printed, because `Progra
 **Run (endpoint, source, stop, failure)**: The testable host.
 
 - *Algorithm*:
-  1. Keep the log small (delete it when larger than `MaxLogBytes`) and note that the daemon starts.
+  1. Keep the log small (delete it when larger than `MaxLogBytes`, but only while no daemon holds the lock, because the
+     live daemon owns the log) and note that the daemon starts.
   2. Create the `DaemonServer` (over the cameras of the machine when `source` is null) with a log callback that appends
      a time-stamped line to the log file, and run it until it stops: a shutdown request, or the token.
   3. Return 0. When the server reports that another daemon already runs, note it in the log and also return 0: two

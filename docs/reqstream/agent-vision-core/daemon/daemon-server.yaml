@@ -50,20 +50,25 @@ sections:
                 title: >-
                   The DaemonServer shall answer a client that sends text that is not a request, or a line that is too
                   long, with an invalid-request error, shall drop a client that sends nothing within the request
-                  timeout, shall ignore a client that leaves, and shall go on serving other clients in every case.
+                  timeout, shall ignore a client that leaves, and shall go on serving other clients in every case. It
+                  shall retry a failure to create a pipe or to accept a client after a growing pause, and shall end with
+                  an error only when the failure repeats too often to be transient.
                 justification: |
                   A daemon is a shared service: whatever one client does, the others must be served. Bounded waits mean
-                  that a silent client cannot hold a connection forever.
+                  that a silent client cannot hold a connection forever. A failure that repeats must neither spin nor
+                  leave a daemon that holds cameras but can never be reached.
                 tests:
                   - DaemonServer_RunAsync_SilentClient_DroppedAfterTimeoutAndServerKeepsRunning
                   - DaemonServer_RunAsync_GarbageClient_GetsInvalidRequestAndServerKeepsRunning
                   - DaemonServer_RunAsync_OversizeRequest_RejectedAndServerKeepsRunning
                   - DaemonServer_RunAsync_ClientLeavesMidRequest_ServerKeepsRunning
+                  - DaemonServer_RunAsync_PipeCreationFailsThenRecovers_KeepsServing
+                  - DaemonServer_RunAsync_PipeCreationAlwaysFails_BacksOffThenEndsWithIOException
 
               - id: AgentVisionCore-DaemonServer-Shutdown
                 title: >-
                   The DaemonServer shall stop after a shutdown request, once it has delivered the answer, or when it is
-                  cancelled, shall close every camera before it ends, and shall release the endpoint so that a new
+                  canceled, shall close every camera before it ends, and shall release the endpoint so that a new
                   server can use it.
                 justification: |
                   The user must be able to end the daemon and get the cameras back. The client that asked must hear that
@@ -71,7 +76,7 @@ sections:
                 tests:
                   - DaemonServer_RunAsync_ShutdownRequest_AnswersThenStopsAndFreesEndpoint
                   - DaemonServer_RunAsync_AfterShutdown_NewServerCanStartOnSameEndpoint
-                  - DaemonServer_RunAsync_Cancelled_StopsAndClosesCameras
+                  - DaemonServer_RunAsync_Canceled_StopsAndClosesCameras
 
               - id: AgentVisionCore-DaemonServer-StaleSocket
                 title: >-

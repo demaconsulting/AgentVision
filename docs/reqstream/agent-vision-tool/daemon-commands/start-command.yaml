@@ -43,9 +43,12 @@ sections:
                   ended, a lock file that nobody holds.
                 justification: |
                   A daemon that was killed or crashed must never need manual cleanup before the next start. The lock
-                  that the operating system releases, not the file, tells whether a daemon runs.
+                  that the operating system releases, not the file, tells whether a daemon runs. A lock that was held
+                  only for a moment by a liveness probe of another client is not a daemon either, so the start does
+                  not wait for a daemon that was never going to come.
                 tests:
                   - StartCommand_Run_StaleLockFile_StartsDaemon
+                  - StartCommand_Run_LockHeldOnlyByPassingProbe_StartsDaemonWhenLockIsFree
 
               - id: AgentVisionTool-StartCommand-ReadyTimeout
                 title: >-

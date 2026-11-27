@@ -40,7 +40,11 @@ camera logic.
 
 **Accept loop**: Creates a new pipe instance for every client (so clients never queue behind each other), waits for a
 connection, and serves it on a task of its own that removes itself from the set of running connections when it ends. A
-client that vanishes while connecting is logged and ignored.
+failure to create the next pipe (`IOException`, `UnauthorizedAccessException`) or to accept a client (a client that
+vanishes while connecting) is logged and retried after a pause that starts at 50 ms and doubles up to 2 s; the count
+of failures in a row restarts with every client that connects. After 20 failures in a row the failure is not transient:
+the loop gives up, the registry is shut down as in every case, and `RunAsync` throws an `IOException`, so the process
+ends with the reason in its log instead of holding cameras for nobody.
 
 **Serve a connection**: Reads one line within the request timeout (a client that sends nothing is dropped), parses it
 (a malformed or too long line is answered with `invalidRequest`), handles it on a thread-pool thread, writes the answer
@@ -51,8 +55,9 @@ that connection only.
 #### Error Handling
 
 A state folder or lock file that cannot be used propagates as `IOException` or `UnauthorizedAccessException` before any
-pipe exists. A second call of `RunAsync` gives `InvalidOperationException`. Every other failure belongs to one
-connection and is logged, never propagated.
+pipe exists. A second call of `RunAsync` gives `InvalidOperationException`. Failures of the accept loop that repeat 20
+times in a row end the run with an `IOException`. Every other failure belongs to one connection and is logged, never
+propagated.
 
 #### Dependencies
 

@@ -217,6 +217,34 @@ public class DaemonHostCommandTests
     }
 
     /// <summary>
+    ///     Test that a second host that steps aside leaves the large log of the live daemon alone.
+    /// </summary>
+    [Fact]
+    public async Task DaemonHostCommand_Run_LargeLogAndDaemonAlreadyRunning_LeavesLogAlone()
+    {
+        // Arrange: a running daemon, whose log file has grown beyond a megabyte
+        using var daemon = TestDaemon.Start(new FakeCameraSource([DeskCamera]));
+        await File.WriteAllTextAsync(
+            daemon.Endpoint.LogFilePath,
+            new string('x', (1024 * 1024) + 10),
+            TestContext.Current.CancellationToken);
+
+        // Act: run a second host on the same endpoint, which ends because the first one holds the lock
+        var exitCode = DaemonHostCommand.Run(
+            daemon.Endpoint,
+            new FakeCameraSource([DeskCamera]),
+            TestContext.Current.CancellationToken,
+            out var failure);
+
+        // Assert: the second host ended quietly and did not delete the log that the live daemon writes to
+        Assert.Equal(0, exitCode);
+        Assert.Null(failure);
+        var log = await File.ReadAllTextAsync(daemon.Endpoint.LogFilePath, TestContext.Current.CancellationToken);
+        Assert.Contains("xxxxxxxxxx", log);
+        Assert.Contains("Another daemon already runs", log);
+    }
+
+    /// <summary>
     ///     Test that a missing endpoint is rejected.
     /// </summary>
     [Fact]

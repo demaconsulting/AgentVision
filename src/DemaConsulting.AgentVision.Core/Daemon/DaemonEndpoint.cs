@@ -77,6 +77,26 @@ public sealed class DaemonEndpoint
     private const string UnixSocketPrefix = "CoreFxPipe_";
 
     /// <summary>
+    ///     The Windows error "the process cannot access the file because it is being used by another process".
+    /// </summary>
+    private const int ErrorSharingViolation = 32;
+
+    /// <summary>
+    ///     The Windows error "the process cannot access the file because another process has locked a portion of it".
+    /// </summary>
+    private const int ErrorLockViolation = 33;
+
+    /// <summary>
+    ///     The Linux errno <c>EWOULDBLOCK</c> (<c>EAGAIN</c>), which a held file lock produces.
+    /// </summary>
+    private const int UnixWouldBlockLinux = 11;
+
+    /// <summary>
+    ///     The errno <c>EWOULDBLOCK</c> (<c>EAGAIN</c>) of macOS and the BSDs.
+    /// </summary>
+    private const int UnixWouldBlockBsd = 35;
+
+    /// <summary>
     ///     The time between two attempts to take or probe the lock file.
     /// </summary>
     private static readonly TimeSpan LockRetryDelay = TimeSpan.FromMilliseconds(25);
@@ -196,6 +216,10 @@ public sealed class DaemonEndpoint
     ///     does not exist or nobody holds it.
     /// </returns>
     /// <exception cref="UnauthorizedAccessException">Thrown when the lock file exists but may not be opened.</exception>
+    /// <exception cref="IOException">
+    ///     Thrown when the lock file cannot be probed for a reason other than a sharing violation, such as a path
+    ///     that is too long. The failure is reported as it is and is never mistaken for a running daemon.
+    /// </exception>
     /// <remarks>
     ///     <para>
     ///         The probe opens the file with no sharing: a sharing violation means that a daemon holds it. This is
@@ -224,9 +248,9 @@ public sealed class DaemonEndpoint
         {
             return false;
         }
-        catch (IOException)
+        catch (IOException exception) when (IsSharingViolation(exception))
         {
-            // The remaining I/O failure of opening an existing file with no sharing is the sharing violation
+            // Another process has the file open without sharing: that is the daemon
             return true;
         }
     }
@@ -256,17 +280,38 @@ public sealed class DaemonEndpoint
                 var stream = new FileStream(LockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return new DaemonLock(stream);
             }
-            catch (IOException) when (Stopwatch.GetElapsedTime(started) < patience)
+            catch (IOException exception) when (IsSharingViolation(exception))
             {
-                // Held by another daemon, or by a probe that lets go in a moment: try again shortly
+                // Held by another daemon, or by a probe that lets go in a moment. Once the patience has run out, a
+                // lock that is still held means that another daemon runs; otherwise try again after a pause
+                if (Stopwatch.GetElapsedTime(started) >= patience && IsDaemonLockHeld())
+                {
+                    return null;
+                }
+
                 Thread.Sleep(LockRetryDelay);
             }
-            catch (IOException) when (IsDaemonLockHeld())
-            {
-                // Still held after the patience ran out: another daemon runs
-                return null;
-            }
         }
+    }
+
+    /// <summary>
+    ///     Says whether an I/O failure of opening the lock file means that another process holds the file.
+    /// </summary>
+    /// <param name="exception">The failure.</param>
+    /// <returns>
+    ///     <see langword="true"/> for a sharing or lock violation (Windows error 32 or 33; <c>EWOULDBLOCK</c> on Unix);
+    ///     <see langword="false"/> for any other I/O failure, which a caller must not read as a running daemon.
+    /// </returns>
+    /// <remarks>
+    ///     The runtime reports the system error in the HResult of the exception: the low 16 bits of the Windows
+    ///     error, or the raw errno on Unix (11 on Linux, 35 on macOS and the BSDs).
+    /// </remarks>
+    internal static bool IsSharingViolation(IOException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return OperatingSystem.IsWindows()
+            ? (exception.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation
+            : exception.HResult is UnixWouldBlockLinux or UnixWouldBlockBsd;
     }
 
     /// <summary>

@@ -45,6 +45,11 @@ the test when called, the output says that the daemon is already running. This s
 **StartCommand_Run_StaleLockFile_StartsDaemon**: A lock file that no process holds exists; the daemon is started anyway.
 This scenario is tested by `StartCommand_Run_StaleLockFile_StartsDaemon`.
 
+**StartCommand_Run_LockHeldOnlyByPassingProbe_StartsDaemonWhenLockIsFree**: The lock file is held for a moment by
+something that is not a daemon, as a liveness probe of another client holds it. The first probe of the command sees the
+lock held and starts no process; once the holder lets go and no daemon answers, the command starts the process and
+reports it. This scenario is tested by `StartCommand_Run_LockHeldOnlyByPassingProbe_StartsDaemonWhenLockIsFree`.
+
 **StartCommand_Run_ProcessEndsEarly_ReportsExitCodeAndLog**, **StartCommand_Run_NeverReady_ReportsTimeout**,
 **StartCommand_Run_SpawnerFails_ReportsErrorAndExitCodeOne**, and
 **StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy**: A process that ended with exit code 3 (the error names
@@ -55,7 +60,7 @@ and `agentvision stop` and `agentvision start`); each exits 1. Each scenario is 
 
 **StartCommand_ResolveLaunch_InstalledTool_RunsItselfWithDaemonArgument**,
 **StartCommand_ResolveLaunch_DotnetHost_PassesAssemblyAndDaemonArgument**, and
-**StartCommand_ResolveLaunch_UnknownProgramOrAssembly_ThrowsInvalidOperationException**: The app host is run with
+**StartCommand_ResolveLaunch_UnknownProgramOrAssembly_ThrowsInvalidOperationException**: The apphost is run with
 `--daemon`; `dotnet`, in three spellings and with a path with a space, is run with the assembly and `--daemon`; an
 unknown program, or `dotnet` without the assembly, is refused. Each scenario is tested by the test of the same name.
 

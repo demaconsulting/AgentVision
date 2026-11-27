@@ -61,15 +61,18 @@ sections:
               - id: AgentVisionCore-DaemonEndpoint-LockProbe
                 title: >-
                   The DaemonEndpoint shall tell, without creating any file, whether a process holds the lock of its
-                  daemon, shall let only one process take that lock at a time, and shall remove a leftover socket file
-                  only for the process that owns the lock.
+                  daemon, shall let only one process take that lock at a time, shall report an I/O failure that is not
+                  a sharing violation as that failure and never as a running daemon, and shall remove a leftover socket
+                  file only for the process that owns the lock.
                 justification: |
                   The lock is the one authority for "a daemon runs": the operating system releases it when the process
-                  ends, however it ends, so it is never stale, unlike a pipe or socket file. Removing a socket file is
+                  ends, however it ends, so it is never stale, unlike a pipe or socket file. Calling an unrelated I/O
+                  failure "a daemon runs" would hide the real problem behind a wrong message. Removing a socket file is
                   only safe for the owner of the lock, because the socket of a live daemon must never be removed.
                 tests:
                   - DaemonEndpoint_IsDaemonLockHeld_NoFile_FalseAndCreatesNothing
                   - DaemonEndpoint_IsDaemonLockHeld_HeldThenReleased_TrueThenFalse
+                  - DaemonEndpoint_IsSharingViolation_PlatformCodes_OnlySharingIsRecognized
                   - DaemonEndpoint_TryAcquireLock_AlreadyHeld_ReturnsNullAndFolderIsCreated
                   - DaemonEndpoint_RemoveStaleSocket_OwnedLock_RemovesLeftoverFileOnUnix
                   - DaemonEndpoint_RemoveStaleSocket_NullLock_ThrowsArgumentNullException

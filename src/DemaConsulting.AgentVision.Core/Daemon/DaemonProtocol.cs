@@ -525,7 +525,7 @@ public static class DaemonProtocol
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> or <paramref name="line"/> is null.</exception>
     /// <exception cref="DaemonProtocolException">Thrown when the line is longer than <see cref="MaxLineBytes"/> or contains a line feed.</exception>
     /// <exception cref="IOException">Thrown when the peer is gone.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
     public static async Task WriteLineAsync(Stream stream, string line, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -554,7 +554,7 @@ public static class DaemonProtocol
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     /// <exception cref="DaemonProtocolException">Thrown when the line is longer than <see cref="MaxLineBytes"/>.</exception>
     /// <exception cref="IOException">Thrown when the peer is gone.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
     /// <remarks>
     ///     Bytes after the line feed are dropped: a connection carries one request. A line that is too long is read
     ///     to its end and thrown away without being kept, so the peer can finish writing and read the error; the

@@ -29,7 +29,7 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 /// </summary>
 public enum DaemonRunOutcome
 {
-    /// <summary>The server ran and then stopped: a <c>shutdown</c> request arrived or the token was cancelled.</summary>
+    /// <summary>The server ran and then stopped: a <c>shutdown</c> request arrived or the token was canceled.</summary>
     Stopped,
 
     /// <summary>Another daemon already runs for the endpoint, so this server did nothing.</summary>
@@ -58,6 +58,18 @@ public sealed record DaemonServerOptions
     ///     covers a client's liveness probe that holds it for a moment. The default is 250 milliseconds.
     /// </summary>
     public TimeSpan LockPatience { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    ///     Gets the pause after the first failure to create a pipe or to accept a connection; it doubles with every
+    ///     further failure in a row, up to a few seconds. Internal so that tests can use a short pause.
+    /// </summary>
+    internal TimeSpan AcceptRetryDelay { get; init; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    ///     Gets a replacement for the creation of the pipe instance that waits for the next client, which receives the
+    ///     pipe name, or <see langword="null"/> for the real pipe. Internal so that tests can provoke failures.
+    /// </summary>
+    internal Func<string, NamedPipeServerStream>? PipeFactory { get; init; }
 }
 
 /// <summary>
@@ -78,7 +90,7 @@ public sealed record DaemonServerOptions
 ///     </para>
 ///     <para>
 ///         The server stops when a <c>shutdown</c> request has been answered or the token passed to
-///         <see cref="RunAsync"/> is cancelled. It then waits (bounded) for running requests, closes every camera, and
+///         <see cref="RunAsync"/> is canceled. It then waits (bounded) for running requests, closes every camera, and
 ///         releases the lock, so the endpoint is free for the next daemon. A server runs once.
 ///     </para>
 ///     <para>
@@ -93,6 +105,18 @@ public sealed class DaemonServer
     ///     the same restriction, which is checked on both ends.
     /// </summary>
     internal const PipeOptions ServerPipeOptions = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+
+    /// <summary>
+    ///     The number of failures in a row to create a pipe or to accept a client after which the daemon gives up,
+    ///     because a failure that repeats this often will not go away and a daemon that cannot accept clients only
+    ///     holds the cameras for nobody.
+    /// </summary>
+    internal const int MaxAcceptFailures = 20;
+
+    /// <summary>
+    ///     The longest pause between two attempts after failures of the accept loop.
+    /// </summary>
+    private static readonly TimeSpan MaxAcceptDelay = TimeSpan.FromSeconds(2);
 
     /// <summary>
     ///     The source that lists and opens the cameras.
@@ -169,18 +193,22 @@ public sealed class DaemonServer
     /// <summary>
     ///     Runs the daemon until it is asked to stop.
     /// </summary>
-    /// <param name="cancellationToken">Stops the daemon gracefully when it is cancelled.</param>
+    /// <param name="cancellationToken">Stops the daemon gracefully when it is canceled.</param>
     /// <returns>
     ///     <see cref="DaemonRunOutcome.Stopped"/> after a shutdown request or a cancellation, or
     ///     <see cref="DaemonRunOutcome.AlreadyRunning"/> when another daemon holds the endpoint.
     /// </returns>
     /// <exception cref="InvalidOperationException">Thrown when the server has already been run.</exception>
-    /// <exception cref="IOException">Thrown when the state folder or the lock file cannot be used.</exception>
+    /// <exception cref="IOException">
+    ///     Thrown when the state folder or the lock file cannot be used, or when creating a pipe or accepting a client
+    ///     keeps failing (<see cref="MaxAcceptFailures"/> times in a row, with a growing pause), after the cameras were closed.
+    /// </exception>
     /// <exception cref="UnauthorizedAccessException">Thrown when the state folder or the lock file may not be accessed.</exception>
     /// <remarks>
     ///     The stop is graceful: the accept loop ends, running requests get <see cref="DaemonServerOptions.DrainTimeout"/>
     ///     to finish, every camera is closed (the devices have stopped when the task completes), and the lock is
-    ///     released. Failures of single requests and connections never end the run.
+    ///     released. Failures of single requests and connections never end the run, and a failure to accept a client
+    ///     is retried after a pause that doubles up to two seconds.
     /// </remarks>
     public async Task<DaemonRunOutcome> RunAsync(CancellationToken cancellationToken = default)
     {
@@ -223,26 +251,38 @@ public sealed class DaemonServer
     }
 
     /// <summary>
-    ///     Accepts connections until the stop token is cancelled and serves each one on its own task.
+    ///     Accepts connections until the stop token is canceled and serves each one on its own task.
     /// </summary>
     /// <param name="handler">The handler of the requests.</param>
     /// <param name="connections">The running connection tasks, so that the stop can wait for them.</param>
-    /// <param name="stop">The source that stops the loop; cancelled by the connection that handles a shutdown request.</param>
+    /// <param name="stop">The source that stops the loop; canceled by the connection that handles a shutdown request.</param>
     /// <returns>A task that completes when the loop has ended.</returns>
     private async Task AcceptLoopAsync(
         DaemonRequestHandler handler,
         ConcurrentDictionary<Task, byte> connections,
         CancellationTokenSource stop)
     {
+        // Failures in a row, so that a persistent one backs off and finally ends the daemon, and a single one is shrugged off
+        var failures = 0;
         while (!stop.IsCancellationRequested)
         {
             // A fresh pipe instance for every client, so that clients never queue behind one another
-            var pipe = new NamedPipeServerStream(
-                _endpoint.PipeName,
-                PipeDirection.InOut,
-                NamedPipeServerStream.MaxAllowedServerInstances,
-                PipeTransmissionMode.Byte,
-                ServerPipeOptions);
+            NamedPipeServerStream pipe;
+            try
+            {
+                pipe = CreatePipe();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failures++;
+                if (!await BackOffAsync(failures, "create a pipe for the next client", exception, stop.Token).ConfigureAwait(false))
+                {
+                    return;
+                }
+
+                continue;
+            }
+
             try
             {
                 await pipe.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
@@ -254,11 +294,18 @@ public sealed class DaemonServer
             }
             catch (IOException exception)
             {
-                // A client that vanished while connecting is not a reason to stop
+                // A client that vanished while connecting is not a reason to stop, but a failure that repeats is
                 await pipe.DisposeAsync().ConfigureAwait(false);
-                _log?.Invoke($"A client failed while connecting: {exception.Message}");
+                failures++;
+                if (!await BackOffAsync(failures, "accept a client", exception, stop.Token).ConfigureAwait(false))
+                {
+                    return;
+                }
+
                 continue;
             }
+
+            failures = 0;
 
             // Serve the client on its own task; the task removes itself from the set when it ends
             var connection = Task.Run(() => ServeAsync(pipe, handler, stop), CancellationToken.None);
@@ -272,11 +319,57 @@ public sealed class DaemonServer
     }
 
     /// <summary>
+    ///     Creates the pipe instance that waits for the next client.
+    /// </summary>
+    /// <returns>The pipe, which the caller disposes.</returns>
+    /// <exception cref="IOException">Thrown when the pipe cannot be created.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when the pipe may not be created.</exception>
+    private NamedPipeServerStream CreatePipe() =>
+        _options.PipeFactory?.Invoke(_endpoint.PipeName)
+        ?? new NamedPipeServerStream(
+            _endpoint.PipeName,
+            PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte,
+            ServerPipeOptions);
+
+    /// <summary>
+    ///     Logs a failure of the accept loop and pauses before the next attempt, so that a failure that repeats neither
+    ///     spins nor floods the log.
+    /// </summary>
+    /// <param name="failures">The number of failures in a row, including this one.</param>
+    /// <param name="what">What was being done, for the log line.</param>
+    /// <param name="exception">The failure.</param>
+    /// <param name="token">Ends the pause early when the server is stopped.</param>
+    /// <returns><see langword="true"/> to try again; <see langword="false"/> when the server was stopped during the pause.</returns>
+    /// <exception cref="IOException">Thrown when the failure has repeated too often to be transient.</exception>
+    private async Task<bool> BackOffAsync(int failures, string what, Exception exception, CancellationToken token)
+    {
+        _log?.Invoke($"The daemon failed to {what}: {exception.Message}");
+        if (failures >= MaxAcceptFailures)
+        {
+            throw new IOException($"The daemon can no longer accept clients: {exception.Message}", exception);
+        }
+
+        // The pause doubles with every failure in a row, up to the ceiling
+        var ticks = Math.Min(_options.AcceptRetryDelay.Ticks << Math.Min(failures - 1, 10), MaxAcceptDelay.Ticks);
+        try
+        {
+            await Task.Delay(TimeSpan.FromTicks(ticks), token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     ///     Serves one client: reads its request, handles it, writes the response, and closes the connection.
     /// </summary>
     /// <param name="pipe">The connected pipe. The method disposes it.</param>
     /// <param name="handler">The handler of the requests.</param>
-    /// <param name="stop">The source that stops the server; cancelled after a shutdown request was answered.</param>
+    /// <param name="stop">The source that stops the server; canceled after a shutdown request was answered.</param>
     /// <returns>A task that completes when the client has been served or dropped. It never faults.</returns>
     /// <remarks>
     ///     Anything that goes wrong with one client ends that connection only. A client that sends garbage or too

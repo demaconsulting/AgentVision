@@ -56,11 +56,13 @@ words:
   - Syside
   - sarif
   - Setext
+  - setsid
   - shopt
   - slnx
   - snupkg
   - sonarscanner
   - agentvision
+  - apphost
   - argb
   - mjpg
   - uyvy

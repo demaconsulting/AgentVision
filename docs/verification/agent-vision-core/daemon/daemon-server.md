@@ -22,7 +22,9 @@ names; on Linux they also create and remove a file in the temporary folder with 
 - A server starts over a lock file that nobody holds and (on Linux) a socket file.
 - Thirty-two pings and eight snaps of two cameras at the same time all succeed, and each camera is opened once.
 - A silent client is dropped, a garbage line and an oversize line get an invalid-request error, a client that leaves
-  does no harm, and the server answers afterwards in every case.
+  does no harm, and the server answers afterwards in every case. A failure to create the next pipe is retried and the
+  server answers afterwards; a failure that never goes away ends the run with an `IOException` after a bounded number
+  of attempts.
 - A shutdown request is answered, then the server stops, its cameras are closed, and the endpoint is free for a new
   server; canceling the token does the same.
 - A server runs once, and both ends of the pipe ask for the current-user-only option.
@@ -52,10 +54,16 @@ and two devices were opened. This scenario is tested by the test of the same nam
 **DaemonServer_RunAsync_ClientLeavesMidRequest_ServerKeepsRunning**: The four misbehaving clients, each followed by a
 ping that is answered. Each scenario is tested by the test of the same name.
 
+**DaemonServer_RunAsync_PipeCreationFailsThenRecovers_KeepsServing**: A pipe factory fails with an `IOException` and an
+`UnauthorizedAccessException` for the first creations and then creates the real pipe; the server logs each failure,
+backs off, and then answers a ping. **DaemonServer_RunAsync_PipeCreationAlwaysFails_BacksOffThenEndsWithIOException**:
+the factory always fails; the server gives up after 20 creations (not an unbounded number), `RunAsync` throws an
+`IOException`, and the lock is free. Each scenario is tested by the test of the same name.
+
 **DaemonServer_RunAsync_ShutdownRequest_AnswersThenStopsAndFreesEndpoint**: A shutdown request reports the closed
 camera, the server stops with the stopped outcome, the device is disposed, the lock is free, and a client reports that
 no daemon runs. **DaemonServer_RunAsync_AfterShutdown_NewServerCanStartOnSameEndpoint**: a new server starts on the same
-endpoint and stops normally. **DaemonServer_RunAsync_Cancelled_StopsAndClosesCameras**: canceling closes the camera and
+endpoint and stops normally. **DaemonServer_RunAsync_Canceled_StopsAndClosesCameras**: canceling closes the camera and
 frees the lock. Each scenario is tested by the test of the same name.
 
 **DaemonServer_RunAsync_CalledTwice_ThrowsInvalidOperationException**,

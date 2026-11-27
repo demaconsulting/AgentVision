@@ -124,13 +124,9 @@ internal static class StartCommand
     internal const string DaemonArgument = "--daemon";
 
     /// <summary>
-    ///     The place of the program of util-linux that starts a program in a session of its own, on Linux.
+    ///     The place of the <c>setsid</c> program of util-linux, which starts a program in a session of its own, on Linux.
     /// </summary>
-    /// <remarks>
-    ///     The name is written in two parts only because the spell-check dictionary of the repository has no entry for
-    ///     this program name; a proposal to add it is in the report of the change.
-    /// </remarks>
-    private const string SessionLeaderPath = "/usr/bin/" + "set" + "sid";
+    private const string SessionLeaderPath = "/usr/bin/setsid";
 
     /// <summary>
     ///     The number of lines of the daemon log that a failure report shows.
@@ -176,14 +172,15 @@ internal static class StartCommand
         try
         {
             // Step 1: only start a process when no daemon holds the lock; a stale pipe or socket does not count
-            var alreadyHeld = endpoint.IsDaemonLockHeld();
-            if (!alreadyHeld)
+            // Step 1: only start a process when no daemon holds the lock; a stale pipe or socket does not count
+            if (!endpoint.IsDaemonLockHeld())
             {
                 child = spawner(endpoint);
             }
 
-            // Step 2: wait until a daemon answers, whether it is the new one or one that was starting already
-            var wait = WaitUntilReady(endpoint, child, options);
+            // Step 2: wait until a daemon answers, whether it is the new one or one that was starting already; the
+            // wait starts a process itself when the lock proves to have been held only by a passing probe
+            var wait = WaitUntilReady(endpoint, ref child, spawner, options);
             if (wait.Ping == null)
             {
                 context.WriteError($"Error: {wait.Failure}");
@@ -227,7 +224,7 @@ internal static class StartCommand
     /// </exception>
     /// <remarks>
     ///     <para>
-    ///     The tool runs as an installed tool (its own program, the app host), as <c>dotnet &lt;dll&gt;</c>, or as
+    ///     The tool runs as an installed tool (its own program, the apphost), as <c>dotnet &lt;dll&gt;</c>, or as
     ///         <c>dotnet run</c>. In the first case the new copy is the same program; in the others the running
     ///         program is <c>dotnet</c> itself, and the copy needs the tool assembly as its first argument. The
     ///         function is pure so that every case can be tested without starting a process.
@@ -422,10 +419,23 @@ internal static class StartCommand
     ///     Waits until a daemon of the endpoint answers, the new process has ended for good, or the time is up.
     /// </summary>
     /// <param name="endpoint">The endpoint of the daemon.</param>
-    /// <param name="child">The process that was started, or <see langword="null"/> when none was.</param>
+    /// <param name="child">
+    ///     The process that was started, or <see langword="null"/> when none was; set when the wait has to start one.
+    /// </param>
+    /// <param name="spawner">Starts the daemon process.</param>
     /// <param name="options">The time limits.</param>
     /// <returns>The answer, or the reason there is none.</returns>
-    private static ReadyResult WaitUntilReady(DaemonEndpoint endpoint, SpawnedDaemon? child, StartCommandOptions options)
+    /// <remarks>
+    ///     The lock that made the command skip the start can have been held by a liveness probe of another client for
+    ///     a moment, and not by a daemon. When no daemon answers and the lock is free after all, the wait starts the
+    ///     process itself instead of waiting for a daemon that is not coming. A daemon that is still starting holds
+    ///     the lock, and a second process that is started in the gap loses the lock and ends, as the command allows.
+    /// </remarks>
+    private static ReadyResult WaitUntilReady(
+        DaemonEndpoint endpoint,
+        ref SpawnedDaemon? child,
+        DaemonSpawner spawner,
+        StartCommandOptions options)
     {
         // The probe limits keep one attempt short: a stale endpoint must not be waited for
         var client = new DaemonClient(endpoint, DaemonClientOptions.Probe);
@@ -442,6 +452,12 @@ internal static class StartCommand
             catch (DaemonException)
             {
                 // Not there yet: the process is still loading, or the lock is held by a daemon that is starting
+            }
+
+            // No process was started and nobody holds the lock: the first probe saw a passing holder, so start now
+            if (child == null && !endpoint.IsDaemonLockHeld())
+            {
+                child = spawner(endpoint);
             }
 
             // A new process that has ended will not answer, unless another daemon that won the lock does

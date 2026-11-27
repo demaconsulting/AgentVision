@@ -25,7 +25,7 @@ pipes (or sockets) with unique names.
 - The log file records that the daemon starts, and why a second daemon ends.
 - A second host of a live endpoint returns 0 and the first daemon still answers.
 - A host that cannot start returns 1 with the reason, and writes it to the log instead of throwing.
-- A log that has grown beyond a megabyte is started afresh.
+- A log that has grown beyond a megabyte is started afresh, unless a live daemon owns it.
 
 #### Test Scenarios
 
@@ -48,6 +48,10 @@ file; the host returns 1 with a failure text, and the log file contains the fail
 **DaemonHostCommand_Run_LargeLog_IsStartedAfresh**: A log file of more than a megabyte is replaced when the host starts;
 the old text is gone and the new run is logged. This scenario is tested by
 `DaemonHostCommand_Run_LargeLog_IsStartedAfresh`.
+
+**DaemonHostCommand_Run_LargeLogAndDaemonAlreadyRunning_LeavesLogAlone**: With a running daemon whose log is larger than
+a megabyte, a second host returns 0 and does not delete the log; the old text remains and the log says that another
+daemon already runs. This scenario is tested by `DaemonHostCommand_Run_LargeLogAndDaemonAlreadyRunning_LeavesLogAlone`.
 
 **DaemonHostCommand_Run_NullEndpoint_ThrowsArgumentNullException**: A null endpoint is refused. This scenario is tested
 by the test of the same name.

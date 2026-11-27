@@ -50,7 +50,7 @@ public class StartCommandTests
     [Fact]
     public void StartCommand_ResolveLaunch_InstalledTool_RunsItselfWithDaemonArgument()
     {
-        // Arrange: the running program is the app host of an installed tool
+        // Arrange: the running program is the apphost of an installed tool
         const string processPath = "/home/user/.dotnet/tools/agentvision";
 
         // Act: resolve the launch, with an assembly that must not be needed
@@ -201,6 +201,51 @@ public class StartCommandTests
         }
         finally
         {
+            daemon?.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     Test that a lock that only a passing liveness probe held, and not a daemon, does not make the command wait
+    ///     for a daemon that never comes.
+    /// </summary>
+    [Fact]
+    public async Task StartCommand_Run_LockHeldOnlyByPassingProbe_StartsDaemonWhenLockIsFree()
+    {
+        // Arrange: a lock that something other than a daemon holds for a moment, as a probe of another client does
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        var probe = new FileStream(endpoint.LockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(250));
+            await probe.DisposeAsync();
+        }, TestContext.Current.CancellationToken);
+        TestDaemon? daemon = null;
+        try
+        {
+            var spawned = 0;
+
+            // Act: run the command; its first probe sees the lock held, and the holder lets go while it waits. A
+            // failed attempt to reach a pipe that does not exist takes up to a second, so the limit is generous
+            var result = RunStart(
+                endpoint,
+                _ =>
+                {
+                    spawned++;
+                    daemon = TestDaemon.Start(new FakeCameraSource([DeskCamera]), folder, endpoint);
+                    return new SpawnedDaemon(1, () => null);
+                },
+                QuickOptions with { ReadyTimeout = TimeSpan.FromSeconds(20) });
+
+            // Assert: the process was started once the lock was free, and the daemon is reported as started
+            Assert.Equal(1, spawned);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("started", result.Output);
+        }
+        finally
+        {
+            await release;
             daemon?.Dispose();
         }
     }

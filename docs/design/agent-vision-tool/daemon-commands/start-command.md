@@ -27,7 +27,9 @@ scripts can call it before every use, and it never waits for a daemon that is no
   1. When no process holds the lock of the endpoint (`IsDaemonLockHeld`), create a daemon process with the spawner. A
      lock file that nobody holds, or a stale pipe or socket, does not count as a daemon.
   2. Wait until a `Ping` with the probe limits of the client (1 s connect, 2 s answer) succeeds. Stop waiting when the
-     time limit is over, or when the new process has ended and the grace period has passed.
+     time limit is over, or when the new process has ended and the grace period has passed. When no process was created
+     in step 1 and a later probe finds the lock free (the first probe had seen a passing liveness probe of another
+     client, not a daemon), create the process then.
   3. When the answering daemon speaks another protocol version, report an error that names both versions and the
      commands `stop` and `start`.
   4. Print `AgentVision daemon started (process N).` when this command started a process, and
@@ -36,7 +38,7 @@ scripts can call it before every use, and it never waits for a daemon that is no
   as `Error: ...` with exit code 1. The first two add the last five lines of the log file of the endpoint.
 
 **ResolveLaunch**: Works out what to run, as a pure function of the path of the running program and of the tool
-assembly. When the program is the installed tool (its own app host), the copy is the same program with `--daemon`. When
+assembly. When the program is the installed tool (its own apphost), the copy is the same program with `--daemon`. When
 it is the `dotnet` host (`dotnet <dll>` or `dotnet run`), the copy is `dotnet <dll> --daemon`. An unknown program, or
 `dotnet` without the assembly, is an `InvalidOperationException`, reported as an error of the command.
 

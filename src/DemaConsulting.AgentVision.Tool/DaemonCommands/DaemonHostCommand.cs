@@ -106,8 +106,13 @@ internal static class DaemonHostCommand
 
         try
         {
-            // Step 1: keep the log small, then note the start so that a reader sees what each run did
-            PrepareLog(endpoint);
+            // Step 1: keep the log small, then note the start so that a reader sees what each run did. A live daemon
+            // of the endpoint owns the log, so a second daemon that is about to step aside leaves it alone
+            if (!endpoint.IsDaemonLockHeld())
+            {
+                PrepareLog(endpoint);
+            }
+
             AppendLog(endpoint, "The daemon is starting.");
 
             // Step 2: serve until stopped; the library does the work and reports what is worth a line

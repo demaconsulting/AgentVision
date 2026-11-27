@@ -18,7 +18,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - Two users get two names, one user always the same name, and every name is short and made of safe characters.
 - An instance name changes the pipe, lock, and log names; invalid names are rejected; the environment variable selects
   an instance, and an invalid value is reported.
-- The probe sees a held lock and a released lock, and never creates the lock file.
+- The probe sees a held lock and a released lock, and never creates the lock file; only a sharing or lock violation is
+  taken for a running daemon.
 - A second attempt to take a held lock fails; the state folder is created; a leftover socket file is removed on Unix.
 
 #### Test Scenarios
@@ -56,6 +57,12 @@ file. This scenario is tested by `DaemonEndpoint_IsDaemonLockHeld_NoFile_FalseAn
 **DaemonEndpoint_IsDaemonLockHeld_HeldThenReleased_TrueThenFalse**: While the test holds the lock the probe says yes;
 after release it says no although the file remains. This scenario is tested by
 `DaemonEndpoint_IsDaemonLockHeld_HeldThenReleased_TrueThenFalse`.
+
+**DaemonEndpoint_IsSharingViolation_PlatformCodes_OnlySharingIsRecognized**: The error codes of a sharing or lock
+violation of the platform (32 and 33 on Windows; 11 and 35 on Unix) are recognized and other codes are not, which is
+what keeps an unrelated I/O failure of the lock file (a name that is too long, a device error) from being reported as a
+running daemon by `IsDaemonLockHeld` and `TryAcquireLock`; the classifier is tested directly because no portable file
+produces such a failure on demand. This scenario is tested by the test of the same name.
 
 **DaemonEndpoint_TryAcquireLock_AlreadyHeld_ReturnsNullAndFolderIsCreated**: A second attempt fails while the first
 holder lives, and a missing state folder is created. This scenario is tested by

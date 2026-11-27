@@ -270,6 +270,26 @@ public class DaemonEndpointTests
     }
 
     /// <summary>
+    ///     Test that the classification of an I/O failure recognizes the sharing violation of the platform and nothing
+    ///     else.
+    /// </summary>
+    [Fact]
+    public void DaemonEndpoint_IsSharingViolation_PlatformCodes_OnlySharingIsRecognized()
+    {
+        // Arrange: the codes that mean "held by another process" on this platform, and codes that do not
+        var sharing = OperatingSystem.IsWindows()
+            ? new[] { unchecked((int)0x80070020), unchecked((int)0x80070021), 32 }
+            : [11, 35];
+        var other = OperatingSystem.IsWindows()
+            ? new[] { unchecked((int)0x800700CE), unchecked((int)0x80070003), unchecked((int)0x80131620) }
+            : [36, 2, 13];
+
+        // Act / Assert: only the sharing codes are recognized
+        Assert.All(sharing, code => Assert.True(DaemonEndpoint.IsSharingViolation(new IOException("held", code))));
+        Assert.All(other, code => Assert.False(DaemonEndpoint.IsSharingViolation(new IOException("other", code))));
+    }
+
+    /// <summary>
     ///     Test that a second attempt to take the lock fails while the first holder lives, and that the state folder
     ///     is created when it is missing.
     /// </summary>

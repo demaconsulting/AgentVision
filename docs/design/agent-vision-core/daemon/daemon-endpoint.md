@@ -34,13 +34,17 @@ releases it when the process ends, however it ends.
 **Constructor**: Validates the instance (1 to 32 characters, letters, digits, `-`, `_`), the state folder, and the user
 name, then computes the names. It touches no file.
 
-**IsDaemonLockHeld**: Opens an existing lock file with no sharing. A sharing violation means a daemon holds it (true); a
-missing file or folder, or a successful open, means nobody does (false). It never creates the file and holds the file
-for a moment only.
+**IsDaemonLockHeld**: Opens an existing lock file with no sharing. A sharing violation (Windows error 32 or 33, errno
+`EWOULDBLOCK` on Unix, as classified by `IsSharingViolation`) means a daemon holds it (true); a missing file or folder,
+or a successful open, means nobody does (false). Any other I/O failure, such as a name that is too long, is not a
+sharing violation and propagates as `IOException`, so that it is never reported as a running daemon. It never creates
+the file and holds the file for a moment only.
 
-**TryAcquireLock** (internal): Creates the state folder, then opens the lock file with no sharing, retrying every 25
-milliseconds while the file is held and the patience has not run out (a liveness probe holds the file for an instant).
-Returns the lock, or null when another process still holds it after the patience.
+**TryAcquireLock** (internal): Creates the state folder, then opens the lock file with no sharing. While the file is
+held it pauses 25 milliseconds and tries again; once the patience has run out and a probe confirms that the file is
+still held, it returns null (another process holds it). A pause follows every failed attempt, so a lock that is released
+between the attempt and the probe never makes a busy loop. A liveness probe holds the file for an instant, which the
+patience covers. Other I/O failures propagate at once.
 
 **RemoveStaleSocket** (internal): On Unix, deletes the socket file when it exists; nothing on Windows. It requires the
 lock as an argument, because deleting the socket of a live daemon would make that daemon unreachable.
@@ -48,8 +52,9 @@ lock as an argument, because deleting the socket of a live daemon would make tha
 #### Error Handling
 
 Invalid instance names, empty state folders, and empty user names give `ArgumentException`. A lock file that exists but
-may not be opened gives `UnauthorizedAccessException`; other I/O failures of the lock propagate as `IOException`. A
-socket file that cannot be deleted is ignored, because the runtime replaces it when the server starts.
+may not be opened gives `UnauthorizedAccessException`; other I/O failures of the lock, which are not a sharing
+violation, propagate as `IOException`. A socket file that cannot be deleted is ignored, because the runtime replaces it
+when the server starts.
 
 #### Dependencies
 
