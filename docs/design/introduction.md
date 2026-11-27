@@ -68,12 +68,18 @@ as SysML2 parts.
 
 ![Software Structure](SoftwareStructureView.svg)
 
-The diagram below is a placeholder that complements the structure view by showing how data flows
-at run time: replace its TODO boxes to show how the tool's entry point, Cli, subsystems, inputs,
-and outputs fit together.
+The diagram below complements the structure view by showing how data flows at run time. A command of the tool runs as
+a short process that either asks the daemon through the per-user pipe (`DaemonClient`) or, when no daemon runs, opens
+the camera itself (`CameraSnapper`); `start` spawns the long-lived daemon process, which hosts the `DaemonServer`. Both
+processes use the same Core units: a `CameraSession` keeps a camera hot through FlashCap, and `CameraImage` crops and
+saves the pictures through CanvasNet. The SysML2 model remains the authority for the structure, and it wins when the
+two disagree.
 
-![Placeholder architecture diagram: replace the TODO boxes for the tool entry point, Cli,
-subsystems, support units, dependencies, inputs, and outputs with the real ones](architecture.svg)
+![Runtime data flow: the agentvision command process (Program, Cli, the snap, start, and daemon control commands,
+DaemonClient, and CameraSnapper) talks through a per-user named pipe to the daemon process (DaemonHostCommand,
+DaemonServer, DaemonRequestHandler, and CameraRegistry); both processes use CameraSession, which receives frames from
+the cameras through FlashCapCameraSource, FlashCapCameraDevice, and FlashCap, and CameraImage, which writes picture
+files through CanvasNet](architecture.svg)
 
 ### Layering
 

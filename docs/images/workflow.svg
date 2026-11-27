@@ -1,72 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1076" height="340" viewBox="0 0 1076 340" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="400" viewBox="0 0 1120 400" font-family="Segoe UI, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
   <!-- Transparent canvas; a white rounded card keeps the diagram readable in light and dark themes -->
-  <rect x="14" y="16" width="1050" height="318" rx="28" fill="#d5dce6"/>
-  <rect x="10" y="10" width="1050" height="318" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="14" y="16" width="1100" height="380" rx="28" fill="#d5dce6"/>
+  <rect x="10" y="10" width="1100" height="380" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
 
-  <g transform="translate(30,34)">
-    <!-- Step 1: prepare inputs -->
-    <rect x="0" y="0" width="230" height="242" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-    <text x="115" y="30" font-size="16" font-weight="600" fill="#1e3a8a" text-anchor="middle">1. Prepare inputs</text>
-    <rect x="14" y="46" width="202" height="54" rx="6" fill="#ffffff" stroke="#2563eb"/>
-    <text x="115" y="68" font-size="14" font-weight="600" fill="#1e3a8a" text-anchor="middle">TODO: input file</text>
-    <text x="115" y="88" font-size="12" fill="#1e40af" text-anchor="middle">Replace with the main input</text>
-    <rect x="14" y="110" width="202" height="54" rx="6" fill="#ffffff" stroke="#2563eb"/>
-    <text x="115" y="132" font-size="14" font-weight="600" fill="#1e3a8a" text-anchor="middle">TODO: configuration</text>
-    <text x="115" y="152" font-size="12" fill="#1e40af" text-anchor="middle">Replace with settings or options</text>
-    <rect x="14" y="174" width="202" height="54" rx="6" fill="#ffffff" stroke="#2563eb"/>
-    <text x="115" y="196" font-size="14" font-weight="600" fill="#1e3a8a" text-anchor="middle">TODO: other input</text>
-    <text x="115" y="216" font-size="12" fill="#1e40af" text-anchor="middle">Replace or remove this box</text>
+  <g transform="translate(36,34)">
+    <!-- Step 1: the agent -->
+    <rect x="0" y="0" width="220" height="242" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+    <text x="110" y="30" font-size="16" font-weight="600" fill="#1e3a8a" text-anchor="middle">1. AI agent</text>
+    <rect x="14" y="46" width="192" height="54" rx="6" fill="#ffffff" stroke="#2563eb"/>
+    <text x="110" y="68" font-size="14" font-weight="600" fill="#1e3a8a" text-anchor="middle">Decides what to see</text>
+    <text x="110" y="88" font-size="12" fill="#1e40af" text-anchor="middle">which camera, which region</text>
+    <rect x="14" y="110" width="192" height="54" rx="6" fill="#ffffff" stroke="#2563eb"/>
+    <text x="110" y="132" font-size="14" font-weight="600" fill="#1e3a8a" text-anchor="middle">Runs shell commands</text>
+    <text x="110" y="152" font-size="12" fill="#1e40af" text-anchor="middle">one per picture</text>
+    <rect x="14" y="174" width="192" height="54" rx="6" fill="#ffffff" stroke="#2563eb"/>
+    <text x="110" y="196" font-size="14" font-weight="600" fill="#1e3a8a" text-anchor="middle">Reads the exit code</text>
+    <text x="110" y="216" font-size="12" fill="#1e40af" text-anchor="middle">0 = saved, 1 = error message</text>
 
-    <line x1="234" y1="121" x2="256" y2="121" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <line x1="224" y1="121" x2="272" y2="121" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="248" y="110" font-size="11" fill="#334155" text-anchor="middle">runs</text>
 
-    <!-- Step 2: run the tool -->
-    <rect x="260" y="0" width="230" height="242" rx="12" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
-    <text x="375" y="30" font-size="16" font-weight="600" fill="#92400e" text-anchor="middle">2. Run the tool</text>
-    <rect x="274" y="46" width="202" height="54" rx="6" fill="#ffffff" stroke="#d97706"/>
-    <text x="375" y="68" font-size="14" font-weight="600" font-family="Consolas, monospace" fill="#92400e" text-anchor="middle">TODO: your-tool</text>
-    <text x="375" y="88" font-size="12" fill="#92400e" text-anchor="middle">Replace with the command</text>
-    <rect x="274" y="110" width="202" height="54" rx="6" fill="#ffffff" stroke="#d97706"/>
-    <text x="375" y="132" font-size="14" font-weight="600" fill="#92400e" text-anchor="middle">TODO: key options</text>
-    <text x="375" y="152" font-size="12" fill="#92400e" text-anchor="middle">Replace with the main flags</text>
-    <rect x="274" y="174" width="202" height="54" rx="6" fill="#ffffff" stroke="#d97706"/>
-    <text x="375" y="196" font-size="14" font-weight="600" fill="#92400e" text-anchor="middle">TODO: where it runs</text>
-    <text x="375" y="216" font-size="12" fill="#92400e" text-anchor="middle">e.g. locally or in a CI pipeline</text>
+    <!-- Step 2: the command-line tool -->
+    <rect x="276" y="0" width="220" height="242" rx="12" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+    <text x="386" y="30" font-size="16" font-weight="600" fill="#92400e" text-anchor="middle">2. agentvision CLI</text>
+    <rect x="290" y="46" width="192" height="54" rx="6" fill="#ffffff" stroke="#d97706"/>
+    <text x="386" y="68" font-size="14" font-weight="600" font-family="Consolas, monospace" fill="#92400e" text-anchor="middle">start / stop / status</text>
+    <text x="386" y="88" font-size="12" fill="#92400e" text-anchor="middle">once per session</text>
+    <rect x="290" y="110" width="192" height="54" rx="6" fill="#ffffff" stroke="#d97706"/>
+    <text x="386" y="132" font-size="14" font-weight="600" font-family="Consolas, monospace" fill="#92400e" text-anchor="middle">snap --camera 1</text>
+    <text x="386" y="152" font-size="12" fill="#92400e" text-anchor="middle">--output a.png, once per picture</text>
+    <rect x="290" y="174" width="192" height="54" rx="6" fill="#ffffff" stroke="#d97706"/>
+    <text x="386" y="196" font-size="14" font-weight="600" fill="#92400e" text-anchor="middle">One short process</text>
+    <text x="386" y="216" font-size="12" fill="#92400e" text-anchor="middle">per command, then it exits</text>
 
-    <line x1="494" y1="121" x2="516" y2="121" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <line x1="500" y1="121" x2="548" y2="121" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="524" y="110" font-size="11" fill="#334155" text-anchor="middle">pipe</text>
 
-    <!-- Step 3: get outputs -->
-    <rect x="520" y="0" width="230" height="242" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
-    <text x="635" y="30" font-size="16" font-weight="600" fill="#5b21b6" text-anchor="middle">3. Get outputs</text>
-    <rect x="534" y="46" width="202" height="54" rx="6" fill="#ffffff" stroke="#7c3aed"/>
-    <text x="635" y="68" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">TODO: main output</text>
-    <text x="635" y="88" font-size="12" fill="#5b21b6" text-anchor="middle">Replace with the primary result</text>
-    <rect x="534" y="110" width="202" height="54" rx="6" fill="#ffffff" stroke="#7c3aed"/>
-    <text x="635" y="132" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">TODO: other output</text>
-    <text x="635" y="152" font-size="12" fill="#5b21b6" text-anchor="middle">Replace or remove this box</text>
-    <rect x="534" y="174" width="202" height="54" rx="6" fill="#ffffff" stroke="#7c3aed"/>
-    <text x="635" y="196" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">TODO: exit code</text>
-    <text x="635" y="216" font-size="12" fill="#5b21b6" text-anchor="middle">Replace with what it signals</text>
+    <!-- Step 3: the daemon -->
+    <rect x="552" y="0" width="220" height="242" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+    <text x="662" y="30" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">3. Daemon, one per user</text>
+    <rect x="566" y="46" width="192" height="54" rx="6" fill="#ffffff" stroke="#16a34a"/>
+    <text x="662" y="68" font-size="14" font-weight="600" fill="#14532d" text-anchor="middle">Per-user local pipe</text>
+    <text x="662" y="88" font-size="12" fill="#166534" text-anchor="middle">only your account can use it</text>
+    <rect x="566" y="110" width="192" height="54" rx="6" fill="#ffffff" stroke="#16a34a"/>
+    <text x="662" y="132" font-size="14" font-weight="600" fill="#14532d" text-anchor="middle">Camera 0, hot</text>
+    <text x="662" y="152" font-size="12" fill="#166534" text-anchor="middle">newest frame in memory</text>
+    <rect x="566" y="174" width="192" height="54" rx="6" fill="#ffffff" stroke="#16a34a"/>
+    <text x="662" y="196" font-size="14" font-weight="600" fill="#14532d" text-anchor="middle">Camera 1, hot</text>
+    <text x="662" y="216" font-size="12" fill="#166534" text-anchor="middle">crop, then save the file</text>
 
-    <line x1="754" y1="121" x2="776" y2="121" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <line x1="776" y1="121" x2="824" y2="121" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="800" y="110" font-size="11" fill="#334155" text-anchor="middle">writes</text>
 
-    <!-- Step 4: use them -->
-    <rect x="780" y="0" width="230" height="242" rx="12" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
-    <text x="895" y="30" font-size="16" font-weight="600" fill="#166534" text-anchor="middle">4. Use them</text>
-    <rect x="794" y="46" width="202" height="54" rx="6" fill="#ffffff" stroke="#16a34a"/>
-    <text x="895" y="68" font-size="14" font-weight="600" fill="#14532d" text-anchor="middle">TODO: first use</text>
-    <text x="895" y="88" font-size="12" fill="#166534" text-anchor="middle">e.g. a CI quality gate</text>
-    <rect x="794" y="110" width="202" height="54" rx="6" fill="#ffffff" stroke="#16a34a"/>
-    <text x="895" y="132" font-size="14" font-weight="600" fill="#14532d" text-anchor="middle">TODO: second use</text>
-    <text x="895" y="152" font-size="12" fill="#166534" text-anchor="middle">e.g. compliance evidence</text>
-    <rect x="794" y="174" width="202" height="54" rx="6" fill="#ffffff" stroke="#16a34a"/>
-    <text x="895" y="196" font-size="14" font-weight="600" fill="#14532d" text-anchor="middle">TODO: third use</text>
-    <text x="895" y="216" font-size="12" fill="#166534" text-anchor="middle">Replace or remove this box</text>
+    <!-- Step 4: the image files -->
+    <rect x="828" y="0" width="220" height="242" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+    <text x="938" y="30" font-size="16" font-weight="600" fill="#5b21b6" text-anchor="middle">4. Image files</text>
+    <rect x="842" y="46" width="192" height="54" rx="6" fill="#ffffff" stroke="#7c3aed"/>
+    <text x="938" y="68" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">PNG, JPEG, or BMP</text>
+    <text x="938" y="88" font-size="12" fill="#5b21b6" text-anchor="middle">chosen by the extension</text>
+    <rect x="842" y="110" width="192" height="54" rx="6" fill="#ffffff" stroke="#7c3aed"/>
+    <text x="938" y="132" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">Optional crop</text>
+    <text x="938" y="152" font-size="12" fill="#5b21b6" text-anchor="middle">--crop x,y,width,height</text>
+    <rect x="842" y="174" width="192" height="54" rx="6" fill="#ffffff" stroke="#7c3aed"/>
+    <text x="938" y="196" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">Written at once</text>
+    <text x="938" y="216" font-size="12" fill="#5b21b6" text-anchor="middle">no camera start-up wait</text>
 
-    <text x="505" y="274" font-size="13" font-style="italic" fill="#475569" text-anchor="middle">Need tool qualification evidence? Run your-tool --validate --results validation-results.trx</text>
+    <!-- Return path: the agent looks at the pictures -->
+    <path d="M938,246 V288 H110 V250" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+    <text x="524" y="279" font-size="13" fill="#334155" text-anchor="middle">The agent opens the image files and looks at the pictures</text>
+
+    <text x="524" y="326" font-size="13" font-style="italic" fill="#475569" text-anchor="middle">Without a daemon, snap opens the camera itself, saves one picture, and closes it again, so each picture is slower.</text>
   </g>
 </svg>

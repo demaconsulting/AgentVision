@@ -7,11 +7,11 @@
   (`DemaConsulting.AgentVision.Core`) keeps multiple cameras open ("hot") so frames can be
   captured, cropped, and saved with almost no delay, and a .NET tool
   (`DemaConsulting.AgentVision.Tool`, command `agentvision`) exposes this from the command
-  line, optionally through a background daemon. The camera features are being added
-  incrementally; camera enumeration (listing the cameras and their formats), saving one picture with the `snap`
-  command, and, in the library, hot capture with image operations (crop and save) and the background daemon (server,
-  protocol, and client) that keeps cameras open for other processes are available; the tool starts and controls the
-  daemon with the `start`, `stop`, `status`, `open`, and `close` commands, and `snap` uses it when it runs.
+  line, optionally through a background daemon. The core features are available: camera enumeration (listing the
+  cameras and their formats) with `cameras`, saving one picture with `snap`, hot capture with image operations (crop
+  and save), and the background daemon (server, protocol, and client, in the library) that keeps cameras open for other
+  processes. The tool starts and controls the daemon with the `start`, `stop`, `status`, `open`, and `close` commands,
+  and `snap` takes its pictures from the daemon when one runs. Further capabilities are added incrementally.
 - **languages**: C#
 - **technologies**: .NET, FlashCap, DemaConsulting.CanvasNet
 

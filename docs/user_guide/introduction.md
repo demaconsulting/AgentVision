@@ -1,10 +1,12 @@
 # Introduction
 
-The workflow below is a placeholder: replace its TODO boxes to show how users prepare inputs, run the
-tool locally or in a CI pipeline, get its outputs, and use them.
+The workflow below shows how an AI agent uses AgentVision: the agent runs `agentvision` commands, the commands talk
+through a per-user pipe to a daemon that keeps the cameras open, the daemon writes the pictures as image files, and the
+agent opens the files and looks at them.
 
-![Placeholder workflow diagram: replace the TODO boxes to show how users prepare inputs, run the tool, get
-its outputs, and use them](workflow.svg)
+![Workflow: an AI agent runs agentvision commands, the commands talk through a per-user pipe to a daemon that keeps
+the cameras open, the daemon writes PNG, JPEG, or BMP image files, and the agent opens the files and looks at the
+pictures](workflow.svg)
 
 ## Purpose
 
@@ -19,9 +21,11 @@ delivered as two packages:
 
 AgentVision is under active development. Listing the cameras of a machine and the video formats they support, and
 saving one picture of a camera (optionally cropped) as PNG, JPEG, or BMP, are available in both packages. The library
-can also keep cameras open and hand out their frames. The background daemon for the command-line tool is not available
-yet, so each `agentvision snap` opens the camera, waits for the warm-up, and closes it again; this guide documents only
-what exists in the current release.
+can also keep cameras open and hand out their frames, and it contains the background daemon (server, protocol, and
+client) that keeps cameras open for other processes. The tool starts and controls the daemon with the `start`, `stop`,
+`status`, `open`, and `close` commands, and `agentvision snap` takes its pictures from the daemon when one runs; without
+a daemon, each `agentvision snap` opens the camera, waits for the warm-up, and closes it again. This guide documents
+only what exists in the current release.
 
 ## Scope
 
@@ -30,6 +34,8 @@ This user guide covers:
 - Installation instructions for the tool and the library
 - Listing cameras with the tool and with the library
 - Saving a picture with the tool
+- Running the daemon: starting and stopping it, opening and closing cameras, the instance name, the security model,
+  the camera quirks, and troubleshooting
 - Capturing frames with the library: opening cameras, snapshots, cropping, saving, options, and errors
 - Usage examples for common tasks
 - The built-in `agentvision help` command
@@ -153,8 +159,9 @@ agentvision snap --camera 0 --output frame.png
 
 The tool opens the camera, discards the frames of the warm-up, saves the next frame, closes the camera, and prints one
 line with the file, the size of the saved picture, and the camera, such as
-`Saved frame.png (1280x720) from Integrated Webcam`. The exit code is 0. Each call pays the start-up and warm-up time
-of the camera, which is a second or more.
+`Saved frame.png (1280x720) from Integrated Webcam`. The exit code is 0. Without a daemon, each call pays the start-up
+and warm-up time of the camera, which is a second or more; with a daemon (see *Running the Daemon*), only the first call
+for a camera does.
 
 `--camera` takes the index that `agentvision cameras` prints, the `Id`, or the name of the camera. Use the `Id` or the
 name in scripts, because the index can change when cameras are attached or removed. A name that several cameras share
@@ -186,9 +193,8 @@ All values are checked before the camera is touched, so a wrong command fails at
 
 ### Snap Command Errors
 
-A problem prints `Error: ...` with the reason on standard error, writes no file, closes the camera, and exits with code
-
-1. Typical messages:
+A problem prints `Error: ...` with the reason on standard error, writes no file, closes the camera, and exits with
+code 1. Typical messages:
 
 - The camera was not found. The message lists the cameras that are available.
 - The camera cannot be opened, for example because another program holds it. Close that program and try again.
@@ -202,6 +208,189 @@ A problem prints `Error: ...` with the reason on standard error, writes no file,
 
 `--silent` hides the message but the exit code stays 1, and `--log <file>` also writes the message to a file. Run
 `agentvision help snap` for these examples in the built-in help.
+
+## Running the Daemon
+
+Opening a camera takes several seconds, so `agentvision snap` is slow when it opens the camera for every picture. The
+daemon is a background process of your account that keeps cameras open ("hot"). When it runs, `agentvision snap` asks it
+for the newest frame, which is already in memory, so the picture is nearly instant once the camera is open. The daemon
+is optional: without one, `snap` works as described under *Saving a Picture*.
+
+### Starting, Using, and Stopping the Daemon
+
+A typical session of an agent or a script:
+
+```bash
+# Start the daemon; it returns when the daemon answers, usually within a second or two
+agentvision start
+
+# The first snap of a camera opens it; the camera then stays open and every later snap is fast
+agentvision snap --camera 1 --output first.png
+agentvision snap --camera 1 --output second.png
+agentvision snap --camera 1 --output detail.jpg --crop 100,50,400,300
+
+# Show the daemon and the cameras it holds open
+agentvision status
+
+# Close the cameras and end the daemon
+agentvision stop
+```
+
+`start` prints `AgentVision daemon started (process 1234).` and exits 0. The daemon has no window, prints nothing, and
+does not keep your console busy: `start` returns also when a program reads its output until the end, and the daemon goes
+on after you close the terminal. `start` is safe to repeat: when a daemon already runs, it only says so and exits 0, and
+two `start` commands at the same time are safe too. It exits 1 with `Error: ...` when the daemon cannot be started,
+ends early, or does not answer within 30 seconds; the message ends with the last lines of the daemon log.
+
+`stop` closes all cameras of the daemon and ends it. With no daemon it says
+`The AgentVision daemon is not running.` and exits 0, so it is safe at the end of every script. `status` only looks: it
+opens and changes nothing, and it also exits 0 when no daemon runs. For each camera that the daemon holds it shows the
+index that `cameras` lists, the format in use, how long the camera has been open, the number of frames received, and the
+age of the newest frame:
+
+```text
+AgentVision daemon is running.
+  Process:   1234
+  Protocol:  1
+  Started:   2026-01-15 09:30:00 (up 00:12:34)
+Open cameras: 1
+
+Camera 1: USB Webcam
+  Id:          DirectShow:\\?\usb#vid_291a&pid_3369&mi_00#...
+  Backend:     DirectShow
+  Format:      1280x720 JPEG 30 fps
+  Open for:    00:01:02
+  Frames:      1856
+  Last frame:  0.03 s ago
+  State:       streaming
+```
+
+A `Last frame` age that keeps growing means that the camera has stopped delivering frames: close it and open it again.
+
+### Opening and Closing Cameras
+
+You do not have to open a camera: the first `snap` of a camera opens it. Use `open` to pay the start-up time at a moment
+that you choose, for example while you set up the scene, and `close` to free a camera for other programs while the
+daemon keeps running:
+
+```bash
+agentvision open --camera 1
+agentvision open --camera 1 --width 1280 --height 720 --fps 30
+agentvision close --camera 1
+agentvision close --all
+```
+
+`open` waits for the first frame and prints `Opened camera 1: <name> (1280x720 JPEG 30 fps)`. It needs a running daemon
+and does not start one; without a daemon it exits 1 and tells you to run `start`. Opening a camera that is already open
+is not an error: the command prints `Already open: ...` and shows the format in use. `close` needs exactly one of
+`--camera <camera>` and `--all`. Closing a camera that is not open exits 1 with `Error: Camera '...' is not open.`;
+`close --all` is safe to repeat and exits 0 also when nothing is open or no daemon runs.
+
+### How snap Uses the Daemon
+
+- When a daemon runs, `snap` asks it for the picture, and the printed line is the same as without a daemon.
+- The daemon writes the picture file, so the tool turns a relative `--output` into an absolute path, relative to your
+  current folder, before it sends the request. The daemon can write every path that your account can write.
+- `--width`, `--height`, `--fps`, and `--warmup` apply only when the daemon opens the camera. A camera that is already
+  open keeps its format; close it and open it again to change that.
+- `--crop` is checked against the picture that the camera really delivers, as without a daemon.
+- If the daemon does not answer, `snap` fails with a message. It does not fall back to opening the camera itself,
+  because that would fight the daemon for the camera.
+- A camera that stops or is unplugged while it is open is closed by the daemon and opened again once by the next `snap`;
+  when that fails, `snap` reports the problem as usual and the daemon keeps running.
+
+### Lifetime
+
+There is no idle time-out. The daemon runs until `agentvision stop`, until you sign out, or until the machine restarts.
+A running daemon locks the program files of the tool, so run `agentvision stop` before you update or rebuild the tool.
+After a crash, `start` works again at once, because the stale endpoint is recognized (see *Troubleshooting the Daemon*).
+
+### Running Several Daemons (AGENTVISION_INSTANCE)
+
+There is one daemon per user. To run a separate, independent daemon (for example one per project, or one for each of
+several test runs), set the environment variable `AGENTVISION_INSTANCE` to a name of 1 to 32 letters, digits, `-`, and
+`_`. All commands that use a daemon read it, so give them all the same value:
+
+```bash
+# bash
+export AGENTVISION_INSTANCE=lab
+agentvision start
+agentvision snap --camera 1 --output lab.png
+agentvision stop
+```
+
+```powershell
+# PowerShell
+$env:AGENTVISION_INSTANCE = 'lab'
+agentvision start
+```
+
+Each instance has its own pipe, its own lock file, and its own log file. A command with an invalid instance name fails
+with an error that says what is wrong. Two daemons cannot open the same camera at the same time.
+
+### Security Model
+
+The daemon is a local service of your account and is built to refuse everybody else:
+
+- **Per-user pipe.** The daemon listens on a named pipe (on Linux, a Unix domain socket), not on a network port. The
+  pipe name contains the user name, for example `agentvision-<user>`, so two users of one machine never reach each
+  other's daemon.
+- **Current user only.** The daemon creates the pipe with `PipeOptions.CurrentUserOnly`, and the client uses the same
+  option, so the operating system refuses connections of other accounts, and the client refuses a server that another
+  account created.
+- **Your rights.** The daemon runs with your rights and writes the files that you name in `--output`. Treat it like the
+  tool itself: anything that can run commands as you can use it, and nothing else can.
+- **Versioned protocol.** The tool and the daemon exchange single JSON lines that carry a protocol version. A request
+  with another version is refused with a message that names both versions.
+- **One daemon per user and instance.** A lock file that the operating system releases when the process ends makes sure
+  that only one daemon serves an endpoint, so a second `start` never takes over a running daemon.
+- **State folder.** The lock file `daemon.lock` and the log file `daemon.log` (with the instance name added, such as
+  `daemon-lab.log`) are in the `AgentVision` folder of your local application data folder: `%LOCALAPPDATA%\AgentVision`
+  on Windows and `~/.local/share/AgentVision` on Linux.
+
+### Camera Quirks
+
+- **Integrated webcams can show a "camera off" placeholder.** Some integrated webcams (for example one named
+  "Integrated Webcam") deliver real frames for about the first second of streaming and then a placeholder picture, such
+  as a dark blue screen with a crossed camera icon, when a privacy shutter or switch, or a setting of the operating
+  system, has turned the camera off. Every picture is then the placeholder, with or without the daemon, because this is
+  the behavior of the device or driver. Turn the camera on, or use another camera.
+- **The `Default` camera (VideoForWindows) cannot be opened.** On Windows the same physical camera can be listed through
+  several backends. The `VideoForWindows` entry (usually named `Default`) is a legacy backend that FlashCap cannot open
+  without a message pump, so `snap` and `open` fail after about 15 seconds. Use the `DirectShow` or `MediaFoundation`
+  entry of the camera.
+- **One program per camera.** A camera can be open in one program at a time. While the daemon holds a camera, other
+  programs cannot use it. Run `agentvision close` or `agentvision stop` to free it.
+- **The index can change.** The index that `cameras` prints changes when cameras are attached or removed. A script
+  should use the `Id` or the name.
+
+### Troubleshooting the Daemon
+
+- **`The AgentVision daemon is not running. Start it with 'agentvision start'.`** The command needs a daemon and none
+  answers. Run `agentvision start`. Check with `agentvision status`, which exits 0 either way.
+- **A stale endpoint after a crash or a kill.** If the daemon process ended without stopping (it was killed, or the
+  machine lost power), the pipe or socket file of the old daemon can be left behind, but the lock file is released by
+  the operating system when the process ends. `agentvision start` recognizes that no daemon holds the lock, removes the
+  stale Unix socket file if there is one, and starts a new daemon, so no manual cleanup is needed. `agentvision status`
+  and `agentvision stop` report that the daemon is not running in this state, and exit 0.
+- **A mismatched protocol version.** After you update the tool while a daemon of the old version still runs, commands
+  report that the daemon speaks another protocol version than the client. Run `agentvision stop` and then
+  `agentvision start`. `stop` ends a daemon of another version too, so it is the way out of the mismatch.
+- **The daemon does not answer.** A command that waits for the daemon fails with
+  `The AgentVision daemon did not answer within ... seconds.` when the daemon is busy or hangs. Run
+  `agentvision status`; if that also fails, end the process of the daemon in your task manager (it is the `agentvision`
+  or `dotnet` process that was started with `--daemon`) and run `agentvision start` again.
+- **The daemon log.** The daemon has no console, so it writes its problems (for example an error while it starts, or a
+  camera that fails) to `daemon.log` in the state folder named under *Security Model*, and `start` shows the last lines
+  of it when the daemon does not come up. Read the file to find out why a start failed.
+- **A camera that cannot be opened.** The message says why: another program holds the camera, the account may not use
+  it, or it is the `VideoForWindows` entry. Close the other program, or choose the `DirectShow` or `MediaFoundation`
+  entry. The daemon keeps running after such an error.
+- **`snap` is slow even though the daemon runs.** The first `snap` of each camera opens it and takes several seconds.
+  When every `snap` is slow, `agentvision status` shows whether the camera is listed as open; a camera that was closed
+  with `close`, or that stopped and was closed by the daemon, opens again with the next `snap`.
+- **The build or update fails because a file is locked.** A running daemon locks the program files of the tool. Run
+  `agentvision stop` first.
 
 ## Using the Library
 
@@ -538,8 +727,9 @@ agentvision --log output.log
 
 ## Error Handling
 
-Unrecognized arguments, a command that is given twice, the `snap` and `cameras` commands together, a `snap` option
-without the command, a `snap` command without `--camera` or `--output`, and a missing or invalid option value cause the
+Unrecognized arguments, a command that is given twice, two different commands together, an option without a command
+that accepts it, a `snap` command without `--camera` or `--output`, an `open` command without `--camera`, a `close`
+command without exactly one of `--camera` and `--all`, and a missing or invalid option value cause the
 tool to print an error message to standard error and exit with a non-zero exit code. For example:
 
 ```text
@@ -556,8 +746,13 @@ The following commands and command-line options are supported:
 
 | Command | Description |
 | --- | --- |
+| `start` | Start the background daemon that keeps cameras open |
+| `stop` | Stop the daemon and close its cameras |
+| `status` | Show the daemon and the cameras it holds open |
+| `open` | Open a camera in the daemon ahead of time |
+| `close` | Close one camera or every camera in the daemon |
+| `snap` | Save one picture of a camera to a file, through the daemon when one runs |
 | `cameras` | List the available cameras and the formats they support |
-| `snap` | Save one picture of a camera to a file |
 | `help [topic]` | Display the built-in help topics |
 
 | Option | Description |
@@ -570,16 +765,20 @@ The following commands and command-line options are supported:
 | `--depth <#>` | Set heading depth for markdown output (default: 1) |
 | `--log <file>` | Write output to log file |
 
-The options of the `snap` command are an error without the `snap` command:
+The options of the `snap`, `open`, and `close` commands are an error without a command that accepts them:
 
-| Option | Description |
-| --- | --- |
-| `--camera <camera>` | Required. The index, identifier, or name of the camera |
-| `--output <file>` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
-| `--crop <x,y,w,h>` | Keep only this region, in pixels |
-| `--width <px>`, `--height <px>` | Prefer a picture of this size |
-| `--fps <n>` | Prefer this frame rate |
-| `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
+| Option | Commands | Description |
+| --- | --- | --- |
+| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The index, identifier, or name |
+| `--all` | `close` | Close every open camera, instead of `--camera` |
+| `--output <file>` | `snap` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
+| `--crop <x,y,w,h>` | `snap` | Keep only this region, in pixels |
+| `--width <px>`, `--height <px>` | `snap`, `open` | Prefer a picture of this size |
+| `--fps <n>` | `snap`, `open` | Prefer this frame rate |
+| `--warmup <ms>` | `snap`, `open` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
+
+The environment variable `AGENTVISION_INSTANCE` selects a separate daemon for every command that uses one; see
+*Running Several Daemons (AGENTVISION_INSTANCE)*.
 
 # Examples
 
@@ -611,6 +810,15 @@ agentvision --silent --log tool-output.log
 
 ```bash
 agentvision snap --camera 0 --output frame.png
+```
+
+## Example 6: Take Many Pictures Quickly with the Daemon
+
+```bash
+agentvision start
+agentvision snap --camera 1 --output first.png
+agentvision snap --camera 1 --output second.png
+agentvision stop
 ```
 
 ## References
