@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using System.Diagnostics;
 using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Capture;
@@ -40,9 +39,14 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 public sealed class CameraFrame
 {
     /// <summary>
-    ///     The monotonic timestamp (see <see cref="Stopwatch.GetTimestamp"/>) at which the frame arrived.
+    ///     The monotonic timestamp (see <see cref="TimeProvider.GetTimestamp"/>) at which the frame arrived.
     /// </summary>
     private readonly long _arrivedTimestamp;
+
+    /// <summary>
+    ///     The clock that measured the arrival and measures the age.
+    /// </summary>
+    private readonly TimeProvider _time;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="CameraFrame"/> class.
@@ -51,8 +55,10 @@ public sealed class CameraFrame
     /// <param name="data">The bytes of the encoded image file. Not copied: the frame takes ownership.</param>
     /// <param name="arrivedTimestamp">The monotonic timestamp at which the frame arrived.</param>
     /// <param name="capturedAt">The wall-clock time at which the frame arrived.</param>
-    internal CameraFrame(long sequence, ReadOnlyMemory<byte> data, long arrivedTimestamp, DateTimeOffset capturedAt)
+    /// <param name="timeProvider">The clock that produced <paramref name="arrivedTimestamp"/> and measures the age.</param>
+    internal CameraFrame(long sequence, ReadOnlyMemory<byte> data, long arrivedTimestamp, DateTimeOffset capturedAt, TimeProvider timeProvider)
     {
+        _time = timeProvider;
         Sequence = sequence;
         EncodedData = data;
         _arrivedTimestamp = arrivedTimestamp;
@@ -77,7 +83,7 @@ public sealed class CameraFrame
     ///     Gets how long ago the frame arrived, measured with a monotonic clock.
     /// </summary>
     /// <remarks>The age grows with every read; it is not fixed when the frame is created.</remarks>
-    public TimeSpan Age => Stopwatch.GetElapsedTime(_arrivedTimestamp);
+    public TimeSpan Age => _time.GetElapsedTime(_arrivedTimestamp);
 
     /// <summary>
     ///     Gets the bytes of the frame as a complete JPEG, PNG, or BMP image file.

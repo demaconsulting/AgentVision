@@ -46,6 +46,11 @@ public sealed class CameraOpener
     private readonly ICameraSource _source;
 
     /// <summary>
+    ///     The clock that the sessions measure time with.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CameraOpener"/> class that opens the cameras of the host
     ///     with the default capture library.
     /// </summary>
@@ -65,9 +70,27 @@ public sealed class CameraOpener
     ///     simulated camera.
     /// </remarks>
     public CameraOpener(ICameraSource source)
+        : this(source, TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="CameraOpener"/> class whose sessions measure time with the given
+    ///     clock.
+    /// </summary>
+    /// <param name="source">The source that lists and opens the cameras. Must not be null.</param>
+    /// <param name="timeProvider">The clock of the sessions. Must not be null.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <remarks>
+    ///     The clock is the seam that lets a test advance time by hand instead of waiting for the warm-up or a stale
+    ///     frame; the public constructors use the system clock.
+    /// </remarks>
+    internal CameraOpener(ICameraSource source, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         _source = source;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -136,7 +159,7 @@ public sealed class CameraOpener
         var format = CameraSelector.SelectFormat(camera, effective);
 
         // The session exists before the device starts so that it can receive the very first frame
-        var session = new CameraSession(camera, format, effective);
+        var session = new CameraSession(camera, format, effective, _timeProvider);
         try
         {
             var device = _source.Open(camera, format, session.OnFrameArrived, session.OnFaulted)

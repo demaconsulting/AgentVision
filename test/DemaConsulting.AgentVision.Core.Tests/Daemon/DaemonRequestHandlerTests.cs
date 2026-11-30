@@ -34,11 +34,6 @@ namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
 public class DaemonRequestHandlerTests
 {
     /// <summary>
-    ///     The longest a test waits for something that should happen at once.
-    /// </summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
-
-    /// <summary>
     ///     Test that ping reports the protocol version, the process id, and the start time.
     /// </summary>
     [Fact]
@@ -142,30 +137,16 @@ public class DaemonRequestHandlerTests
     ///     Test that a camera that fails while it is being opened is closed again and reported.
     /// </summary>
     [Fact]
-    public async Task DaemonRequestHandler_Handle_Open_DeviceFaultsBeforeFirstFrame_ClosesAndReportsDisconnected()
+    public void DaemonRequestHandler_Handle_Open_DeviceFaultsBeforeFirstFrame_ClosesAndReportsDisconnected()
     {
-        // Arrange: a camera that never delivers, and a device that fails shortly after it is opened
+        // Arrange: a camera that never delivers, and a device that fails while it is being opened
         var source = TestCameras.Source();
+        source.FaultOnOpen = new InvalidOperationException("cable");
         using var registry = new CameraRegistry(source);
         var handler = new DaemonRequestHandler(registry);
-        var failure = Task.Run(
-            async () =>
-            {
-                while (source.Devices.Count == 0)
-                {
-                    await Task.Delay(5, TestContext.Current.CancellationToken);
-                }
 
-                source.LastDevice.Fault(new InvalidOperationException("cable"));
-            },
-            TestContext.Current.CancellationToken);
-
-        // Act: open, which waits for the first frame
-        var response = await Task.Run(
-                () => handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0)),
-                TestContext.Current.CancellationToken)
-            .WaitAsync(Patience, TestContext.Current.CancellationToken);
-        await failure;
+        // Act: open, which waits for the first frame and finds the failure instead
+        var response = handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
 
         // Assert: the failure is reported, and nothing stays open
         Assert.False(response.Ok);

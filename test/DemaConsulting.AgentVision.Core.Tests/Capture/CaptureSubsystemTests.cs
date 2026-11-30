@@ -111,16 +111,17 @@ public class CaptureSubsystemTests
     ///     Test that frames that arrive during the warm-up are not served.
     /// </summary>
     [Fact]
-    public async Task CaptureSubsystem_WarmUp_FramesBeforeWarmUp_AreNotServed()
+    public void CaptureSubsystem_WarmUp_FramesBeforeWarmUp_AreNotServed()
     {
-        // Arrange: a camera with a 400 ms warm-up, and a dark frame delivered at once
+        // Arrange: a camera with a 400 ms warm-up on a clock that the test moves, and a dark frame delivered at once
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
         var options = new CameraOpenOptions { WarmUp = TimeSpan.FromMilliseconds(400), FirstFrameTimeout = TimeSpan.FromSeconds(10) };
-        using var session = new CameraOpener(source).Open("0", options);
+        using var session = new CameraOpener(source, time).Open("0", options);
         source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 5, 1));
 
         // Act: let the warm-up pass, deliver a bright frame, and take a snapshot
-        await Task.Delay(600, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMilliseconds(400));
         source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 200, 2));
         var frame = session.Snapshot();
 
@@ -264,25 +265,26 @@ public class CaptureSubsystemTests
     ///     Test that the statistics of a session show frames counted and a fresh frame age while a camera streams.
     /// </summary>
     [Fact]
-    public async Task CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported()
+    public void CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported()
     {
-        // Arrange: a streaming camera that was opened just now
-        var before = DateTimeOffset.UtcNow;
-        using var session = new CameraOpener(TestCameras.StreamingSource()).Open("0", TestCameras.QuickOptions());
-        session.Snapshot();
-
-        // Act: wait until a few frames have been counted
-        using var timeout = new CancellationTokenSource(Patience);
-        while (session.FramesReceived < 3)
+        // Arrange: a camera that was opened on a clock that the test moves, and delivered three frames
+        var time = new ManualTimeProvider();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source, time).Open("0", TestCameras.QuickOptions());
+        foreach (var index in new long[] { 1, 2, 3 })
         {
-            await Task.Delay(10, timeout.Token);
+            source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 100, index));
         }
 
-        // Assert: frames are counted, the latest frame is fresh, and the open time is known
-        Assert.True(session.FramesReceived >= 3);
-        Assert.NotNull(session.LastFrameAge);
-        Assert.True(session.LastFrameAge < Patience);
-        Assert.True(session.OpenedAt >= before);
+        session.Snapshot();
+
+        // Act: let time pass since the latest frame
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert: frames are counted, the age is the time since the latest frame, and the open time is known
+        Assert.Equal(3, session.FramesReceived);
+        Assert.Equal(TimeSpan.FromSeconds(1), session.LastFrameAge);
+        Assert.Equal(ManualTimeProvider.Start, session.OpenedAt);
     }
 
     /// <summary>

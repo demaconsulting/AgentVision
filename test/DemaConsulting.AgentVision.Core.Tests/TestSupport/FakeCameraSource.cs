@@ -62,6 +62,13 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
     public Exception? OpenFailure { get; set; }
 
     /// <summary>
+    ///     Gets or sets the failure that every opened device reports at once, before <see cref="Open"/> returns, or
+    ///     <see langword="null"/> for devices that do not fail. It models a camera that fails while it starts, so a
+    ///     test needs no helper thread that races the consumer.
+    /// </summary>
+    public Exception? FaultOnOpen { get; set; }
+
+    /// <summary>
     ///     Gets or sets the function that makes the frame with the given running number; when set, every opened
     ///     device streams frames made by it, one every few milliseconds, until it is disposed.
     /// </summary>
@@ -129,6 +136,12 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
         lock (_gate)
         {
             _devices.Add(device);
+        }
+
+        // A camera that fails while it starts reports it before the open returns
+        if (FaultOnOpen is { } failure)
+        {
+            device.Fault(failure);
         }
 
         // A streaming camera: deliver a frame every few milliseconds until the device is disposed

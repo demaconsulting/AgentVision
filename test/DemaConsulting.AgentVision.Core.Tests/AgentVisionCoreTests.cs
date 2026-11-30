@@ -289,16 +289,17 @@ public class AgentVisionCoreTests
     ///     Test that frames that arrive during the warm-up are not served.
     /// </summary>
     [Fact]
-    public async Task AgentVisionCore_Capture_FakeCamera_WarmUp_DarkFramesAreNotServed()
+    public void AgentVisionCore_Capture_FakeCamera_WarmUp_DarkFramesAreNotServed()
     {
-        // Arrange: a camera with a 400 ms warm-up that delivers a dark frame at once
+        // Arrange: a camera with a 400 ms warm-up on a clock that the test moves, that delivers a dark frame at once
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
         var options = new CameraOpenOptions { WarmUp = TimeSpan.FromMilliseconds(400), FirstFrameTimeout = TimeSpan.FromSeconds(10) };
-        using var session = new CameraOpener(source).Open("0", options);
+        using var session = new CameraOpener(source, time).Open("0", options);
         source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 5, 1));
 
         // Act: let the warm-up pass, deliver a bright frame, and take a snapshot
-        await Task.Delay(600, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMilliseconds(400));
         source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 200, 2));
         var frame = session.Snapshot();
 

@@ -95,7 +95,8 @@ internal static class TestCameras
     /// </summary>
     /// <param name="source">The source.</param>
     /// <param name="options">The options; quick options when null.</param>
+    /// <param name="timeProvider">The clock of the session; the system clock when null.</param>
     /// <returns>The session; the caller disposes it.</returns>
-    public static CameraSession Open(FakeCameraSource source, CameraOpenOptions? options = null) =>
-        new CameraOpener(source).Open("0", options ?? QuickOptions());
+    public static CameraSession Open(FakeCameraSource source, CameraOpenOptions? options = null, TimeProvider? timeProvider = null) =>
+        new CameraOpener(source, timeProvider ?? TimeProvider.System).Open("0", options ?? QuickOptions());
 }

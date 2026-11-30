@@ -369,26 +369,31 @@ public class CameraRegistryTests
     ///     many frames came, and how fresh the latest one is.
     /// </summary>
     [Fact]
-    public async Task CameraRegistry_GetStatus_StreamingCamera_ReportsOpenedAtFramesAndAge()
+    public void CameraRegistry_GetStatus_StreamingCamera_ReportsOpenedAtFramesAndAge()
     {
-        // Arrange: a streaming camera that was opened a moment ago
-        var before = DateTimeOffset.UtcNow;
-        using var registry = new CameraRegistry(TestCameras.StreamingSource());
+        // Arrange: a camera that was opened on a clock that the test moves, and delivered three frames
+        var time = new ManualTimeProvider();
+        var source = TestCameras.Source();
+        using var registry = new CameraRegistry(source, time);
         var opened = registry.GetOrOpen("0", TestCameras.QuickOptions());
+        foreach (var index in new long[] { 1, 2, 3 })
+        {
+            source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 100, index));
+        }
+
         opened.Session.Snapshot();
-        await WaitUntilAsync(() => opened.Session.FramesReceived >= 3);
+        time.Advance(TimeSpan.FromSeconds(2));
 
         // Act: read the status
         var status = Assert.Single(registry.GetStatus());
 
-        // Assert: the entry describes the camera, and shows frames that keep coming
+        // Assert: the entry describes the camera, and shows the frames and the time since the latest one
         Assert.Equal("Fake:0", status.Camera.Id);
         Assert.Equal(0, status.Index);
         Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), status.Format);
-        Assert.True(status.OpenedAt >= before && status.OpenedAt <= DateTimeOffset.UtcNow);
-        Assert.True(status.FramesReceived >= 3);
-        Assert.NotNull(status.LastFrameAge);
-        Assert.True(status.LastFrameAge < TimeSpan.FromSeconds(5));
+        Assert.Equal(ManualTimeProvider.Start, status.OpenedAt);
+        Assert.Equal(3, status.FramesReceived);
+        Assert.Equal(TimeSpan.FromSeconds(2), status.LastFrameAge);
         Assert.Equal(CameraRegistry.StreamingState, status.State);
     }
 
@@ -415,21 +420,22 @@ public class CameraRegistryTests
     ///     Test that a camera whose frames stopped is reported as stale.
     /// </summary>
     [Fact]
-    public async Task CameraRegistry_GetStatus_FramesStopped_StateStale()
+    public void CameraRegistry_GetStatus_FramesStopped_StateStale()
     {
-        // Arrange: a camera that delivered one frame and a short stale-frame timeout
+        // Arrange: a camera that delivered one frame and a short stale-frame timeout, on a clock that the test moves
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
-        using var registry = new CameraRegistry(source);
+        using var registry = new CameraRegistry(source, time);
         var options = new CameraOpenOptions
         {
             WarmUp = TimeSpan.Zero,
             StaleFrameTimeout = TimeSpan.FromMilliseconds(50)
         };
-        var opened = registry.GetOrOpen("0", options);
+        registry.GetOrOpen("0", options);
         source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 100, 1));
 
-        // Act: wait until the frame is older than the timeout
-        await WaitUntilAsync(() => opened.Session.LastFrameAge > TimeSpan.FromMilliseconds(100));
+        // Act: let the frame become older than the timeout
+        time.Advance(TimeSpan.FromMilliseconds(100));
         var status = Assert.Single(registry.GetStatus());
 
         // Assert: stale
@@ -486,20 +492,6 @@ public class CameraRegistryTests
     {
         // Arrange / Act / Assert: no cameras can come from nothing
         Assert.Throws<ArgumentNullException>(() => new CameraRegistry(null!));
-    }
-
-    /// <summary>
-    ///     Waits until a condition holds.
-    /// </summary>
-    /// <param name="condition">The condition.</param>
-    /// <returns>A task that completes when the condition holds.</returns>
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        using var timeout = new CancellationTokenSource(Patience);
-        while (!condition())
-        {
-            await Task.Delay(10, timeout.Token);
-        }
     }
 
     /// <summary>

@@ -61,6 +61,7 @@ Evicting an old session again does not remove its replacement. Each scenario is 
 
 **CameraRegistry_GetStatus_StreamingCamera_ReportsOpenedAtFramesAndAge**,
 **CameraRegistry_GetStatus_NoFrameYet_StateStartingAndNoAge**, and
-**CameraRegistry_GetStatus_FramesStopped_StateStale**: A streaming camera shows its details and the state `streaming`, a
-camera without a frame is `starting` with no age, and a camera whose only frame is older than a short stale-frame
-timeout is `stale`. Each scenario is tested by the test of the same name.
+**CameraRegistry_GetStatus_FramesStopped_StateStale**: On a manual clock, a camera with delivered frames shows its
+details, the exact frame count and age, and the state `streaming`; a camera without a frame is `starting` with no age;
+and a camera whose only frame is older than a short stale-frame timeout is `stale`. Each scenario is tested by the test
+of the same name.

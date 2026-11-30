@@ -5,9 +5,11 @@
 `CameraSession` is verified with unit tests defined in `CameraSessionTests.cs`. The tests open a session through the
 opener with a hand-written camera source whose device the test drives by hand: the test delivers frames (small byte
 arrays that are never decoded, except in the two `CameraFrame` tests, which use a real JPEG), reports failures, and
-checks how often the device was disposed. Time-dependent behavior uses short real durations (a warm-up of a few hundred
-milliseconds, a stale-frame limit of 100 milliseconds) and event-based waits with a generous bound, so that a failure is
-a failed test and not a hung run; no test depends on how fast the machine is for its result.
+checks how often the device was disposed. The tests of the warm-up, of the age of a frame, and of stale frames open the
+session on a manual clock (the opener's internal time seam) and move it by hand, so they never wait for time to pass;
+only the first-frame timeout test uses a short real duration (100 milliseconds, for a camera that never delivers). Waits
+for events have a generous bound, so that a failure is a failed test and not a hung run; no test depends on how fast the
+machine is for its result.
 
 #### Test Environment
 
@@ -47,9 +49,10 @@ delivered, and the snapshot returns that frame. This scenario is tested by
 snapshot throws a timeout exception whose message names the camera. This scenario is tested by
 `CameraSession_Snapshot_NoFrame_ThrowsTimeout`.
 
-**CameraSession_Snapshot_WaitsThroughWarmUp_ThenReturnsFirstFrameAfterIt**: A camera that streams by itself is opened
-with a 300 millisecond warm-up; the first snapshot returns a frame and took at least about the warm-up. This scenario is
-tested by `CameraSession_Snapshot_WaitsThroughWarmUp_ThenReturnsFirstFrameAfterIt`.
+**CameraSession_Snapshot_WaitsThroughWarmUp_ThenReturnsFirstFrameAfterIt**: A snapshot is waiting on a session with a
+300 millisecond warm-up on a manual clock; a frame delivered inside the warm-up is not served, and the first frame after
+the clock passed the warm-up is. This scenario is tested by
+`CameraSession_Snapshot_WaitsThroughWarmUp_ThenReturnsFirstFrameAfterIt`.
 
 **CameraSession_Snapshot_DarkFramesBeforeWarmUp_ServesLaterFrame**: A frame delivered at once is inside the warm-up and
 is dropped; a frame delivered after the warm-up is served. This scenario is tested by
@@ -85,11 +88,12 @@ a frame becomes stale; the snapshot reports a disconnected camera. This scenario
 
 **CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst**: A session with a one-hour
 warm-up receives three frames that the warm-up discards; the frames are counted, no frame age is known, the session is
-not ready, and the open time is the time of the test. This scenario is tested by
+not ready, and the open time is the start time of the manual clock. This scenario is tested by
 `CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst`.
 
-**CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen**: Two frames are served; the age is known and
-the count is two; after disposal a late frame is not counted and the age is unknown. This scenario is tested by
+**CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen**: Two frames are served and the manual clock
+moves two seconds; the age is exactly two seconds and the count is two; after disposal a late frame is not counted and
+the age is unknown. This scenario is tested by
 `CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen`.
 
 **CameraFrame_ToImage_JpegFrame_ReturnsImageOfFrameSize** and **CameraFrame_ToImage_DamagedFrame_ThrowsInvalidData**: A

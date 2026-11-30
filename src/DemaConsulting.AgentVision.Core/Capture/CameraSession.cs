@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using System.Diagnostics;
 using System.Globalization;
 using DemaConsulting.AgentVision.Core.Cameras;
 
@@ -53,6 +52,12 @@ public sealed class CameraSession : IDisposable
     ///     The options the session was opened with.
     /// </summary>
     private readonly CameraOpenOptions _options;
+
+    /// <summary>
+    ///     The clock that measures the warm-up, the age of the frames, and the first-frame deadline. A test supplies
+    ///     one that it advances by hand, so that no test has to wait for time to pass.
+    /// </summary>
+    private readonly TimeProvider _time;
 
     /// <summary>
     ///     Signaled when a frame arrives, the device faults, or the session is disposed: everything that can
@@ -108,16 +113,18 @@ public sealed class CameraSession : IDisposable
     /// <param name="camera">The camera the session belongs to.</param>
     /// <param name="format">The format that was chosen for it.</param>
     /// <param name="options">The validated options the camera was opened with.</param>
+    /// <param name="timeProvider">The clock of the session: warm-up, frame age, and the first-frame deadline are measured with it.</param>
     /// <remarks>
     ///     Only <see cref="CameraOpener"/> creates sessions: it first creates the session so that the device
     ///     can be given the session's callbacks, then starts the device and calls <see cref="Start"/>.
     /// </remarks>
-    internal CameraSession(CameraInfo camera, CameraFormat format, CameraOpenOptions options)
+    internal CameraSession(CameraInfo camera, CameraFormat format, CameraOpenOptions options, TimeProvider timeProvider)
     {
         Camera = camera;
         Format = format;
         _options = options;
-        OpenedAt = DateTimeOffset.UtcNow;
+        _time = timeProvider;
+        OpenedAt = _time.GetUtcNow();
     }
 
     /// <summary>
@@ -262,8 +269,8 @@ public sealed class CameraSession : IDisposable
     internal void Start(IDisposable device)
     {
         _device = device;
-        _streamStartTimestamp = Stopwatch.GetTimestamp();
-        OpenedAt = DateTimeOffset.UtcNow;
+        _streamStartTimestamp = _time.GetTimestamp();
+        OpenedAt = _time.GetUtcNow();
         _streaming = true;
     }
 
@@ -297,7 +304,7 @@ public sealed class CameraSession : IDisposable
         }
 
         // Frames inside the warm-up are discarded: they are the dark and unfocused ones
-        if (Stopwatch.GetElapsedTime(_streamStartTimestamp) < _options.WarmUp)
+        if (_time.GetElapsedTime(_streamStartTimestamp) < _options.WarmUp)
         {
             return;
         }
@@ -305,7 +312,7 @@ public sealed class CameraSession : IDisposable
         // Publish the frame as the latest one and wake a snapshot that waits for the first frame
         Interlocked.Exchange(
             ref _latest,
-            new CameraFrame(frame.FrameIndex, frame.Data, Stopwatch.GetTimestamp(), DateTimeOffset.UtcNow));
+            new CameraFrame(frame.FrameIndex, frame.Data, _time.GetTimestamp(), _time.GetUtcNow(), _time));
         _wakeUp.Set();
     }
 
@@ -343,7 +350,7 @@ public sealed class CameraSession : IDisposable
         var allowed = _options.WarmUp + _options.FirstFrameTimeout;
         while (true)
         {
-            var remaining = allowed - Stopwatch.GetElapsedTime(_streamStartTimestamp);
+            var remaining = allowed - _time.GetElapsedTime(_streamStartTimestamp);
             if (remaining > TimeSpan.Zero)
             {
                 // Wait on the event: it is set by a frame, a failure, or disposal, so no polling is needed
@@ -360,7 +367,7 @@ public sealed class CameraSession : IDisposable
             }
 
             // No frame and no time left: the camera never delivered one after the warm-up
-            if (allowed - Stopwatch.GetElapsedTime(_streamStartTimestamp) <= TimeSpan.Zero)
+            if (allowed - _time.GetElapsedTime(_streamStartTimestamp) <= TimeSpan.Zero)
             {
                 throw new CameraTimeoutException(
                     $"Camera '{Camera.Name}' delivered no frame within {Seconds(_options.FirstFrameTimeout)} seconds " +

@@ -106,6 +106,11 @@ internal sealed class CameraRegistry : IDisposable
     private readonly ICameraSource _source;
 
     /// <summary>
+    ///     The clock that the opened sessions measure time with.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
     ///     Protects <see cref="_entries"/>, <see cref="_cameras"/>, and <see cref="_closed"/>. Never held while a
     ///     camera is opened or closed.
     /// </summary>
@@ -133,9 +138,24 @@ internal sealed class CameraRegistry : IDisposable
     /// <param name="source">The source that lists and opens the cameras. Must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
     public CameraRegistry(ICameraSource source)
+        : this(source, TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="CameraRegistry"/> class whose sessions measure time with the given
+    ///     clock.
+    /// </summary>
+    /// <param name="source">The source that lists and opens the cameras. Must not be null.</param>
+    /// <param name="timeProvider">The clock of the sessions. Must not be null.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <remarks>The clock is the seam that lets a test advance time by hand; the public constructor uses the system clock.</remarks>
+    internal CameraRegistry(ICameraSource source, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         _source = source;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -186,7 +206,7 @@ internal sealed class CameraRegistry : IDisposable
             }
 
             options.Validate(nameof(options));
-            var session = new CameraOpener(_source).Open(camera, options);
+            var session = new CameraOpener(_source, _timeProvider).Open(camera, options);
             entry.Options = options;
             entry.Session = session;
             return new OpenedCamera(session, index, AlreadyOpen: false);

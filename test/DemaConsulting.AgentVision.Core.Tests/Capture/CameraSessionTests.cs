@@ -28,8 +28,8 @@ namespace DemaConsulting.AgentVision.Core.Tests.Capture;
 ///     warm-up, thread safety, closing, and device failures.
 /// </summary>
 /// <remarks>
-///     The tests drive a fake device by hand. Waits use events and generous bounds; the only sleeps are those
-///     that let a short warm-up or stale-frame limit pass, and no test depends on how fast the machine is.
+///     The tests drive a fake device by hand. Waits use events and generous bounds, and the tests of the warm-up and
+///     of stale frames move a manual clock instead of sleeping, so no test depends on how fast the machine is.
 /// </remarks>
 public class CameraSessionTests
 {
@@ -143,17 +143,18 @@ public class CameraSessionTests
     ///     Test that frames inside the warm-up are never served, and a later frame is.
     /// </summary>
     [Fact]
-    public async Task CameraSession_Snapshot_DarkFramesBeforeWarmUp_ServesLaterFrame()
+    public void CameraSession_Snapshot_DarkFramesBeforeWarmUp_ServesLaterFrame()
     {
-        // Arrange: a session with a 400 ms warm-up that receives a "dark" frame at once
+        // Arrange: a session with a 400 ms warm-up on a clock that the test moves, that receives a "dark" frame at once
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
         var options = new CameraOpenOptions { WarmUp = TimeSpan.FromMilliseconds(400), FirstFrameTimeout = TimeSpan.FromSeconds(10) };
-        using var session = TestCameras.Open(source, options);
+        using var session = TestCameras.Open(source, options, time);
         source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
         Assert.False(session.IsReady);
 
         // Act: let the warm-up pass, deliver a "bright" frame, and take a snapshot
-        await Task.Delay(600, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMilliseconds(400));
         source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
         var frame = session.Snapshot();
 
@@ -165,20 +166,27 @@ public class CameraSessionTests
     ///     Test that the first snapshot waits for the warm-up and the first frame after it.
     /// </summary>
     [Fact]
-    public void CameraSession_Snapshot_WaitsThroughWarmUp_ThenReturnsFirstFrameAfterIt()
+    public async Task CameraSession_Snapshot_WaitsThroughWarmUp_ThenReturnsFirstFrameAfterIt()
     {
-        // Arrange: a session with a 300 ms warm-up, whose camera streams frames until the session closes
-        var source = TestCameras.StreamingSource();
+        // Arrange: a session with a 300 ms warm-up on a clock that the test moves, and a snapshot that waits for the frame
+        var time = new ManualTimeProvider();
+        var source = TestCameras.Source();
         var options = new CameraOpenOptions { WarmUp = TimeSpan.FromMilliseconds(300), FirstFrameTimeout = TimeSpan.FromSeconds(10) };
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        using var session = TestCameras.Open(source, options);
+        using var session = TestCameras.Open(source, options, time);
+        var waiting = Task.Factory.StartNew(
+            session.Snapshot,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
 
-        // Act: take a snapshot at once
-        var frame = session.Snapshot();
+        // Act: deliver a frame inside the warm-up, let the warm-up pass, and deliver the next frame
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
+        time.Advance(TimeSpan.FromMilliseconds(300));
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
+        var frame = await waiting.WaitAsync(Patience, TestContext.Current.CancellationToken);
 
-        // Assert: a frame is returned, and it arrived no earlier than the warm-up after the start
-        Assert.True(started.Elapsed >= TimeSpan.FromMilliseconds(250), "the snapshot must wait for the warm-up");
-        Assert.NotNull(frame);
+        // Assert: the frame from inside the warm-up was not served, the first one after it was
+        Assert.Equal(2, frame.Sequence);
     }
 
     /// <summary>
@@ -339,16 +347,17 @@ public class CameraSessionTests
     ///     Test that a camera that stops delivering frames is reported as disconnected after the stale limit.
     /// </summary>
     [Fact]
-    public async Task CameraSession_Snapshot_FramesStop_ThrowsDisconnectedAfterStaleTimeout()
+    public void CameraSession_Snapshot_FramesStop_ThrowsDisconnectedAfterStaleTimeout()
     {
-        // Arrange: a session that treats a frame older than 100 ms as stale, with one frame
+        // Arrange: a session that treats a frame older than 100 ms as stale, on a clock that the test moves, with one frame
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
         var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, StaleFrameTimeout = TimeSpan.FromMilliseconds(100) };
-        using var session = TestCameras.Open(source, options);
+        using var session = TestCameras.Open(source, options, time);
         source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
 
         // Act: let the frame become stale
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMilliseconds(300));
 
         // Assert: the snapshot reports a disconnected camera instead of serving the old frame
         var exception = Assert.Throws<CameraDisconnectedException>(session.Snapshot);
@@ -399,11 +408,11 @@ public class CameraSessionTests
     [Fact]
     public void CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst()
     {
-        // Arrange: a session with a long warm-up, so that the first frames are discarded
-        var before = DateTimeOffset.UtcNow;
+        // Arrange: a session with a long warm-up, so that the first frames are discarded, on a clock that the test moves
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
         var options = new CameraOpenOptions { WarmUp = TimeSpan.FromHours(1) };
-        using var session = new CameraOpener(source).Open("0", options);
+        using var session = new CameraOpener(source, time).Open("0", options);
 
         // Act: deliver three frames that the warm-up discards
         foreach (var index in new long[] { 1, 2, 3 })
@@ -411,11 +420,11 @@ public class CameraSessionTests
             source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(index));
         }
 
-        // Assert: the frames are counted, no frame is served yet, and the camera was opened just now
+        // Assert: the frames are counted, no frame is served yet, and the camera was opened at the start time
         Assert.Equal(3, session.FramesReceived);
         Assert.Null(session.LastFrameAge);
         Assert.False(session.IsReady);
-        Assert.True(session.OpenedAt >= before && session.OpenedAt <= DateTimeOffset.UtcNow);
+        Assert.Equal(ManualTimeProvider.Start, session.OpenedAt);
     }
 
     /// <summary>
@@ -425,11 +434,13 @@ public class CameraSessionTests
     [Fact]
     public void CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen()
     {
-        // Arrange: a session without warm-up that received two frames
+        // Arrange: a session without warm-up that received two frames, on a clock that the test moves
+        var time = new ManualTimeProvider();
         var source = TestCameras.Source();
-        var session = TestCameras.Open(source);
+        var session = TestCameras.Open(source, timeProvider: time);
         source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
         source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
+        time.Advance(TimeSpan.FromSeconds(2));
 
         // Act: read the statistics, dispose, and deliver a late frame
         var age = session.LastFrameAge;
@@ -437,9 +448,8 @@ public class CameraSessionTests
         session.Dispose();
         source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(3));
 
-        // Assert: the age was known and small, the count was two, and neither moved after the disposal
-        Assert.NotNull(age);
-        Assert.True(age >= TimeSpan.Zero);
+        // Assert: the age was the time since the latest frame, the count was two, and neither moved after the disposal
+        Assert.Equal(TimeSpan.FromSeconds(2), age);
         Assert.Equal(2, frames);
         Assert.Equal(2, session.FramesReceived);
         Assert.Null(session.LastFrameAge);

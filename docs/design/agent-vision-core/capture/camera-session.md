@@ -18,6 +18,8 @@ derived exceptions.
 - **device** (`IDisposable?`): the handle that stops the device, set when streaming starts.
 - **streamStartTimestamp** (long) and **streaming** (volatile bool): the monotonic timestamp at which streaming
   started, valid once the flag is set. Frames before the flag are warm-up.
+- **time** (`TimeProvider`): the clock for the warm-up, the age of the frames, and the first-frame deadline. It is the
+  system clock unless the opener was given another one; only tests do that, to advance time without waiting.
 - **disposed** (int): zero while open, one after disposal; changed only with an interlocked exchange.
 - **framesReceived** (long): the number of frames the device delivered while the session was open, warm-up frames
   included; incremented with an interlocked operation by the device thread and read with an interlocked read.

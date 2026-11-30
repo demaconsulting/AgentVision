@@ -36,7 +36,8 @@ the same name.
 **DaemonRequestHandler_Handle_Open_AlreadyOpen_ReportsExistingFormatAndIgnoresOptions**, and
 **DaemonRequestHandler_Handle_Open_DeviceFaultsBeforeFirstFrame_ClosesAndReportsDisconnected**: A new camera is open and
 streaming when the answer arrives; asking again for another size reports the first format with no second device; a
-device that fails before its first frame is closed and reported as disconnected. Each scenario is tested by the test of
+device that fails before its first frame (the fake source reports the failure while the device opens) is closed and
+reported as disconnected. Each scenario is tested by the test of
 the same name.
 
 **DaemonRequestHandler_Handle_Close_OneCamera_ClosesItAndRejectsNotOpen**,

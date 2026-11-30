@@ -61,8 +61,9 @@ and by a name in other letter case; all three devices belong to that camera. Thi
 once with a request for 1280x720 and once without a request; the source receives 1280x720 and 1920x1080. This scenario
 is tested by `CaptureSubsystem_FormatSelection_RequestAndDefault_PassChosenFormatToSource`.
 
-**CaptureSubsystem_WarmUp_FramesBeforeWarmUp_AreNotServed**: A camera with a short warm-up delivers a dark frame at
-once and a bright frame after the warm-up; the snapshot is the bright frame. This scenario is tested by
+**CaptureSubsystem_WarmUp_FramesBeforeWarmUp_AreNotServed**: A camera with a short warm-up on a manual clock delivers a
+dark frame at once and a bright frame after the clock passed the warm-up; the snapshot is the bright frame. This
+scenario is tested by
 `CaptureSubsystem_WarmUp_FramesBeforeWarmUp_AreNotServed`.
 
 **CaptureSubsystem_Independence_TwoSessions_CloseOneKeepsOther**: Two cameras are open; the first is closed; its
@@ -84,8 +85,9 @@ camera that delivers no frame, and a camera that reports a failure give `CameraN
 **CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses**: The snapper opens a streaming camera once, saves a cropped PNG of
 the cropped size, and closes the camera. This scenario is tested by `CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses`.
 
-**CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported**: A camera streams by itself; after the first
-snapshot a few frames have been counted, the latest frame is fresh, and the open time is not before the test started.
+**CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported**: A camera delivers three frames on a manual
+clock; after the first snapshot the three frames have been counted, the age of the latest frame is exactly the time that
+the clock moved, and the open time is the start time of the clock.
 This scenario is tested by `CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported`.
 
 **CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot**: A one-shot snapshot and the shared validation,
