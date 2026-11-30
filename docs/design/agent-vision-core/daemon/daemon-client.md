@@ -27,7 +27,9 @@ directory.
 
 **Send** (private): Runs the exchange. Step 1: when no process holds the lock of the endpoint, throw
 `DaemonNotRunningException` at once (a connection to a stale socket would wait for the whole timeout). Step 2: connect
-within the connect timeout. Step 3: write the request line and read the response line within the response timeout.
+within the connect timeout (a blocking connect on the calling thread, because the asynchronous connect of the pipe class
+runs the same blocking wait on a thread-pool thread, which many concurrent clients would exhaust). Step 3: write the
+request line and read the response line within the response timeout.
 Step 4: interpret the answer.
 
 **Interpret** (private): For `ping` and `shutdown` an answer of another version is accepted from its envelope alone (the

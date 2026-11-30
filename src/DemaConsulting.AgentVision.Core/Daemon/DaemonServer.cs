@@ -467,8 +467,15 @@ public sealed class DaemonServer
             return DaemonResponse.Failure(DaemonErrorKind.InvalidRequest, exception.Message);
         }
 
-        // Step 3: handle it on a thread of its own, because a snap can wait for a camera to open
-        return await Task.Run(() => handler.Handle(request)).ConfigureAwait(false);
+        // Step 3: handle it on a thread of its own, because a snap can wait for a camera to open. A dedicated thread
+        // and not a pool thread: waiting requests must never take the pool threads that the accept loop and the
+        // other connections need, or a few concurrent snaps would stall every client on a machine with few cores.
+        return await Task.Factory.StartNew(
+                () => handler.Handle(request),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

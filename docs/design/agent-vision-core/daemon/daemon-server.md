@@ -46,11 +46,12 @@ of failures in a row restarts with every client that connects. After 20 failures
 the loop gives up, the registry is shut down as in every case, and `RunAsync` throws an `IOException`, so the process
 ends with the reason in its log instead of holding cameras for nobody.
 
-**Serve a connection**: Reads one line within the request timeout (a client that sends nothing is dropped), parses it
-(a malformed or too long line is answered with `invalidRequest`), handles it on a thread-pool thread, writes the answer
-within the request timeout, and closes the pipe. When the handler reports that a shutdown was requested, the stop signal
-is set after the answer was written, whatever happened to the connection. Exceptions of a connection are logged and end
-that connection only.
+**Serve a connection**: Reads one line within the request timeout (a client that sends nothing is dropped), parses it (a
+malformed or too long line is answered with `invalidRequest`), handles it on a dedicated long-running thread (a request
+can wait for a camera, and waiting requests must not take the thread-pool threads that the accept loop and the other
+connections need), writes the answer within the request timeout, and closes the pipe. When the handler reports that a
+shutdown was requested, the stop signal is set after the answer was written, whatever happened to the connection.
+Exceptions of a connection are logged and end that connection only.
 
 #### Error Handling
 

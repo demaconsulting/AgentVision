@@ -307,20 +307,18 @@ public sealed class DaemonClient
     /// <param name="request">The request.</param>
     /// <param name="responseTimeout">How long to wait for the answer.</param>
     /// <returns>The response, which has <see cref="DaemonResponse.Ok"/> set.</returns>
-    private DaemonResponse Send(DaemonRequest request, TimeSpan responseTimeout) =>
-        SendAsync(request, responseTimeout).GetAwaiter().GetResult();
-
-    /// <summary>
-    ///     Connects, sends one request, and reads one response.
-    /// </summary>
-    /// <param name="request">The request.</param>
-    /// <param name="responseTimeout">How long to wait for the answer.</param>
-    /// <returns>The response, which has <see cref="DaemonResponse.Ok"/> set.</returns>
     /// <exception cref="DaemonNotRunningException">Thrown when the lock file shows no daemon.</exception>
     /// <exception cref="DaemonException">Thrown when connecting or reading fails or times out.</exception>
     /// <exception cref="DaemonProtocolException">Thrown when the answer cannot be understood or has another version.</exception>
     /// <exception cref="DaemonRequestException">Thrown when the daemon reports a failure.</exception>
-    private async Task<DaemonResponse> SendAsync(DaemonRequest request, TimeSpan responseTimeout)
+    /// <remarks>
+    ///     The connect blocks the calling thread itself. <c>NamedPipeClientStream.ConnectAsync</c> is no real
+    ///     asynchronous operation on Windows: it runs the blocking connect on a thread-pool thread. Many clients that
+    ///     connect at once (agents calling the tool concurrently, or a host that uses the client from many tasks) would
+    ///     then occupy the pool for up to the connect timeout, and a process that also hosts the daemon would starve the
+    ///     accept loop that they wait for.
+    /// </remarks>
+    private DaemonResponse Send(DaemonRequest request, TimeSpan responseTimeout)
     {
         // Step 1: without a lock holder there is no daemon, and a leftover pipe must not be waited for
         if (!_endpoint.IsDaemonLockHeld())
@@ -333,10 +331,9 @@ public sealed class DaemonClient
         using var pipe = new NamedPipeClientStream(".", _endpoint.PipeName, PipeDirection.InOut, ClientPipeOptions);
         try
         {
-            using var connectTimeout = new CancellationTokenSource(_options.ConnectTimeout);
-            await pipe.ConnectAsync(connectTimeout.Token).ConfigureAwait(false);
+            pipe.Connect((int)Math.Min(int.MaxValue, Math.Ceiling(_options.ConnectTimeout.TotalMilliseconds)));
         }
-        catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
+        catch (TimeoutException exception)
         {
             throw new DaemonException(
                 $"The AgentVision daemon did not accept the connection within {Seconds(_options.ConnectTimeout)} seconds. " +
@@ -352,9 +349,7 @@ public sealed class DaemonClient
         string? line;
         try
         {
-            using var timeout = new CancellationTokenSource(responseTimeout);
-            await DaemonProtocol.WriteLineAsync(pipe, DaemonProtocol.Serialize(request), timeout.Token).ConfigureAwait(false);
-            line = await DaemonProtocol.ReadLineAsync(pipe, timeout.Token).ConfigureAwait(false);
+            line = ExchangeAsync(pipe, request, responseTimeout).GetAwaiter().GetResult();
         }
         catch (OperationCanceledException exception)
         {
@@ -371,6 +366,22 @@ public sealed class DaemonClient
 
         // Step 4: understand the answer
         return Interpret(request, line);
+    }
+
+    /// <summary>
+    ///     Writes the request line to a connected pipe and reads the response line.
+    /// </summary>
+    /// <param name="pipe">The connected pipe.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="responseTimeout">How long the write and the read may take together.</param>
+    /// <returns>The response line, or <see langword="null"/> when the daemon closed the connection without one.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the timeout passes.</exception>
+    /// <exception cref="IOException">Thrown when the connection breaks.</exception>
+    private static async Task<string?> ExchangeAsync(NamedPipeClientStream pipe, DaemonRequest request, TimeSpan responseTimeout)
+    {
+        using var timeout = new CancellationTokenSource(responseTimeout);
+        await DaemonProtocol.WriteLineAsync(pipe, DaemonProtocol.Serialize(request), timeout.Token).ConfigureAwait(false);
+        return await DaemonProtocol.ReadLineAsync(pipe, timeout.Token).ConfigureAwait(false);
     }
 
     /// <summary>
