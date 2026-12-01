@@ -178,14 +178,15 @@ camera, which is a normal answer on servers and build agents.
 Cameras found: 1
 
 Camera 0: Integrated Webcam
-  Id:          MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#...
-  Backend:     MediaFoundation
   Backends:    MediaFoundation (preferred), DirectShow
-  Description: Integrated Webcam
-  Formats (2):
-    1920x1080  JPEG  30 fps
-    640x480    YUYV  30 fps
+  Best:        1920x1080 JPEG 30 fps (2 formats)
+
+Add --formats to list every format of each camera.
 ```
+
+The compact listing shows the index, the name, the backends, and the best resolution and frame rate of each camera;
+`agentvision cameras --formats` adds the identifier, the description, and every format
+(`Formats (2):` followed by `1920x1080  JPEG  30 fps` and so on).
 
 When no camera is found, the output is `No cameras found.` Windows can report one physical camera through several
 backends (Media Foundation, DirectShow, and Video for Windows). The tool lists the camera once, with its preferred
@@ -213,12 +214,13 @@ agentvision snap --camera 0 --output frame.png
 
 The tool opens the camera, discards the frames of the warm-up (1 second by default, because most cameras deliver dark
 frames at first), saves the next frame, closes the camera, prints one line such as
-`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720` (the size of the saved picture,
-the size of the full frame, and the part of the frame that the picture shows), and exits with code 0. When a daemon runs
-(see the Running the Daemon section), the command asks the daemon for the picture instead, and the camera stays open for
-the next one. The camera is the index that `agentvision cameras` prints, its name, or the `Id` of one of its backend
-entries; the name or the `Id` is the stable choice for scripts. The extension of the output file chooses the format:
-`.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing file is overwritten, and its folder must exist.
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720; camera opened for this snap`
+(the size of the saved picture, the size of the full frame, the part of the frame that the picture shows, and, when the
+snap had to open the camera, which is slow, that it did), and exits with code 0. Warnings follow the result lines. When
+a daemon runs (see the Running the Daemon section), the command asks the daemon for the picture instead, and the camera
+stays open for the next one. The camera is the index that `agentvision cameras` prints, its name, or the `Id` of one of
+its backend entries; the name or the `Id` is the stable choice for scripts. The extension of the output file chooses the
+format: `.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing file is overwritten, and its folder must exist.
 
 | Option | Description |
 | --- | --- |
@@ -486,7 +488,9 @@ Console.WriteLine($"{focus.Width}x{focus.Height} of the {focus.SourceWidth}x{foc
 
 `ImageRegion.FromPixels`, `FromFractions`, and `FromCells` name a region, `ImageScale.FromMaxSize` and `FromFactor` a
 scale, and `ImageGrid` the grid (default 8 columns by 6 rows); `DaemonClient.Snap` accepts the same request and gives
-the same result. `CameraFrame.Save(path, options)` does the same for a frame of an open camera in one call.
+the same result. `CameraFrame.Save(path, options)` does the same for a frame of an open camera in one call, and
+`CameraFrame.SaveAll` saves several pictures of one frame (each with its own options) from a single decode; the
+`SavedImageInfo` that they return has an `IsDark` flag.
 
 Disposing a session stops the camera deterministically. Failures are reported with documented exceptions
 (`CameraNotFoundException`, `CameraOpenException`, `CameraTimeoutException`, and `CameraDisconnectedException`, all
@@ -516,7 +520,7 @@ pwsh ./build.ps1 -All -Hardware
 | `open` | Open a camera in the daemon (`--camera`, and optionally the capture options and `--warmup`) |
 | `close` | Close one camera (`--camera`) or every camera (`--all`) in the daemon |
 | `snap` | Save one picture of a camera to a file; see the Saving a Picture section |
-| `cameras` | List the available cameras and the formats they support |
+| `cameras` | List the available cameras (compact; `--formats` lists every format of each) |
 | `help [topic]` | Display the built-in help topics |
 
 | Option | Description |
@@ -533,7 +537,8 @@ The command options are an error without a command that accepts them: `snap` tak
 `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, `--grid-size`,
 `--capture-width`, `--capture-height`, `--fps`, and `--warmup`; `open` takes `--camera`, `--capture-width`,
 `--capture-height`, `--fps`, and `--warmup`;
-and `close` takes `--camera` or `--all`; `cameras` takes `--all-backends`. Every command takes `--json`. The environment
+and `close` takes `--camera` or `--all`; `cameras` takes `--all-backends` and `--formats`. Every command takes `--json`
+(once). The environment
 variable `AGENTVISION_INSTANCE` selects a separate daemon for
 every command that uses one.
 

@@ -109,11 +109,21 @@ agentvision cameras
 
 The command only looks at the devices; it does not start capturing from any of them, so it does not switch a camera on
 or disturb a program that is using it. The first line reports how many cameras were found, and each camera is then
-listed under its index, which is its position in the list:
+listed under its index, which is its position in the list, with a compact summary:
 
 ```text
 Cameras found: 1
 
+Camera 0: Integrated Webcam
+  Backends:    MediaFoundation (preferred), DirectShow
+  Best:        1920x1080 JPEG 30 fps (2 formats)
+
+Add --formats to list every format of each camera.
+```
+
+`agentvision cameras --formats` adds the details of each camera:
+
+```text
 Camera 0: Integrated Webcam
   Id:          MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#...
   Backend:     MediaFoundation
@@ -124,7 +134,8 @@ Camera 0: Integrated Webcam
     640x480    YUYV  30 fps
 ```
 
-Each camera shows:
+The summary shows the **Backends** that report the camera (the preferred one first) and the **Best** format: the
+largest picture and, at that size, the highest frame rate, with the number of formats. The detailed form adds:
 
 - **Id**: the stable identifier, made of the backend and the identity the backend gives the device. Use it, not
   the index, to refer to a camera, because the index can change when cameras are attached or removed.
@@ -198,7 +209,9 @@ agentvision snap --camera 0 --output frame.png
 The tool opens the camera, discards the frames of the warm-up, saves the next frame, closes the camera, and prints one
 line with the file, the size of the saved picture, the camera, the size of the full frame, and the region of the frame
 that the picture shows, such as
-`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720`. The exit code is 0. Without a
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720; camera opened for this snap`
+(the last part appears only when this snap had to open the camera, which is slow). Any warning is written after the
+result lines. The exit code is 0. Without a
 daemon, each call pays the start-up
 and warm-up time of the camera, which is a second or more; with a daemon (see *Running the Daemon*), only the first call
 for a camera does.
@@ -728,7 +741,7 @@ optional `ImageOutputOptions`, saves the result in the format that the extension
 ```csharp
 var saved = frame.Save("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true });
 Console.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}, region {saved.Region}");
-if (CameraImage.IsDark(saved.MeanBrightness))
+if (saved.IsDark)
 {
     Console.WriteLine("The picture is very dark.");
 }
@@ -736,8 +749,20 @@ if (CameraImage.IsDark(saved.MeanBrightness))
 
 A path or option mistake (an empty path, an unsupported extension, a grid with no columns) is refused before the frame
 is decoded, a region that does not fit the frame is refused with a message that names it, and an existing file is
-overwritten. `Save` decodes the frame each time: when several pictures are made from one frame, decode once with
-`ToImage()` and apply each set of options with `ImageOutputOptions.Apply`, as in the next section.
+overwritten. `Save` decodes the frame each time: to make several pictures of one frame with one decode, pass the paths
+and options together to `SaveAll`, which returns one `SavedImageInfo` for each:
+
+```csharp
+var views = frame.SaveAll(
+[
+    ("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+    ("detail.png", new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4") })
+]);
+```
+
+Every path and option is checked before the frame is decoded. Decode once with
+`ToImage()` and apply each set of options with `ImageOutputOptions.Apply` when the intermediate images are wanted, as in
+the next section.
 
 ### Cropping, Scaling, and Saving
 
@@ -1057,7 +1082,7 @@ Members besides `ok`, `command`, and `warnings`:
 
 - `cameras`: `allBackends`; `cameras[]` of `{index, name, description, id, backend, formats[], backends[]}`, each
   backend `{backend, id, description, preferred, formatCount}` (plus `formats[]` under `--all-backends`); `unusable[]`
-  (the entries that cannot be opened, listed only under `--all-backends`).
+  (the entries that cannot be opened, listed only under `--all-backends`, each with `formatCount` and `formats[]`).
 - `snap`: `cameras[]` of `{index, name, id, backend, format, openedNow, frame:{width, height, sequence, capturedAt}}`
   (one per camera used); `outputs[]` in `--output` order of `{path, fullPath, width, height, region, composite,
   meanBrightness, dark}`.
@@ -1119,6 +1144,7 @@ The options of the `snap`, `open`, and `close` commands are an error without a c
 | --- | --- | --- |
 | `--camera <camera>` | `snap`, `open`, `close` | Required by `snap`, `open`. Index, name, or `Id`; `snap`: `all` |
 | `--all-backends` | `cameras` | List every backend entry, not one entry for each physical camera |
+| `--formats` | `cameras` | List every format of each camera, not the compact summary |
 | `--all` | `close` | Close every open camera, instead of `--camera` |
 | `--json` | every command | Write one JSON object instead of text; see *JSON Output* |
 | `--output <file>` | `snap` | Required, repeatable. A picture file (`.png`, `.jpg`, `.jpeg`, `.bmp`) |
