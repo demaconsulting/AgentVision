@@ -741,15 +741,28 @@ internal sealed class Context : IDisposable
         /// <param name="index">Current index</param>
         /// <param name="description">Description of what's required</param>
         /// <returns>Argument value</returns>
+        /// <remarks>
+        ///     A value is missing when the arguments end or when the next token is itself an option (it starts with
+        ///     <c>--</c>, or is <c>-?</c>, <c>-h</c>, or <c>-v</c>): <c>--camera --output f.png</c> is a missing
+        ///     camera, not a camera named <c>--output</c>.
+        /// </remarks>
         private static string GetRequiredStringArgument(string arg, string[] args, int index, string description)
         {
-            if (index >= args.Length)
+            if (index >= args.Length || IsOptionToken(args[index]))
             {
                 throw new ArgumentException($"{arg} requires {description}", nameof(args));
             }
 
             return args[index];
         }
+
+        /// <summary>
+        ///     Determines whether a token is an option and so cannot be the value of the option before it.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <returns><see langword="true"/> for a token that starts with <c>--</c> or is <c>-?</c>, <c>-h</c>, or <c>-v</c>.</returns>
+        private static bool IsOptionToken(string token) =>
+            token.StartsWith("--", StringComparison.Ordinal) || token is "-?" or "-h" or "-v";
 
         /// <summary>
         ///     Gets a required integer argument value

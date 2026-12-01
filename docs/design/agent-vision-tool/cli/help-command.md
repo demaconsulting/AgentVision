@@ -34,7 +34,7 @@ the HelpCards build targets. The rules for writing them are in the *Help Cards* 
 `--max-size 640 --grid`, focus with `--cell C3:D4`, stop), the one-line snap without a daemon, the sizes that `snap`
 returns, how agents that share a machine set `AGENTVISION_INSTANCE` (bash and PowerShell), the cost of the first snap of
 a camera (several seconds, pre-warmed by `open`), and the quoting of comma lists, and ends with the installation. The
-`snap-output` card opens with the size rules: no output option gives the
+`snap-output` card opens with the size rules: `--output` is always required, no region, scale, or grid option gives the
 whole capture frame, a region without a scale gives full-resolution pixels, and cells follow the full-frame grid
 (8x6 on 3840x2160 is 480x360 per cell, so `C3:E5` is 1440x1080), and it states the trade-off of the high default capture
 resolution (full zoom detail, slower overviews). The `cameras` card also holds the rule for a camera name that several

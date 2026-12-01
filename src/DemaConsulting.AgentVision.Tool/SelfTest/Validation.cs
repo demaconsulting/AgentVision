@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Runtime.InteropServices;
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.Utilities;
 using DemaConsulting.TestResults.IO;
@@ -41,7 +42,21 @@ internal static class Validation
     ///     extension is unsupported, <c>context.WriteError</c> is also called, resulting in a
     ///     non-zero exit code.
     /// </remarks>
-    public static void Run(Context context)
+    public static void Run(Context context) => Run(context, null);
+
+    /// <summary>
+    ///     Runs self-validation tests with the cameras of a given source, and optionally writes results to a file.
+    /// </summary>
+    /// <param name="context">The context containing command line arguments and program state.</param>
+    /// <param name="cameraSource">
+    ///     The source of the cameras for the cameras test, or <see langword="null"/> for the cameras of the host.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="context"/> is null.</exception>
+    /// <remarks>
+    ///     This overload lets a test run the self-validation without camera hardware. The behavior is otherwise the
+    ///     same as <see cref="Run(Context)"/>.
+    /// </remarks>
+    public static void Run(Context context, ICameraSource? cameraSource)
     {
         // Validate input
         ArgumentNullException.ThrowIfNull(context);
@@ -58,7 +73,7 @@ internal static class Validation
         // Run core functionality tests
         RunVersionTest(context, testResults);
         RunHelpTest(context, testResults);
-        RunCamerasTest(context, testResults);
+        RunCamerasTest(context, testResults, cameraSource);
         var totalTests = testResults.Results.Count;
         var passedTests = testResults.Results.Count(t => t.Outcome == DemaConsulting.TestResults.TestOutcome.Passed);
         var failedTests = testResults.Results.Count(t => t.Outcome == DemaConsulting.TestResults.TestOutcome.Failed);
@@ -246,12 +261,16 @@ internal static class Validation
     /// </summary>
     /// <param name="context">The context for output.</param>
     /// <param name="testResults">The test results collection.</param>
+    /// <param name="cameraSource">The source of the cameras, or <see langword="null"/> for the cameras of the host.</param>
     /// <remarks>
     ///     The test passes with or without a camera: it proves that the command runs to completion, exits
     ///     with code 0, and reports either the cameras it found or that it found none. Passing therefore says
     ///     nothing about the presence of a camera, which a validation machine often lacks.
     /// </remarks>
-    private static void RunCamerasTest(Context context, DemaConsulting.TestResults.TestResults testResults)
+    private static void RunCamerasTest(
+        Context context,
+        DemaConsulting.TestResults.TestResults testResults,
+        ICameraSource? cameraSource)
     {
         var startTime = DateTime.UtcNow;
         var test = CreateTestResult("AgentVisionTool_CamerasList");
@@ -273,7 +292,7 @@ internal static class Validation
             int exitCode;
             using (var testContext = Context.Create([.. args]))
             {
-                Program.Run(testContext);
+                Program.Run(testContext, cameraSource);
                 exitCode = testContext.ExitCode;
             }
 

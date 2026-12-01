@@ -237,10 +237,10 @@ agentvision snap --camera 1 --output glance.png --max-size 640 --grid
 agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
 ```
 
-**What size do I get?** With no output option, the picture is the whole capture frame, such as 3840x2160 on a 4K camera.
-`--cell`, `--region`, and `--crop` without `--max-size` or `--scale` return **full-resolution pixels**. The cells follow
-the full-frame grid: on a 3840x2160 frame with the default 8x6 grid every cell is 480x360 pixels, so `C3:E5` (3x3 cells)
-is 1440x1080. Add `--max-size` or `--scale` to shrink the result.
+**What size do I get?** With no region, scale, or grid option (`--output` is always required), the picture is the whole
+capture frame, such as 3840x2160 on a 4K camera. `--cell`, `--region`, and `--crop` without `--max-size` or `--scale`
+return **full-resolution pixels**. The cells follow the full-frame grid: on a 3840x2160 frame with the default 8x6 grid
+every cell is 480x360 pixels, so `C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result.
 
 The grid always covers the **full frame**, whichever region and scale are chosen, so a cell has the same name and the
 same pixels in the glance and in the focus. Use the same `--grid-size` for both. Columns are letters from `A` at the

@@ -247,10 +247,27 @@ internal static class SnapCommand
     private static string DescribeConflict(Context context, string camera, DaemonSnapResult result, CameraFormat wanted)
     {
         var open = DescribeFormat(result.Camera.Format);
+        var typed = QuoteArgument(camera);
         return $"Camera {camera} is already open in {open}, so the capture options of this snap were ignored " +
                $"(they select {DescribeFormat(wanted)}); the picture was taken in the open format. The capture format " +
-               $"is decided when a camera is opened: run 'agentvision close --camera {camera}', then " +
-               $"'agentvision open --camera {camera}{DescribeCaptureOptions(context)}'.";
+               $"is decided when a camera is opened: run 'agentvision close --camera {typed}', then " +
+               $"'agentvision open --camera {typed}{DescribeCaptureOptions(context)}'.";
+    }
+
+    /// <summary>
+    ///     Quotes a command-line argument so that a suggested command can be copied and run.
+    /// </summary>
+    /// <param name="value">The argument as the user typed it, such as a camera name.</param>
+    /// <returns>
+    ///     The value unchanged when it has no whitespace and no double quote; otherwise the value in double quotes, with
+    ///     each embedded double quote escaped by a backslash. A double-quoted value is read as one argument by
+    ///     PowerShell, cmd, and POSIX shells alike, which is what a camera name with a space needs.
+    /// </returns>
+    internal static string QuoteArgument(string value)
+    {
+        // A plain value needs no quotes; anything with whitespace, and the empty string, gets them
+        var needsQuotes = value.Length == 0 || value.Any(c => char.IsWhiteSpace(c) || c == '"');
+        return needsQuotes ? $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\"" : value;
     }
 
     /// <summary>

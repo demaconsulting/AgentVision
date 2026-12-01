@@ -79,6 +79,44 @@ internal static class Runner
         string program,
         params string[] arguments)
     {
+        var exitCode = RunWithChannels(out var stdout, out var stderr, workingDirectory, environment, program, arguments);
+        output = stdout + stderr;
+        return exitCode;
+    }
+
+    /// <summary>
+    ///     Runs the specified program and captures its standard output and standard error separately, so that a test can
+    ///     assert which channel a message was written to.
+    /// </summary>
+    /// <param name="stdout">What the program wrote to its standard output.</param>
+    /// <param name="stderr">What the program wrote to its standard error.</param>
+    /// <param name="program">Program name or path.</param>
+    /// <param name="arguments">Program arguments.</param>
+    /// <returns>Program exit code.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when process fails to start.</exception>
+    public static int RunSeparate(out string stdout, out string stderr, string program, params string[] arguments) =>
+        RunWithChannels(out stdout, out stderr, null, null, program, arguments);
+
+    /// <summary>
+    ///     Runs the specified program with extra environment variables and captures its standard output and standard
+    ///     error separately.
+    /// </summary>
+    /// <param name="stdout">What the program wrote to its standard output.</param>
+    /// <param name="stderr">What the program wrote to its standard error.</param>
+    /// <param name="workingDirectory">Working directory for the process, or null for the current directory.</param>
+    /// <param name="environment">Environment variables to set for the process, or null for none.</param>
+    /// <param name="program">Program name or path.</param>
+    /// <param name="arguments">Program arguments.</param>
+    /// <returns>Program exit code.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when process fails to start.</exception>
+    public static int RunWithChannels(
+        out string stdout,
+        out string stderr,
+        string? workingDirectory,
+        IReadOnlyDictionary<string, string>? environment,
+        string program,
+        params string[] arguments)
+    {
         // Construct the start information
         var startInfo = new ProcessStartInfo(program)
         {
@@ -120,10 +158,9 @@ internal static class Runner
         // Wait for the process to exit
         process.WaitForExit();
 
-        // Combine stdout and stderr, save the output and return the exit code
-        var stdout = outputTask.GetAwaiter().GetResult();
-        var stderr = errorTask.GetAwaiter().GetResult();
-        output = stdout + stderr;
+        // Return what each channel received and the exit code
+        stdout = outputTask.GetAwaiter().GetResult();
+        stderr = errorTask.GetAwaiter().GetResult();
         return process.ExitCode;
     }
 }

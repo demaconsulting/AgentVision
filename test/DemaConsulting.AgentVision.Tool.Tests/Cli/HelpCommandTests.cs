@@ -174,7 +174,7 @@ public class HelpCommandTests
         Assert.Contains("every snap, also a small overview, decodes the **full frame**", snapOutput);
         Assert.Contains("makes every snap, overviews included, faster, at the cost of zoom detail", snapOutput);
 
-        // Assert: a name that several backends share picks the first, DirectShow is recommended on Windows and why
+        // Assert: a name that several backends share picks the first
         Assert.Contains("picks the first, `DirectShow`, and opens only it", snap);
         Assert.Contains("not an error", cameras);
         Assert.Contains("V4L2", cameras);
@@ -187,6 +187,43 @@ public class HelpCommandTests
         Assert.Contains("Camera off\" placeholder", cameras);
         Assert.Contains("privacy setting of the operating system", cameras);
         Assert.Contains("for dark pictures", snap);
+    }
+
+    /// <summary>
+    ///     Test that the cameras topic recommends the DirectShow entry on Windows and says why.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy()
+    {
+        // Act: print the topic, with the line wrapping of the output removed
+        var cameras = Flatten(PrintCard("cameras"));
+
+        // Assert: the recommendation and its rationale, a plain name picking the same entry everywhere
+        Assert.Contains("On Windows, prefer the `DirectShow` entry:", cameras);
+        Assert.Contains("a plain name already picks it", cameras);
+        Assert.Contains("the same name means the same entry in every command and every process", cameras);
+        Assert.Contains("never holds one physical camera through two entries", cameras);
+        Assert.Contains("Use one way of naming a camera for `open`, `snap`, and `close`", cameras);
+    }
+
+    /// <summary>
+    ///     Test that every topic that describes the snap size says that <c>--output</c> is required, and none claims
+    ///     that a snap can run without an output file.
+    /// </summary>
+    /// <param name="id">The id of the card.</param>
+    [Theory]
+    [InlineData("getting-started")]
+    [InlineData("snap")]
+    [InlineData("snap-output")]
+    public void HelpCommand_TryRun_SizeTopics_StateThatOutputIsRequired(string id)
+    {
+        // Act: print the topic, with the line wrapping of the output removed
+        var text = Flatten(PrintCard(id));
+
+        // Assert: the output file is always required, and the size rule is tied to the region, scale, and grid options
+        Assert.Contains("`--output` is always required", text);
+        Assert.Contains("With no region, scale, or grid option", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no output option", text, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

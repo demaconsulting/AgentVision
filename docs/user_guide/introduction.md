@@ -186,11 +186,11 @@ lists one physical camera under the same name for DirectShow and Media Foundatio
 described under *Listing Cameras*. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
-**What size do I get?** With no output option, the picture is the whole capture frame, such as 3840x2160 on a 4K camera.
-`--crop`, `--region`, and `--cell` without `--max-size` or `--scale` return **full-resolution pixels** of that part of
-the frame. Cells follow the full-frame grid: on 3840x2160 with the default 8x6 grid every cell is 480x360 pixels, so
-`C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result. A very dark picture is saved too,
-with a warning; see *Troubleshooting Pictures*.
+**What size do I get?** With no region, scale, or grid option (`--output` is always required), the picture is the whole
+capture frame, such as 3840x2160 on a 4K camera. `--crop`, `--region`, and `--cell` without `--max-size` or `--scale`
+return **full-resolution pixels** of that part of the frame. Cells follow the full-frame grid: on 3840x2160 with the
+default 8x6 grid every cell is 480x360 pixels, so `C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to
+shrink the result. A very dark picture is saved too, with a warning; see *Troubleshooting Pictures*.
 
 **Quote the comma lists.** PowerShell splits an unquoted comma list into separate arguments, so write
 `--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes; the quoted form is right in every shell. A
