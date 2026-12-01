@@ -156,3 +156,7 @@ Each scenario is tested by the test of the same name.
 **Hidden daemon argument**: The dispatch of `--daemon` would block the test process until the daemon stops, so it is
 verified through a real process by `AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly`, described
 in the *AgentVisionTool* verification design.
+
+**Program_Main_JsonWithInvalidArguments_WritesErrorObjectOnStdout**: `Main` with `snap --json --camera 0` (no output)
+writes one error object with the kind `invalidArguments` and the command `snap` on stdout, nothing on stderr, and
+returns 1. This scenario is tested by the test of the same name.

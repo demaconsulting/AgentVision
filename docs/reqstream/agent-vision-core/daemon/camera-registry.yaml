@@ -123,3 +123,13 @@ sections:
                 tests:
                   - CameraRegistry_Evict_FaultedSession_NextGetOrOpenOpensAgain
                   - CameraRegistry_Evict_ReplacedSession_KeepsTheNewSession
+
+              - id: AgentVisionCore-CameraRegistry-OpenSessions
+                title: >-
+                  The CameraRegistry shall list the sessions of the cameras that are open and have delivered a frame,
+                  in index order, without waiting for a camera that is still opening.
+                justification: |
+                  The picture of all cameras is made from the cameras that are open and ready, and must not stall on a
+                  camera that is still starting.
+                tests:
+                  - CameraRegistry_GetOpenSessions_TwoCamerasOneOpen_ListsOnlyTheOpenOneWithItsIndex

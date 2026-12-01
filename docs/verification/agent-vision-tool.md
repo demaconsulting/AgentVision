@@ -318,3 +318,12 @@ installed tool (`dotnet tool install`) and with `dotnet <dll>`:
    `open --camera 1 --capture-width 640 --capture-height 480` the next snap is 640x480. Opening two cameras with the
    default format on one hub may fail for the second one; the error then hints at the smaller capture format, and the
    smaller format opens both.
+
+**AgentVisionTool_Snap_SeveralOutputsAndAllCameras_ThroughTheProgram**: Over two fake cameras, `snap` with two outputs
+prints two lines and writes both files, and `snap --camera all` prints one line that names both cameras.
+**AgentVisionTool_SeveralOutputs_MisplacedAndCombinedOptions_AreRefused**: Run as a process, a cell before the first
+`--output`, and a cell with `--camera all`, exit 1 with the reason on stderr.
+**AgentVisionTool_Json_CommandsAndErrors_WriteOneObjectOnStdout**: Run as a process, `cameras --json` and
+`status --json` write one object each with `ok` true and the command, and `snap --json` without an output writes an
+error object of the kind `invalidArguments` on stdout; stderr is empty and the exit code is 0 or 1 as in text mode.
+Each scenario is tested by the test of the same name.

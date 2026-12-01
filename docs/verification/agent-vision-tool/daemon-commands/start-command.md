@@ -88,3 +88,7 @@ process, so it is verified at the system level by
 `AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt` and
 `AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon`, which are linked to the requirement
 `AgentVisionTool-System-DaemonDetached`.
+
+**StartCommand_Run_Json_ReportsTheRunningDaemonAsOneObject**: A scripted daemon that answers ping makes `start --json`
+write one object with `started` false and the process id and protocol of that daemon, without calling the spawner. This
+scenario is tested by the test of the same name.

@@ -176,3 +176,7 @@ user guide):
   dark blue screen with a crossed camera icon) when a privacy shutter or switch is closed, or after the operating
   system revoked camera access, and may deliver real frames only during the first moments. This is the behavior of the
   device or driver and not a defect of the library; the smoke tests only check that a picture decodes.
+
+**CaptureSubsystem_Snap_SeveralOutputsAndAllCameras_OneFrameAndOneLabeledPicture**: Two views of one camera are saved
+from one frame (two outputs, one frame reported), and then every camera is composed into one picture without a region,
+with every device closed. This scenario is tested by the test of the same name.

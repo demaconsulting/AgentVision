@@ -386,6 +386,56 @@ sections:
           - AgentVisionTool_Banner_CommandsPrintNoBanner
           - AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner
 
+      - id: AgentVisionTool-System-SeveralOutputs
+        title: >-
+          The tool shall save several pictures of one frame of a camera when the `snap` command is given several
+          `--output` files, each with its own region, scale, and grid options, which follow the `--output` they belong
+          to, and shall report one result line for each file.
+        tags: [system]
+        justification: |
+          An AI agent that glances at a room and then focuses on one shelf needs both pictures to show the same moment
+          and costs one command, not two. Options that follow their `--output` read like the picture they shape, and
+          the camera and capture options apply to the whole command, so the rule is unambiguous.
+        children:
+          - AgentVisionTool-Cli-SeveralOutputs
+          - AgentVisionTool-SnapCommand-SeveralOutputs
+        tests:
+          - AgentVisionTool_Snap_SeveralOutputsAndAllCameras_ThroughTheProgram
+          - AgentVisionTool_SeveralOutputs_MisplacedAndCombinedOptions_AreRefused
+
+      - id: AgentVisionTool-System-AllCameras
+        title: >-
+          The tool shall save one labeled picture that composes every camera when the `snap` command is given
+          `--camera all`, scaled as a whole by `--max-size` or `--scale`, and shall refuse a region or a grid for it.
+        tags: [system]
+        justification: |
+          One picture of every camera lets an agent see a whole room with one look. With the daemon the cameras that
+          are open in it are used, so the user decides what is in the picture; without it every camera is opened.
+        children:
+          - AgentVisionTool-SnapCommand-AllCameras
+        tests:
+          - AgentVisionTool_Snap_SeveralOutputsAndAllCameras_ThroughTheProgram
+          - AgentVisionTool_SeveralOutputs_MisplacedAndCombinedOptions_AreRefused
+
+      - id: AgentVisionTool-System-Json
+        title: >-
+          The tool shall write exactly one JSON object to standard output, with the result or with an error kind and
+          message, and with the warnings inside it, when the `cameras`, `snap`, `start`, `stop`, `status`, `open`, or
+          `close` command is given `--json`, and shall keep the exit code of the text mode.
+        tags: [system]
+        justification: |
+          A program that drives the tool needs a stable, documented result that it can parse, one stream to read, and
+          the same exit code as before. Putting the errors and the warnings in the object leaves nothing for it to
+          scrape from text.
+        children:
+          - AgentVisionTool-Cli-Json
+          - AgentVisionTool-SnapCommand-Json
+          - AgentVisionTool-CamerasCommand-Json
+          - AgentVisionTool-DaemonControlCommands-Json
+          - AgentVisionTool-StartCommand-Json
+        tests:
+          - AgentVisionTool_Json_CommandsAndErrors_WriteOneObjectOnStdout
+
       - id: AgentVisionTool-System-ResultAlias
         title: The tool shall accept `--result` as a legacy alias for `--results`.
         tags: [system]

@@ -280,7 +280,7 @@ no requested format; only one device was ever opened. This scenario is tested by
 `AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat`.
 
 **AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion**: Hand-written lines are sent to a daemon:
-a version 2 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
+a version 3 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
 status gets a protocol-version error in the same form. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion`.
 
@@ -290,7 +290,7 @@ did, the list is empty afterwards, and every device is disposed. This scenario i
 `AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork`.
 
 **AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon**: A daemon with an open camera
-is sent lines of version 7: ping is answered as the daemon with its own version 2, status is refused with a
+is sent lines of version 7: ping is answered as the daemon with its own version 3, status is refused with a
 protocol-version error, and shutdown is answered, after which the daemon stops with its camera disposed and the endpoint
 free. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon`.
@@ -310,3 +310,8 @@ still answers. This scenario is tested by
 stale lock file; a second daemon of the same endpoint steps aside and the first answers; after the first stops, a third
 daemon starts. This scenario is tested by
 `AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts`.
+
+**AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon**: Two views of one camera and
+the picture of all cameras are taken by the one-shot snapshot and through a daemon with both cameras open; each route
+reports one frame for the views, the detail files are the same bytes, and both cameras are labeled in the picture of
+both routes. This scenario is tested by the test of the same name.

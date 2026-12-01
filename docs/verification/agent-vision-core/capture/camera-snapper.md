@@ -129,3 +129,19 @@ entry, and the one device was disposed. This scenario is tested by
 **CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth**: Media Foundation opens but delivers no
 frame within the first-frame timeout; the snap uses DirectShow, and both devices were disposed. This scenario is tested
 by `CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth`.
+
+**CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame**: A camera whose every frame has another level is snapped
+with three outputs; one frame is reported, two outputs without options are the same bytes, and the scaled one is
+smaller. This scenario is tested by `CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame`.
+
+**CameraSnapper_Snap_BadOutputLists_AreRefusedBeforeOpen** and **CameraSnapper_Snap_OneBadOutput_WritesNoFile**: No
+output, 17 outputs, the same file twice, and one crop that does not fit are refused before the camera is opened and
+before a file is written. Each scenario is tested by the test of the same name.
+
+**CameraSnapper_Snap_AllCameras_ComposesEveryCameraIntoOnePicture**: Two cameras are composed into one picture with a
+scale, both are reported with their index, and both devices are disposed. This scenario is tested by
+`CameraSnapper_Snap_AllCameras_ComposesEveryCameraIntoOnePicture`.
+
+**CameraSnapper_Snap_AllCamerasWithRegionOrWithoutCameras_IsRefused**: A cell or a grid with `all` is refused before a
+camera is touched, and a source without cameras is a not-found error. This scenario is tested by
+`CameraSnapper_Snap_AllCamerasWithRegionOrWithoutCameras_IsRefused`.

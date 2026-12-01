@@ -94,3 +94,8 @@ neither option is refused. Each scenario is tested by the test of the same name.
 **DaemonControlCommands_Close_AllNoDaemon_SaysSoAndExitsZero**: `close --all` closes both cameras, a second run says
 that no camera was open, and without a daemon it says that no camera is open; all exit 0. Each scenario is tested by the
 test of the same name.
+
+**DaemonControlCommands_Run_JsonWithoutDaemon_ReportsNotRunning** and
+**DaemonControlCommands_Run_JsonOpenAndClose_ReportTheCamera**: With `--json`, `status`, `close --all`, and `stop`
+without a daemon are objects that say it is not running, and `open`, `status`, and `close` over a daemon name the
+camera. Each scenario is tested by the test of the same name.

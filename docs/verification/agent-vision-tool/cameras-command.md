@@ -62,3 +62,7 @@ is thrown. This scenario is tested by `CamerasCommand_Run_NullContext_ThrowsArgu
 **CamerasCommand_Run_NullEnumerator_ThrowsArgumentNullException**: A null enumerator is passed; an
 `ArgumentNullException` is thrown. This scenario is tested by
 `CamerasCommand_Run_NullEnumerator_ThrowsArgumentNullException`.
+
+**CamerasCommand_Run_Json_ListsCamerasWithIndexNameBackendsAndFormats**: Two cameras are listed with `--json` and with
+`--json --all-backends`; the object has the cameras in index order, each with its formats and backends. This scenario is
+tested by `CamerasCommand_Run_Json_ListsCamerasWithIndexNameBackendsAndFormats`.

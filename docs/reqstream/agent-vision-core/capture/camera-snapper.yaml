@@ -132,3 +132,29 @@ sections:
                 tests:
                   - CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt
                   - CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth
+
+              - id: AgentVisionCore-CameraSnapper-SeveralOutputs
+                title: >-
+                  The CameraSnapper shall save every file of a request, at most 16 with different paths, each with its
+                  own options, from one frame that is decoded once, shall report that one frame, and shall refuse a bad
+                  list or a bad output before a camera is opened and before any file is written.
+                justification: |
+                  Pictures that are made one after another from separate frames show different moments, and each extra
+                  open costs seconds. One frame guarantees that an overview and a detail agree, and checking every
+                  output first means that a mistake in the last one does not leave the first files behind.
+                tests:
+                  - CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame
+                  - CameraSnapper_Snap_BadOutputLists_AreRefusedBeforeOpen
+                  - CameraSnapper_Snap_OneBadOutput_WritesNoFile
+
+              - id: AgentVisionCore-CameraSnapper-AllCameras
+                title: >-
+                  The CameraSnapper shall, for the camera all, open every camera in turn, take one frame of each,
+                  compose the frames into one labeled picture for every file, apply the scale of the file to the whole
+                  picture, close every camera, and refuse a region or a grid.
+                justification: |
+                  One picture of every camera is what lets an agent look at a whole room at once. A region or a grid
+                  has no meaning for several cameras, so refusing it is clearer than guessing what it should apply to.
+                tests:
+                  - CameraSnapper_Snap_AllCameras_ComposesEveryCameraIntoOnePicture
+                  - CameraSnapper_Snap_AllCamerasWithRegionOrWithoutCameras_IsRefused

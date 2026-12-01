@@ -20,4 +20,7 @@ package AgentVisionCore_CameraSnapper {
     // The output options (region, scale, grid) are applied to the decoded frame by the image output pipeline.
     dependency CameraSnapperUsesImageOutput from CameraSnapper to AgentVisionCore_ImageOutput::ImageOutput;
     dependency CameraSnapperUsesCameraEnumerator from CameraSnapper to AgentVisionCore_CameraEnumerator::CameraEnumerator;
+
+    // The picture of all cameras is composed by the image montage.
+    dependency CameraSnapperUsesImageMontage from CameraSnapper to AgentVisionCore_ImageMontage::ImageMontage;
 }

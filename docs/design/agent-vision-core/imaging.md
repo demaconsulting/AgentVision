@@ -23,6 +23,8 @@ five units:
   (a longest side or a factor, never enlarging), and `ImageOutputOptions`, whose `Apply` runs **region, then scale, then
   grid** and returns a `RenderedImage`.
 - `GridOverlay` (internal) draws the lines and the outlined cell labels.
+- `ImageMontage` composes the pictures of several cameras into one labeled picture (`MontageTile`): a grid of tiles,
+  one scale for the whole picture, and a label on each tile.
 
 The subsystem keeps no state between calls and starts no thread. No CanvasNet type appears in a public signature, so a
 CanvasNet upgrade cannot break consumers.

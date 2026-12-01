@@ -302,3 +302,40 @@ sections:
                 tests:
                   - Context_Create_HiddenDaemonArgument_SetsDaemonHost
                   - Context_Create_DaemonArgumentWithCommand_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-SeveralOutputs
+                title: >-
+                  The Context shall bind the region, scale, and grid options to the `--output` before them, refuse one
+                  before the first `--output`, accept the camera, capture, and JSON options anywhere and refuse a
+                  repeat, refuse two options that exclude each other within one output (naming the output), the same
+                  file twice, and more than 16 files.
+                justification: |
+                  The simplest rule that cannot be misread is that a picture option belongs to the file it follows and
+                  an option of the whole snap belongs to none. Every mistake is found before a camera is touched.
+                tests:
+                  - Context_Create_SeveralOutputs_OptionsBelongToTheOutputBeforeThem
+                  - Context_Create_OptionBeforeFirstOutput_ThrowsAndGlobalOptionsMayStandAnywhere
+                  - Context_Create_RepeatedGlobalOption_ThrowsOnlyOnce
+                  - Context_Create_BadOutputs_AreRejectedWithTheOutputNamed
+
+              - id: AgentVisionTool-Context-AllCameras
+                title: >-
+                  The Context shall refuse a region or a grid option together with `--camera all` and shall accept the
+                  scale options.
+                justification: |
+                  A picture that shows every camera has no single frame to cut or to lay a grid on, while its size can
+                  still be chosen.
+                tests:
+                  - Context_Create_AllCamerasWithRegionOrGrid_ThrowsAndScaleIsAllowed
+
+              - id: AgentVisionTool-Context-Json
+                title: >-
+                  The Context shall accept `--json` only with the commands that write a result, shall write the result
+                  of a command as one JSON object on standard output, and shall collect the warnings of a command in
+                  the object instead of the error channel.
+                justification: |
+                  A flag that does nothing for a command would be a silent mistake, and a warning that went to the
+                  error channel would be text that a program has to scrape.
+                tests:
+                  - Context_Create_Json_AcceptedWithCommandsAndRejectedWithout
+                  - SnapCommand_Run_JsonDarkPicture_WarningIsInTheObjectAndNotOnStderr

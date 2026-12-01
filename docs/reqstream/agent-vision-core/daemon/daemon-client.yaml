@@ -132,3 +132,15 @@ sections:
                 tests:
                   - DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException
                   - DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException
+
+              - id: AgentVisionCore-DaemonClient-SeveralOutputs
+                title: >-
+                  The DaemonClient shall send the files of a snap, each with its own options, as one request, shall
+                  require absolute paths for all of them, and shall return the result in the type of the one-shot
+                  snapshot.
+                justification: |
+                  A caller should not need to know which route took the picture, so both give the same result type,
+                  and the daemon cannot resolve a relative path against the working directory of its caller.
+                tests:
+                  - DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers
+                  - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException

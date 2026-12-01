@@ -1,0 +1,49 @@
+---
+# ImageMontage Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ImageMontage unit of the Imaging subsystem
+# - The unit arranges tiles in a grid, scales the whole picture, resamples every tile once, and draws a label on each
+#   tile; the layout is a pure function of the tile sizes
+# - The CanvasNet requirement it depends on is linked as a child, so the evidence for the runtime OTS item traces to
+#   the requirement of the unit that uses it
+# - Unit requirements are validated by ImageMontageTests.cs, which uses synthetic pictures, so no camera hardware is
+#   needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Imaging Subsystem Requirements
+        sections:
+          - title: ImageMontage Unit Requirements
+            requirements:
+              - id: AgentVisionCore-ImageMontage-Layout
+                title: >-
+                  The ImageMontage shall arrange n tiles in ceil(sqrt(n)) columns, fit each tile into a cell as large as
+                  the largest tile with its aspect ratio kept and centered, apply the scale (a longest side, or a
+                  factor, by default a longest side of 1920) to the whole picture without enlarging it, and keep the
+                  picture within the size limit of the imaging library.
+                justification: |
+                  A grid that is as square as possible uses the picture best, a scale of the whole picture gives a
+                  predictable size, and three 4K cameras must not exceed what the imaging library can hold.
+                tests:
+                  - ImageMontage_ComputeLayout_Count_ArrangesInNearlySquareGrid
+                  - ImageMontage_ComputeLayout_Scale_ShapesTheWholePictureAndNeverEnlarges
+                  - ImageMontage_ComputeLayout_ManyLargeTiles_NeverExceedsImagingLimit
+                  - ImageMontage_ComputeLayout_SmallerTile_KeepsAspectAndIsCentered
+
+              - id: AgentVisionCore-ImageMontage-LabeledPicture
+                title: >-
+                  The ImageMontage shall resample each tile once to its final size, draw the label of each tile at its
+                  top-left corner in white outlined text on a translucent dark plate, shorten a label that is wider than
+                  its tile, measure the mean brightness before the labels are drawn, and refuse an empty list of tiles.
+                justification: |
+                  Resampling once keeps the pictures sharp and avoids a huge intermediate picture. The outline and the
+                  plate make a label readable on light and on dark scenes. Measuring first keeps the white letters from
+                  hiding a dark scene.
+                children:
+                  - AgentVision-OTS-CanvasNet-DrawText
+                  - AgentVision-OTS-CanvasNet-Resize
+                tests:
+                  - ImageMontage_Compose_TwoTiles_PaintsTilesAndLabels
+                  - ImageMontage_Compose_LongLabelAndNoTiles_ShortensAndRefuses

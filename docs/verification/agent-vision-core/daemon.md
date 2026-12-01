@@ -143,13 +143,13 @@ protocol-version error for status, an answer for ping, and an answer for shutdow
 scenario is tested by `DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown`.
 
 **DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe**: A daemon over a camera
-with a large and a small format has the large one open. A hand-written version 2 snap line with `captureWidth` 32 and
+with a large and a small format has the large one open. A hand-written version 3 snap line with `captureWidth` 32 and
 `captureHeight` 24 gets a success answer whose camera is the large format and whose `requestedFormat` is the small one;
 a hand-written version 1 snap line with the former `width` and `height` members is refused as another protocol version;
 only one device was opened. This scenario is tested by
 `DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe`.
 
-**DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe**: A hand-written version 2 snap line over the real
+**DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe**: A hand-written version 3 snap line over the real
 pipe to a daemon whose camera sees almost nothing gets a success answer that contains the member `meanBrightness`, whose
 value is very dark, and the file exists. This scenario is tested by
 `DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe`.
@@ -166,3 +166,11 @@ are available:
 3. Unplugging an open camera makes the next snap fail with the disconnected error or, after plugging it in again, work
    again, and the daemon keeps running.
 4. The second snap of a camera is much faster than the first, which opened it.
+5. With two cameras open, `snap --camera all --output room.png` composes both into one labeled picture; with none open
+   it fails with the hint, and `snap` with several `--output` files takes the same files as without the daemon.
+
+**DaemonSubsystem_Snap_SeveralOutputs_IdenticalToOneShotSnapshotWithOneFrame**: A glance and a focus are taken through a
+daemon and by the one-shot snapshot; the sizes, the regions, and the bytes are equal, and each route reports one frame.
+**DaemonSubsystem_Snap_AllCameras_UsesOpenCamerasAndReportsNoneOpen**: A snap of all with no camera open fails with the
+kind `noCameraOpen` and the hint; after both cameras are opened it composes both without opening one. Each scenario is
+tested by the test of the same name.

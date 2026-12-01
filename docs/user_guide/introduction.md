@@ -226,12 +226,43 @@ A large frame costs time and tokens that a first look does not need. Look at the
 labeled grid, and then ask for only the part that matters:
 
 ```bash
-# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names
-agentvision snap --camera 1 --output glance.png --max-size 640 --grid
-
-# Focus: only cells C3 to D4, at most 800 pixels on the long side
-agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names,
+# and focus: only cells C3 to D4, at most 800 pixels on the long side, both from the same frame
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid --output focus.png --cell C3:D4 --max-size 800
 ```
+
+### Several Pictures from One Frame
+
+`--output` can be given up to 16 times (with different files). The options `--crop`, `--region`, `--cell`, `--max-size`,
+`--scale`, `--grid`, and `--grid-size` belong to the `--output` **before** them, so the command above is "the glance,
+then the focus". An option of this kind before the first `--output` is an error
+(`--cell must come after the --output it applies to`), and so are two exclusive options in one output; the message names
+the output. `--camera`, the capture options (`--capture-width`, `--capture-height`, `--fps`, `--warmup`), and `--json`
+belong to the whole command: give each once, anywhere. All files are made from the **same captured frame**, which is
+decoded once, so they show the same moment, and the command prints one result line per file, in the order of the
+options; it works the same with and without the daemon. Every output is checked before the camera is touched, so a
+mistake in the last one writes no file.
+
+### All Cameras in One Picture
+
+`--camera all` composes the latest frame of every camera into **one labeled picture**:
+
+```bash
+agentvision open --camera 0
+agentvision open --camera 1
+agentvision snap --camera all --output room.png --max-size 1280
+```
+
+The tiles are laid out in `ceil(sqrt(n))` columns (two cameras side by side, three or four in a 2x2 grid), each fitted
+into a cell with its aspect ratio and centered on a dark background, and each labeled at its top-left corner with the
+number that `cameras` shows and the name of the camera (`1: Integrated Webcam`) in white text with a dark outline on a
+translucent plate, so that the label reads on light and on dark scenes. `--max-size` and `--scale` apply to the whole
+picture (without them the longer side is at most 1920 pixels; a picture is never enlarged and never larger than 8192
+pixels), and a region (`--crop`, `--region`, `--cell`) or a grid is refused. The brightness that the result reports is
+measured before the labels are drawn. **With the daemon** the picture shows the cameras that are open in it; with none
+open the command fails and tells you to `open` the cameras you want. **Without the daemon** `snap` opens every camera
+one after the other, which costs the start-up of each (several seconds per camera), and a camera that fails fails the
+command.
 
 The grid has 8 columns (letters `A` to `H`, from the left) and 6 rows (numbers `1` to `6`, from the top) unless
 `--grid-size` says otherwise, for example `--grid-size 4x3` (up to 26 by 26). It always covers the **full frame**, so a
@@ -510,7 +541,7 @@ The daemon is a local service of your account and is built to refuse everybody e
 - **Your rights.** The daemon runs with your rights and writes the files that you name in `--output`. Treat it like the
   tool itself: anything that can run commands as you can use it, and nothing else can.
 - **Versioned protocol.** The tool and the daemon exchange single JSON lines that carry a protocol version (currently
-  2). A request with another version is refused with a message that names both versions.
+  3). A request with another version is refused with a message that names both versions.
 - **One daemon per user and instance.** A lock file that the operating system releases when the process ends makes sure
   that only one daemon serves an endpoint, so a second `start` never takes over a running daemon.
 - **State folder.** The lock file `daemon.lock` and the log file `daemon.log` (with the instance name added, such as
@@ -758,25 +789,28 @@ closes the camera, also when something fails:
 
 ```csharp
 var snapper = new CameraSnapper();
-var result = snapper.Snap(new SnapRequest("0", "desk.jpg")
-{
+var result = snapper.Snap(new SnapRequest("0", "desk.jpg",
     // optional: select the region, scale it, and draw the grid (the whole frame as it is when not set)
-    Output = new ImageOutputOptions
+    new ImageOutputOptions
     {
         Region = ImageRegion.FromPixels(new CropRectangle(100, 50, 320, 240)),
         Scale = ImageScale.FromMaxSize(160)
-    }
-});
+    }));
 
-Console.WriteLine($"Saved {result.OutputPath} ({result.Width}x{result.Height}) from {result.Camera.Name}");
-Console.WriteLine($"frame {result.SourceWidth}x{result.SourceHeight}, region {result.Region}");
+var saved = result.Outputs[0];
+Console.WriteLine($"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {result.Frames[0].Camera.Name}");
+Console.WriteLine($"frame {saved.SourceWidth}x{saved.SourceHeight}, region {saved.Region}");
 ```
 
-Everything that can be checked without the camera (the file name and extension, the folder, the options, a cell against
-the grid, and a pixel crop against the size of the format that will be used) is checked before the camera is started.
-Fractions and cells are resolved against the frame that the camera really delivers. The result names the size of the
-picture, the size of the full frame, and the region of the frame that the picture shows. `DaemonClient.Snap` takes the
-same request and the daemon gives the same picture.
+Everything that can be checked without the camera (the file names and extensions, the folders, the options, a cell
+against the grid, and a pixel crop against the size of the format that will be used) is checked before the camera is
+started. Fractions and cells are resolved against the frame that the camera really delivers. A request can list several
+`SnapOutput` values (up to 16, each with its own path and options) that are all made from one frame, and the camera
+`"all"` composes every camera into one labeled picture (`ImageMontage`). The result names, for each file, the size of
+the picture, the size of the full frame, and the region of the frame that the picture shows (`null` for a composed
+picture), and in `Frames` the frame or frames used (the camera, its `Sequence`, and when it arrived).
+`DaemonClient.Snap` takes the same request and the daemon gives the same result. `CameraFrame.Save(path, options)` saves
+a frame of an open camera the same way, and `CameraEnumerator.Find` selects a camera with the rules of `cameras`.
 
 ### Several Cameras at Once
 
@@ -874,10 +908,11 @@ mistakes of the caller. Every message names the camera or the selector and says 
   Some laptop cameras deliver real frames only during the first moments and then stream a "camera off" picture; that is
   the behavior of the device or driver, not of AgentVision. The picture is not dark, so `MeanBrightness` does not
   flag it.
-- **The picture is very dark.** `SnapResult.MeanBrightness` (and `DaemonSnapResult.MeanBrightness`, and
-  `RenderedImage.MeanBrightness`) is the mean brightness from 0 to 1; `CameraImage.IsDark(value)` is true below 8% of
+- **The picture is very dark.** `SavedImageInfo.MeanBrightness` (also `RenderedImage.MeanBrightness`) is the mean
+  brightness from 0 to 1; `CameraImage.IsDark(value)` is true below 8% of
   full scale. A dark room, a closed privacy shutter, or a covered lens is the usual cause. The picture is saved as
-  usual; the tool prints a warning and keeps exit code 0, and a library caller decides for itself.
+  usual; the tool prints a warning (in the `warnings` of the JSON object with `--json`) and keeps exit code 0, and a
+  library caller decides for itself.
 - **Frames from a camera do not decode.** Many motion JPEG cameras omit the Huffman tables from their frames; the
   library inserts the standard tables, so those frames decode normally. A frame that is truly damaged raises an
   `InvalidDataException`.
@@ -1006,12 +1041,44 @@ Write output to a log file:
 agentvision --log output.log
 ```
 
+## JSON Output
+
+`--json` makes `cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close` write exactly **one JSON object on one
+line of standard output**, with camel-case names, no banner, and nothing on standard error. The exit code is the same as
+in text mode: 0 for success and 1 for an error. A program reads one stream and tests one exit code.
+
+Every object has `ok`, `command`, and `warnings` (an array of `{kind, message, output?}`; kinds are `darkPicture` and
+`captureFormatConflict`). **Errors are objects on standard output too**: `{"ok":false,"command":"snap","error":{"kind":
+"cameraNotFound","message":"..."},"warnings":[]}`, and so is a mistake in the arguments when `--json` is among them. The
+`kind` is stable: `invalidArguments`, `cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`,
+`noCameraOpen`, `daemonNotRunning`, `protocolVersion`, `daemon`, `io`, `image`, or `internal`.
+
+Members besides `ok`, `command`, and `warnings`:
+
+- `cameras`: `allBackends`; `cameras[]` of `{index, name, description, id, backend, formats[], backends[]}`, each
+  backend `{backend, id, description, preferred, formatCount}` (plus `formats[]` under `--all-backends`); `unusable[]`
+  (the entries that cannot be opened, listed only under `--all-backends`).
+- `snap`: `cameras[]` of `{index, name, id, backend, format, openedNow, frame:{width, height, sequence, capturedAt}}`
+  (one per camera used); `outputs[]` in `--output` order of `{path, fullPath, width, height, region, composite,
+  meanBrightness, dark}`.
+- `status`: `running`, `instance`, `processId`, `protocol`, `startedAt`, and `cameras[]` (a camera plus `openedAt`,
+  `framesReceived`, `lastFrameAgeSeconds`, `state`).
+- `open`: `camera`, `alreadyOpen`. `close`: `daemonRunning`, `closed[]`.
+- `start`: `started`, `instance`, `processId`, `protocol`, `startedAt`. `stop`: `wasRunning`, `instance`.
+
+The `region` of an output is `{x, y, width, height}` in pixels of the full frame (`null` for a picture of all cameras,
+which has `composite` true), and `meanBrightness` is 0 to 1, with `dark` true below 8%. Because all outputs of one
+camera come from one frame, `cameras[0].frame.sequence` names that frame once for all of them.
+`agentvision help json-output` shows the same schema. `--silent` hides the object too, and `--log` records it.
+
 ## Error Handling
 
 Unrecognized arguments, a command that is given twice, two different commands together, an option without a command
-that accepts it, a `snap` command without `--camera` or `--output`, an `open` command without `--camera`, a `close`
-command without exactly one of `--camera` and `--all`, and a missing or invalid option value cause the
-tool to print an error message to standard error and exit with a non-zero exit code. For example:
+that accepts it, a `snap` command without `--camera` or `--output`, a picture option before the first `--output`, a
+camera or capture option that is given twice, a region or grid with `--camera all`, an `open` command without
+`--camera`, a `close` command without exactly one of `--camera` and `--all`, and a missing or invalid option value cause
+the tool to print an error message to standard error and exit with a non-zero exit code (with `--json` the message is
+an error object on standard output). For example:
 
 ```text
 Error: Unsupported argument '--unknown'
@@ -1050,10 +1117,11 @@ The options of the `snap`, `open`, and `close` commands are an error without a c
 
 | Option | Commands | Description |
 | --- | --- | --- |
-| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The index, name, or an entry's `Id` |
+| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap`, `open`. Index, name, or `Id`; `snap`: `all` |
 | `--all-backends` | `cameras` | List every backend entry, not one entry for each physical camera |
 | `--all` | `close` | Close every open camera, instead of `--camera` |
-| `--output <file>` | `snap` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
+| `--json` | every command | Write one JSON object instead of text; see *JSON Output* |
+| `--output <file>` | `snap` | Required, repeatable. A picture file (`.png`, `.jpg`, `.jpeg`, `.bmp`) |
 | `--crop <x,y,w,h>` | `snap` | Keep only this region, in pixels of the full frame |
 | `--region <x,y,w,h>` | `snap` | Keep only this region, as fractions of the frame from 0 to 1 |
 | `--cell <c>`, `--cell <c>:<c>` | `snap` | Keep one grid cell such as `C3`, or a block of cells such as `C3:D4` |

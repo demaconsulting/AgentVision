@@ -199,3 +199,26 @@ sections:
                   purpose, which is to free the cameras.
                 tests:
                   - DaemonRequestHandler_Handle_Shutdown_ClosesCamerasAndRefusesNewWork
+
+              - id: AgentVisionCore-DaemonRequestHandler-SeveralOutputs
+                title: >-
+                  The DaemonRequestHandler shall save every file of a snap, each with its own options, from one frame of
+                  the camera, shall require absolute and valid paths and options for all of them before it opens a
+                  camera, and shall report the files and the one frame.
+                justification: |
+                  The daemon route must give the files of the one-shot route, from one frame, and a mistake in any
+                  output must not leave some files behind.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_SeveralOutputsAndAllCameras_OneFrameAndComposite
+
+              - id: AgentVisionCore-DaemonRequestHandler-AllCameras
+                title: >-
+                  The DaemonRequestHandler shall answer a snap of the camera all by composing the latest frame of every
+                  camera that is open into one labeled picture, and by an error of the kind that no camera is open,
+                  with the way to open cameras, when none is.
+                justification: |
+                  The daemon holds the cameras that the user chose to open, so those are the cameras of a picture of
+                  all. Opening every camera of the machine behind the user's back would be slow and surprising, and an
+                  empty picture would be useless, so the error says what to do.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_SeveralOutputsAndAllCameras_OneFrameAndComposite

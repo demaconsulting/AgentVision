@@ -124,3 +124,8 @@ the command and each option, the error output contains `not found`, and exit cod
 says that the daemon is not running, and exit code is 0; the arguments `["close", "--output", "f.png"]` are rejected
 with a message that names the `snap` command. This scenario is tested by
 `CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched`.
+
+**CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs**: `snap --json` with two outputs,
+each with its own option, is parsed by the context and run by the program over a fake camera; the outputs carry their
+own options, both files exist, and stdout holds one object with two outputs. This scenario is tested by the test of the
+same name.

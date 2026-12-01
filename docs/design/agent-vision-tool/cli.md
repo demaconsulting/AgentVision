@@ -8,7 +8,7 @@ The `Cli` subsystem is the boundary between the host environment's command-line 
 the tool's internal logic. It owns argument parsing, output channel management, and exit-code
 tracking. All other subsystems receive a `Context` object from this subsystem to read parsed
 flags and write output. It also answers the built-in `help` command. The `Cli` subsystem
-contains two units: `Context` and `HelpCommand`.
+contains three units: `Context`, `JsonOutput` (the schema of the `--json` result), and `HelpCommand`.
 
 ### Interfaces
 

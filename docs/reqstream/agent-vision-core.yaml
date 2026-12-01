@@ -371,7 +371,7 @@ sections:
 
       - id: AgentVisionCore-System-DaemonProtocol
         title: >-
-          The library shall let a client and the daemon talk through a versioned protocol (currently version 2) of one
+          The library shall let a client and the daemon talk through a versioned protocol (currently version 3) of one
           JSON line per request and per response, and shall refuse requests of another protocol version while still
           letting any version recognize and stop the daemon.
         tags: [system]
@@ -386,6 +386,39 @@ sections:
         tests:
           - AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion
           - AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon
+
+      - id: AgentVisionCore-System-SeveralOutputs
+        title: >-
+          The library shall make several picture files from one captured frame, each with its own region, scale, and
+          grid, in one call, with the same files whether the camera is opened by the call or is already open in the
+          daemon.
+        tags: [system]
+        justification: |
+          An agent that looks at a whole room and then at one shelf needs both pictures to show the same moment, and
+          pays the capture and decode of a frame once. One request that lists the files, with their own options,
+          guarantees the same frame by construction, and the daemon route must give the same files as the one-shot
+          route.
+        children:
+          - AgentVisionCore-Capture-SeveralOutputs
+          - AgentVisionCore-Daemon-SeveralOutputs
+        tests:
+          - AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon
+
+      - id: AgentVisionCore-System-AllCamerasPicture
+        title: >-
+          The library shall compose the latest frame of every camera into one labeled picture, arranged in a grid and
+          scaled as a whole, in one call and through the daemon, which uses the cameras that are open in it.
+        tags: [system]
+        justification: |
+          An agent that wants to see the whole room, through several cameras, should get one picture and one image
+          to look at, with each camera named by the number that selects it. The label must be readable on light and on
+          dark scenes, and the scale shapes the whole picture so that its size is predictable.
+        children:
+          - AgentVisionCore-Imaging-Montage
+          - AgentVisionCore-Capture-AllCameras
+          - AgentVisionCore-Daemon-AllCameras
+        tests:
+          - AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon
 
       - id: AgentVisionCore-System-DaemonSecurity
         title: >-

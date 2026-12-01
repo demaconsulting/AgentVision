@@ -243,3 +243,25 @@ sections:
               - AgentVisionCore-CameraSnapper-SharedSteps
             tests:
               - CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot
+
+          - id: AgentVisionCore-Capture-SeveralOutputs
+            title: >-
+              The Capture subsystem shall let one snapshot write several files, each with its own region, scale, and
+              grid, from one frame.
+            justification: |
+              A glance and a focus of the same moment, in one call, cost one start-up and one decode, and cannot
+              disagree about what the camera saw.
+            children:
+              - AgentVisionCore-CameraSnapper-SeveralOutputs
+            tests:
+              - CaptureSubsystem_Snap_SeveralOutputsAndAllCameras_OneFrameAndOneLabeledPicture
+
+          - id: AgentVisionCore-Capture-AllCameras
+            title: >-
+              The Capture subsystem shall let one snapshot compose every camera of the host into one labeled picture.
+            justification: |
+              One picture of every camera shows a room at once, with each camera named by the number that selects it.
+            children:
+              - AgentVisionCore-CameraSnapper-AllCameras
+            tests:
+              - CaptureSubsystem_Snap_SeveralOutputsAndAllCameras_OneFrameAndOneLabeledPicture

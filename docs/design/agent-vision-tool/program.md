@@ -26,11 +26,12 @@ locally.
 - *Preconditions*: None.
 - *Postconditions*: Exit code reflects whether any errors were reported during execution.
 
-First calls `HelpCommand.Default.TryRun(args, out exitCode)`. The `help` command is not an
-option, so `Context.Create` would reject it; when the help command answers, `Main` returns its
-exit code. Otherwise creates a `Context` using `Context.Create(args)`, calls `Run(context)`,
-and returns `context.ExitCode`. Catches `ArgumentException` and `InvalidOperationException` — writes
-`"Error: {message}"` to stderr and returns 1. Catches any other `Exception` — writes
+First calls `HelpCommand.Default.TryRun(args, out exitCode)`. The `help` command is not an option, so `Context.Create`
+would reject it; when the help command answers, `Main` returns its exit code. Otherwise creates a `Context` using
+`Context.Create(args)`, calls `Run(context)`, and returns `context.ExitCode`. Catches `ArgumentException` and
+`InvalidOperationException` — writes `"Error: {message}"` to stderr and returns 1; when `--json` is among the arguments
+(no context exists yet) it writes the JSON error object on stdout instead, with the kind `invalidArguments` and the
+first command word given (`ReportParseFailure`), and returns 1. Catches any other `Exception` — writes
 `"Unexpected error: {message}"` to stderr and re-throws so the runtime can record it.
 
 **Run**: Dispatches execution based on parsed flags.

@@ -36,6 +36,7 @@ This document covers the verification design for the following software items:
     - **ImageGrid** — the grid of cells and its labels
     - **ImageOutput** — the output options: region, scale, and grid
     - **GridOverlay** — draws the labeled grid on a picture
+    - **ImageMontage** — composes the pictures of several cameras into one labeled picture
   - **Daemon** subsystem
     - **DaemonEndpoint** — the pipe, lock, and log of one daemon per user
     - **DaemonProtocol** — the versioned JSON-line protocol

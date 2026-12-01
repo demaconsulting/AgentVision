@@ -316,3 +316,14 @@ says it can be given only once. Each scenario is tested by the test of the same 
 **Context_Create_DaemonArgumentWithCommand_ThrowsArgumentException**: `--daemon` with a general option sets the daemon
 host and no command; `--daemon` with a command or a command option throws an `ArgumentException`. Each scenario is
 tested by the test of the same name.
+
+**Context_Create_SeveralOutputs_OptionsBelongToTheOutputBeforeThem**: Three outputs, the first with a scale and a grid,
+the second with a cell range, the third plain, keep only their own options.
+**Context_Create_OptionBeforeFirstOutput_ThrowsAndGlobalOptionsMayStandAnywhere**: A cell before the first `--output`
+is refused with the place it belongs; the camera, warm-up, and frame rate stand between and after the outputs.
+**Context_Create_RepeatedGlobalOption_ThrowsOnlyOnce**: A repeated `--camera`, capture size, frame rate, or warm-up is
+refused with the reason. **Context_Create_BadOutputs_AreRejectedWithTheOutputNamed**: The same file twice, 17 outputs,
+and a crop with a cell in the second output are refused, naming the output.
+**Context_Create_AllCamerasWithRegionOrGrid_ThrowsAndScaleIsAllowed**: A crop, region, cell, or grid with `--camera all`
+is refused; scales are accepted. **Context_Create_Json_AcceptedWithCommandsAndRejectedWithout**: `--json` is accepted
+with each command and refused alone, with the commands named. Each scenario is tested by the test of the same name.

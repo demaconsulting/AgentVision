@@ -245,6 +245,7 @@ reviews:
       - "docs/verification/agent-vision-core/capture/camera-snapper.md"
       - "src/DemaConsulting.AgentVision.Core/Capture/CameraSnapper.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Capture/CameraSnapperTests.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Capture/SnapMultiOutputTests.cs"
 
   # AgentVisionCore - Daemon
   - id: AgentVisionCore-Daemon
@@ -439,6 +440,20 @@ reviews:
       - "src/DemaConsulting.AgentVision.Core/Imaging/GridOverlay.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/GridOverlayTests.cs"
 
+  - id: AgentVisionCore-Imaging-ImageMontage
+    title: Review that AgentVisionCore Imaging ImageMontage Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/image-montage.yaml"
+      - "docs/design/agent-vision-core/imaging/image-montage.md"
+      - "docs/verification/agent-vision-core/imaging/image-montage.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageMontage.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/ImageMontageTests.cs"
+
   # AgentVisionCore - Test support
   - id: AgentVisionCore-TestSupport
     title: Review that AgentVisionCore Test Support Doubles are Correct
@@ -533,6 +548,7 @@ reviews:
       - "docs/verification/agent-vision-tool/snap-command.md"
       - "src/**/SnapCommand.cs"
       - "test/**/SnapCommandTests.cs"
+      - "test/**/JsonAndMultiOutputTests.cs"
 
   # AgentVisionTool - Cli
   - id: AgentVisionTool-Cli
@@ -559,6 +575,20 @@ reviews:
       - "docs/verification/agent-vision-tool/cli/context.md"
       - "src/**/Cli/Context.cs"
       - "test/**/Cli/ContextTests.cs"
+
+  - id: AgentVisionTool-Cli-JsonOutput
+    title: Review that AgentVisionTool Cli JsonOutput Implementation is Correct
+    context:
+      - docs/design/agent-vision-tool.md
+      - docs/reqstream/agent-vision-tool.yaml
+      - docs/design/agent-vision-tool/cli.md
+      - docs/reqstream/agent-vision-tool/cli.yaml
+    paths:
+      - "docs/reqstream/agent-vision-tool/cli/json-output.yaml"
+      - "docs/design/agent-vision-tool/cli/json-output.md"
+      - "docs/verification/agent-vision-tool/cli/json-output.md"
+      - "src/**/Cli/JsonOutput.cs"
+      - "test/**/Cli/JsonOutputTests.cs"
 
   - id: AgentVisionTool-Cli-HelpCommand
     title: Review that AgentVisionTool Cli HelpCommand Implementation is Correct

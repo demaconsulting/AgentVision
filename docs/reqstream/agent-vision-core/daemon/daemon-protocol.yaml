@@ -100,17 +100,31 @@ sections:
 
               - id: AgentVisionCore-DaemonProtocol-Version
                 title: >-
-                  The DaemonProtocol shall name its version (version 2, which renamed the capture options, added the
-                  output options to the request of a snap, and added the frame size, the region, and the requested
-                  format to its answer) in every message, and shall read a request of another version as its envelope
-                  only, because the other members may mean something else in that version.
+                  The DaemonProtocol shall name its version (version 3, which lists the files of a snap in one request
+                  and reports them, the frames they were made from, and the requested format in its answer) in every
+                  message, and shall read a request of another version as its envelope only, because the other members
+                  may mean something else in that version.
                 justification: |
-                  The meaning of the options can change between versions, as it did when the capture options were
-                  renamed. Reading only the envelope of a foreign request lets the daemon refuse it precisely, without
-                  acting on options that it might misunderstand.
+                  The meaning of the options can change between versions, as it did when a snap got several outputs.
+                  Reading only the envelope of a foreign request lets the daemon refuse it precisely, without acting on
+                  options that it might misunderstand.
                 tests:
                   - DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope
-                  - DaemonProtocol_ProtocolVersion_IsTwo
+                  - DaemonProtocol_ProtocolVersion_IsThree
+
+              - id: AgentVisionCore-DaemonProtocol-Outputs
+                title: >-
+                  The DaemonProtocol shall carry the files of a snap as a list in the request, each with its own region,
+                  scale, and grid, and shall carry the saved files and the frames in the answer, and the error kind
+                  that no camera is open.
+                justification: |
+                  Several pictures of one frame need the options of each file, and the answer must say what was
+                  written and from which frame, so that the daemon route reports exactly what the one-shot route does.
+                tests:
+                  - DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames
+                  - DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips
+                  - DaemonProtocol_ParseResponse_EveryPayload_RoundTrips
+                  - DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal
 
               - id: AgentVisionCore-DaemonProtocol-FrozenEnvelope
                 title: >-

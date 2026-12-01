@@ -66,3 +66,14 @@ sections:
             tests:
               - CamerasCommand_Run_SilentContext_WritesNothingToConsole
               - CamerasCommand_Run_LogFile_ReceivesOutput
+
+          - id: AgentVisionTool-CamerasCommand-Json
+            title: >-
+              The CamerasCommand shall write with `--json` the cameras with their index, name, identifier, formats, and
+              backends, and with `--all-backends` also the formats of every backend and the entries that cannot be
+              opened.
+            justification: |
+              The index is what a program passes back to choose a camera, and the backends show why a camera is
+              listed as it is.
+            tests:
+              - CamerasCommand_Run_Json_ListsCamerasWithIndexNameBackendsAndFormats

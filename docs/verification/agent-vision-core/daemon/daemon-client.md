@@ -54,7 +54,7 @@ names. Each scenario is tested by the test of the same name.
 **DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy** and
 **DaemonClient_GetStatus_DaemonOfVersion1_MessageNamesBothVersionsAndRemedy**: A daemon that answers with an error of
 kind `protocolVersion`, and one that answers success with version 1 (the protocol of the previous release), both give a
-`DaemonProtocolException` that names version 1, version 2, and the commands to stop and start. Each scenario is tested
+`DaemonProtocolException` that names version 1, version 3, and the commands to stop and start. Each scenario is tested
 by the test of the same name.
 
 **DaemonClient_Snap_DaemonOfVersion1_ThrowsProtocolExceptionWithRemedy**: A snap with capture options, sent to a
@@ -95,3 +95,8 @@ scenario is tested by the test of the same name.
 **DaemonClient_Constructor_HugeTimeout_ThrowsArgumentOutOfRangeException**: A connect, response, or long response limit
 of zero, a negative number (including the infinite value), or sixty days is refused when the client is created. Each
 scenario is tested by the test of the same name.
+
+**DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers**: One request with five outputs (none, a pixel crop,
+fractions with a factor, cells with a maximum size and a grid, and a grid size that nothing uses) reaches a scripted
+daemon as one line whose outputs carry exactly their own members; the answer is returned as the `SnapResult` of the
+one-shot snapshot. This scenario is tested by the test of the same name.

@@ -233,3 +233,30 @@ sections:
               - AgentVisionTool-HelpCommand-LineWidth
             tests:
               - CliSubsystem_HelpCommand_TopicRequested_PrintsTopic
+
+          - id: AgentVisionTool-Cli-SeveralOutputs
+            title: >-
+              The Cli subsystem shall read several `--output` files with the options that follow each, the camera `all`,
+              and the camera and capture options once for the whole command.
+            justification: |
+              The argument grammar decides what a command line means, so it is checked together with the dispatch that
+              runs the snap with each output's options.
+            children:
+              - AgentVisionTool-Context-SeveralOutputs
+              - AgentVisionTool-Context-AllCameras
+            tests:
+              - CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs
+
+          - id: AgentVisionTool-Cli-Json
+            title: >-
+              The Cli subsystem shall read `--json` for the commands that take it, write the result and the failures of
+              a command as one JSON object on standard output, and report even a mistake in the arguments that way.
+            justification: |
+              The object is the interface of a program that drives the tool, so it must be written the same way by
+              every command and also when the arguments cannot be read.
+            children:
+              - AgentVisionTool-Context-Json
+              - AgentVisionTool-JsonOutput-Schema
+              - AgentVisionTool-Program-JsonErrors
+            tests:
+              - CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs

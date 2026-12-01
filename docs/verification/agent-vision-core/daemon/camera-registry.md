@@ -86,3 +86,7 @@ Evicting an old session again does not remove its replacement. Each scenario is 
 details, the exact frame count and age, and the state `streaming`; a camera without a frame is `starting` with no age;
 and a camera whose only frame is older than a short stale-frame timeout is `stale`. Each scenario is tested by the test
 of the same name.
+
+**CameraRegistry_GetOpenSessions_TwoCamerasOneOpen_ListsOnlyTheOpenOneWithItsIndex**: With no camera open the list is
+empty, with the second camera open it holds that camera with index 1, and with both open it lists both in index order.
+This scenario is tested by the test of the same name.

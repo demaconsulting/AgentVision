@@ -157,3 +157,13 @@ sections:
               implementation detail that users must not rely on.
             tests:
               - Program_Run_Help_ListsDaemonCommandsAndHidesDaemonArgument
+
+          - id: AgentVisionTool-Program-JsonErrors
+            title: >-
+              The Program shall report a mistake in the arguments, found before a context exists, as a JSON error object
+              on standard output with the kind invalidArguments and the command, when `--json` is among the arguments,
+              and shall keep exit code 1.
+            justification: |
+              A program that drives the tool with `--json` must not have to read text when its own call is wrong.
+            tests:
+              - Program_Main_JsonWithInvalidArguments_WritesErrorObjectOnStdout

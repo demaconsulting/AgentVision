@@ -46,6 +46,13 @@ AgentVision provides:
 - **Snapshot Command**: `agentvision snap --camera <index|id|name> --output <file>` saves one picture as PNG, JPEG, or
   BMP, taking it from the daemon when one runs and otherwise opening the camera, waiting for
   it to warm up, and closing it again; problems give a clear message on standard error and a non-zero exit code
+- **One Entry per Camera**: `agentvision cameras` lists each physical camera once, however many capture backends
+  (DirectShow, Media Foundation) report it, and opens it through the preferred backend, falling back to the next one
+- **Several Views of One Frame**: `--output` can be repeated, and the region, scale, and grid options that follow an
+  `--output` apply to that picture only, so an overview and a detail come from the same frame in one command
+- **All Cameras in One Picture**: `snap --camera all --output room.png` composes every camera into one labeled picture
+- **JSON Output**: `--json` makes `cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close` write exactly one
+  JSON object, with the result, the errors, and the warnings in it, for programs that drive the tool
 - **Glance, Then Focus**: `snap` can keep a region (`--crop`, `--region`, or `--cell`), scale the picture down
   (`--max-size` or `--scale`, never enlarging it), and draw a labeled grid (`--grid`), so that an agent takes a small
   look at the whole frame first and then asks for the cells that matter; the one-line result names the picture size, the
@@ -93,14 +100,14 @@ dotnet add package DemaConsulting.AgentVision.Core
 
 ## Usage
 
-The most common use is two pictures: a small overview of the whole frame with a labeled grid, then a detail of the
-cells that matter. Everything you need for that is at the top of `agentvision --help`:
+The most common use is a small overview of the whole frame with a labeled grid, then a detail of the cells that matter,
+both from one frame. Everything you need for that is at the top of `agentvision --help`:
 
 ```bash
 agentvision cameras                                                        # <n> below is the camera number it shows
 agentvision start                                                          # keep the cameras open, so snaps are instant
-agentvision snap --camera <n> --output overview.png --max-size 640 --grid
-agentvision snap --camera <n> --output detail.png --cell C3:D4
+agentvision snap --camera <n> --output overview.png --max-size 640 --grid --output detail.png --cell C3:D4
+agentvision snap --camera all --output room.png --max-size 1280            # every camera in one labeled picture
 agentvision stop                                                           # close the cameras and end the daemon
 agentvision snap --camera <n> --output frame.png                           # no daemon: opens the camera itself, slower
 ```
@@ -120,9 +127,11 @@ agentvision snap --camera 0 --output frame.png
 # Capture at a smaller format, keep only a region (x,y,width,height; quote the value), and warm up for 2 seconds
 agentvision snap --camera 0 --output region.jpg --crop "100,50,400,300" --capture-width 1280 --capture-height 720 --fps 30 --warmup 2000
 
-# Glance at the whole frame, small and with a labeled grid, then focus on cells C3 to D4
-agentvision snap --camera 1 --output glance.png --max-size 640 --grid
-agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+# Glance at the whole frame, small and with a labeled grid, then focus on cells C3 to D4, both from one frame
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid --output focus.png --cell C3:D4 --max-size 800
+
+# Every camera in one labeled picture, and the result as one JSON object
+agentvision snap --camera all --output room.png --max-size 1280 --json
 
 # Keep the cameras open in a background daemon, so that every picture is fast
 agentvision start
@@ -213,8 +222,8 @@ entries; the name or the `Id` is the stable choice for scripts. The extension of
 
 | Option | Description |
 | --- | --- |
-| `--camera <camera>` | Required. The index, name, or the `Id` of a backend entry of the camera |
-| `--output <file>` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
+| `--camera <camera>` | Required. The index, name, or `Id` of a backend entry; `all` for every camera. Once |
+| `--output <file>` | Required, repeatable. A picture file (`.png`, `.jpg`, `.jpeg`, `.bmp`); options below set it |
 | `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels of the frame; quote it |
 | `--region <x,y,w,h>` | Keep only this region, as fractions of the frame from 0 to 1, such as `"0.25,0.25,0.5,0.5"` |
 | `--cell <c>`, `--cell <c>:<c>` | Keep one grid cell such as `C3`, or the block between two corners such as `C3:D4` |
@@ -222,9 +231,10 @@ entries; the name or the `Id` is the stable choice for scripts. The extension of
 | `--scale <factor>` | Shrink both sides by this factor, above 0 and at most 1 |
 | `--grid` | Draw the grid lines and the cell names over the picture |
 | `--grid-size <cols>x<rows>` | The grid, up to 26 by 26 (default `8x6`); needs `--grid` or `--cell` |
-| `--capture-width <px>`, `--capture-height <px>` | Capture at this size; the closest format is used |
-| `--fps <n>` | Prefer this capture frame rate |
-| `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
+| `--capture-width <px>`, `--capture-height <px>` | Capture at this size; the closest format is used; give each once |
+| `--fps <n>` | Prefer this capture frame rate; give it once |
+| `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000); give it once |
+| `--json` | Write one JSON object instead of text (see JSON Output) |
 
 **Quote the comma lists.** Write
 `--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes (PowerShell splits an unquoted comma list into
@@ -237,12 +247,26 @@ A large frame costs time and tokens that a first look does not need. Look at the
 grid, and then ask for only the part that matters:
 
 ```bash
-# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names (A1 at the top left)
-agentvision snap --camera 1 --output glance.png --max-size 640 --grid
-
-# Focus: only cells C3 to D4, at most 800 pixels on the long side
-agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names (A1 at the top left),
+# and focus: only cells C3 to D4, at most 800 pixels on the long side, both from the same frame
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid --output focus.png --cell C3:D4 --max-size 800
 ```
+
+**Several pictures, one frame.** `--output` can be given up to 16 times, with different files. The options `--crop`,
+`--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size` belong to the `--output` **before** them, so
+the example above reads as "the glance, then the focus". An option of this kind before the first `--output` is an error.
+`--camera`, the capture options, and `--json` belong to the whole command: give each once, anywhere. Every file is made
+from the same captured frame, decoded once, and the command prints one result line per file, in order. It works the same
+with and without the daemon.
+
+**All cameras.** `--camera all` composes the latest frame of every camera into one picture, laid out in a grid of
+`ceil(sqrt(n))` columns, each tile labeled with the number that `cameras` shows and the name of the camera (white text
+with a dark outline on a translucent plate, so it reads on light and dark scenes). `--max-size` and `--scale` apply to
+the whole picture (without them the longer side is at most 1920 pixels, and a picture is never enlarged); a region
+(`--crop`, `--region`, `--cell`) and a grid are refused. With the daemon the picture shows the cameras that are open in
+it (`agentvision open --camera <n>`; with none open the command fails and says so); without the daemon `snap` opens
+every camera one after the other, which costs the start-up of each, several seconds per camera, and one camera that
+fails fails the command.
 
 **What size do I get?** With no region, scale, or grid option (`--output` is always required), the picture is the whole
 capture frame, such as 3840x2160 on a 4K camera. `--cell`, `--region`, and `--crop` without `--max-size` or `--scale`
@@ -357,7 +381,7 @@ The daemon is reached through a local named pipe (a Unix domain socket on Linux)
   daemon, and both the daemon and its clients use `PipeOptions.CurrentUserOnly`, so that other accounts are refused.
 - Nothing listens on a network port. The daemon runs with your rights and writes the files that you name, so it can
   write any path that you could write yourself; treat it like the tool itself.
-- The messages are versioned JSON lines (protocol version 2). A daemon that speaks another protocol version, for example
+- The messages are versioned JSON lines (protocol version 3). A daemon that speaks another protocol version, for example
   one that was started before an update, is reported with the advice to run `agentvision stop` and then
   `agentvision start`.
 - A lock file in the `AgentVision` folder of your local application data folder makes sure that only one daemon runs
@@ -438,34 +462,31 @@ for a 1080p JPEG and up to about a second for 4K, depending on the machine and i
 `ImageOutputOptions.Apply` when several pictures are made from one frame.
 
 For one picture with one call, `new CameraSnapper().Snap(new SnapRequest("0", "picture.jpg"))` opens the camera, saves a
-frame, and closes the camera again, also when something fails. The `Output` property of the request chooses what happens
-to the frame before it is saved, in the same order as on the command line (region, scale, grid), and the result reports
-the size of the frame and the region of the frame that the picture shows:
+frame, and closes the camera again, also when something fails. A request can list several outputs, each with its own
+options (region, scale, grid, in the same order as on the command line), and they are all made from one frame; the
+camera `"all"` composes every camera into one labeled picture (see `ImageMontage`). The result lists the saved files
+(size, region of the frame, brightness) and the frame or frames that they came from:
 
 ```csharp
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 
-// Glance: the whole frame, at most 640 pixels on the long side, with the labeled grid
-var glance = new SnapRequest("0", "glance.png")
-{
-    Output = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }
-};
+// Glance (the whole frame, at most 640 pixels on the long side, with the labeled grid) and focus (cells C3 to D4 of the
+// same grid, at their own size) from one frame
+var request = new SnapRequest("0",
+[
+    new SnapOutput("glance.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+    new SnapOutput("focus.png", new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4") })
+]);
 
-// Focus: cells C3 to D4 of the same grid, shown at their own size (a picture is never enlarged)
-var focus = new SnapRequest("0", "focus.png")
-{
-    Output = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(800) }
-};
-
-var snapper = new CameraSnapper();
-var result = snapper.Snap(focus);
-Console.WriteLine($"{result.Width}x{result.Height} of the {result.SourceWidth}x{result.SourceHeight} frame, region {result.Region}");
+var result = new CameraSnapper().Snap(request);
+var focus = result.Outputs[1];
+Console.WriteLine($"{focus.Width}x{focus.Height} of the {focus.SourceWidth}x{focus.SourceHeight} frame, region {focus.Region}");
 ```
 
 `ImageRegion.FromPixels`, `FromFractions`, and `FromCells` name a region, `ImageScale.FromMaxSize` and `FromFactor` a
 scale, and `ImageGrid` the grid (default 8 columns by 6 rows); `DaemonClient.Snap` accepts the same request and gives
-the same picture.
+the same result. `CameraFrame.Save(path, options)` does the same for a frame of an open camera in one call.
 
 Disposing a session stops the camera deterministically. Failures are reported with documented exceptions
 (`CameraNotFoundException`, `CameraOpenException`, `CameraTimeoutException`, and `CameraDisconnectedException`, all
@@ -512,8 +533,33 @@ The command options are an error without a command that accepts them: `snap` tak
 `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, `--grid-size`,
 `--capture-width`, `--capture-height`, `--fps`, and `--warmup`; `open` takes `--camera`, `--capture-width`,
 `--capture-height`, `--fps`, and `--warmup`;
-and `close` takes `--camera` or `--all`. The environment variable `AGENTVISION_INSTANCE` selects a separate daemon for
+and `close` takes `--camera` or `--all`; `cameras` takes `--all-backends`. Every command takes `--json`. The environment
+variable `AGENTVISION_INSTANCE` selects a separate daemon for
 every command that uses one.
+
+## JSON Output
+
+`--json` makes `cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close` write exactly one JSON object on one
+line of standard output, with camel-case names, instead of text. The exit code stays the same (0, or 1 for an error),
+and nothing is written to standard error: an error is an object too, with a stable kind and the message, and so are the
+warnings. A mistake in the arguments is reported the same way when `--json` is among them.
+
+```bash
+agentvision snap --camera 1 --json --output overview.png --max-size 640 --grid --output detail.png --cell C3:D4
+```
+
+```json
+{"ok":true,"command":"snap","cameras":[{"index":1,"name":"Integrated Webcam","id":"...","backend":"MediaFoundation","format":{"width":1920,"height":1080,"pixelFormat":"JPEG","framesPerSecond":30},"openedNow":false,"frame":{"width":1920,"height":1080,"sequence":34,"capturedAt":"2026-12-01T15:01:26.2917628+00:00"}}],"outputs":[{"path":"overview.png","fullPath":"C:\\work\\overview.png","width":640,"height":360,"region":{"x":0,"y":0,"width":1920,"height":1080},"composite":false,"meanBrightness":0.6005,"dark":false},{"path":"detail.png","fullPath":"C:\\work\\detail.png","width":960,"height":720,"region":{"x":480,"y":360,"width":960,"height":720},"composite":false,"meanBrightness":0.5023,"dark":false}],"warnings":[]}
+```
+
+Every object has `ok`, `command`, and `warnings` (`{kind, message, output?}`, for example `darkPicture`). A failure is
+`{"ok":false,"command":"snap","error":{"kind":"cameraNotFound","message":"..."},"warnings":[]}`; the kinds are
+`invalidArguments`, `cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`, `noCameraOpen`,
+`daemonNotRunning`, `protocolVersion`, `daemon`, `io`, `image`, and `internal`. For `snap`, `cameras` lists the camera
+or cameras that were used and `outputs` the files in the order of `--output`; all outputs of one camera come from the
+frame in `cameras[0].frame` (compare `sequence`). `cameras` lists `cameras[]` (`index`, `name`, `id`, `backend`,
+`formats`, `backends`), and `status` reports `running`, `instance`, `processId`, `protocol`, `startedAt`, and the open
+`cameras`. `agentvision help json-output` documents every member.
 
 ## Error Handling
 
