@@ -244,16 +244,31 @@ internal sealed class DaemonRequestHandler
     {
         // Step 1: validate everything that does not need the camera, before anything is opened
         var selector = RequireText(request.Camera, "camera");
-        var output = RequireText(request.Output, "output");
-        if (!Path.IsPathFullyQualified(output))
+        if (request.Outputs == null || request.Outputs.Count == 0)
         {
-            throw new ArgumentException(
-                $"The output path '{output}' is not absolute. The daemon does not know the working directory of the caller.");
+            throw new ArgumentException("The request needs the 'outputs' member with at least one file.");
+        }
+
+        var outputs = new List<SnapOutput>(request.Outputs.Count);
+        foreach (var spec in request.Outputs)
+        {
+            var path = RequireText(spec.Path, "outputs[].path");
+            if (!Path.IsPathFullyQualified(path))
+            {
+                throw new ArgumentException(
+                    $"The output path '{path}' is not absolute. The daemon does not know the working directory of the caller.");
+            }
+
+            outputs.Add(new SnapOutput(path, BuildOutput(spec)));
         }
 
         var options = BuildOptions(request);
-        var snapRequest = new SnapRequest(selector, output) { Output = BuildOutput(request), Options = options };
+        var snapRequest = new SnapRequest(selector, outputs) { Options = options };
         CameraSnapper.ValidateRequest(snapRequest);
+        if (CameraSnapper.IsAllCameras(selector))
+        {
+            return SnapAll(snapRequest);
+        }
 
         // Step 2: the camera, hot or opened now, and a pixel crop against the format that it really streams in
         var opened = _registry.GetOrOpen(selector, options);
@@ -262,36 +277,74 @@ internal sealed class DaemonRequestHandler
         // Step 3: the frame, with one fresh start for a camera that was lost while it was hot
         var frame = TakeFrame(selector, options, ref opened);
 
-        // Step 4: decode, apply the output options, and save, with the very method of the one-shot snapshot (<see cref="CameraFrame.Save"/>)
-        var saved = frame.Save(output, snapRequest.Output);
+        // Step 4: decode once, apply every output's options, and save each, with the very method of the one-shot snapshot
+        var saved = frame.SaveAll(outputs);
         return new DaemonResponse
         {
             Ok = true,
-            Snap = new DaemonSnapResult(
-                output,
-                saved.Width,
-                saved.Height,
-                saved.SourceWidth!.Value,
-                saved.SourceHeight!.Value,
-                saved.Region!.Value,
-                saved.MeanBrightness,
-                Summarize(opened.Session.Camera, opened.Session.Format, opened.Index),
-                !opened.AlreadyOpen,
+            Snap = new SnapResult(
+                saved,
+                [CameraSnapper.DescribeFrame(opened.Session, frame, opened.Index, saved[0], !opened.AlreadyOpen)],
                 FindFormatConflict(options, opened))
         };
     }
 
     /// <summary>
-    ///     Builds the output options of a snap request with the factories of the library.
+    ///     Answers a <c>snap</c> of <c>all</c>: composes the latest frame of every open camera into one picture.
     /// </summary>
-    /// <param name="request">The request.</param>
+    /// <param name="request">The validated request.</param>
+    /// <returns>The response with the files and the frame of every camera, or the error that no camera is open.</returns>
+    private DaemonResponse SnapAll(SnapRequest request)
+    {
+        var open = _registry.GetOpenSessions();
+        if (open.Count == 0)
+        {
+            return DaemonResponse.Failure(
+                DaemonErrorKind.NoCameraOpen,
+                "No camera is open in the daemon. Open the cameras you want with 'agentvision open --camera <n>', " +
+                "or stop the daemon so that snap opens every camera itself.");
+        }
+
+        var tiles = new List<MontageTile>(open.Count);
+        var frames = new List<SnapFrame>(open.Count);
+        try
+        {
+            foreach (var camera in open)
+            {
+                var frame = TakeFrameOrEvict(camera.Session);
+                var image = frame.ToImage();
+                var label = camera.Index is { } index ? $"{index}: {camera.Session.Camera.Name}" : camera.Session.Camera.Name;
+                tiles.Add(new MontageTile(label, image));
+                frames.Add(CameraSnapper.DescribeFrame(
+                    camera.Session,
+                    frame,
+                    camera.Index,
+                    new SavedImageInfo(string.Empty, image.Width, image.Height, 0, null, null, null),
+                    openedNow: false));
+            }
+
+            return new DaemonResponse { Ok = true, Snap = new SnapResult(CameraSnapper.SaveMontages(tiles, request.Outputs), frames) };
+        }
+        finally
+        {
+            foreach (var tile in tiles)
+            {
+                tile.Image.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Builds the output options of one file of a snap request with the factories of the library.
+    /// </summary>
+    /// <param name="request">The file of the request.</param>
     /// <returns>The options; not yet validated against a grid.</returns>
     /// <exception cref="ArgumentException">
     ///     Thrown when two ways to name the region, or two scales, are given, a <c>gridSize</c> comes without
     ///     <c>grid</c> or <c>cells</c>, or a value is not valid; the message is
     ///     the one that the library gives to an in-process caller, so both routes report a mistake the same way.
     /// </exception>
-    private static ImageOutputOptions BuildOutput(DaemonRequest request)
+    private static ImageOutputOptions BuildOutput(DaemonOutputRequest request)
     {
         // Step 1: at most one way to name the region, and at most one way to scale
         var regions = new[] { request.Crop != null, request.Region != null, request.Cells != null }.Count(given => given);

@@ -243,10 +243,10 @@ public class DaemonRequestHandlerTests
 
         // Assert: both written at the picture size, neither opened the camera, and only one device ever existed
         Assert.True(first.Ok && second.Ok);
-        Assert.False(first.Snap!.OpenedNow);
-        Assert.False(second.Snap!.OpenedNow);
-        Assert.Equal((64, 48), (first.Snap.Width, first.Snap.Height));
-        Assert.Equal(folder.File("a.png"), first.Snap.OutputPath);
+        Assert.False(first.Snap!.Frames[0].OpenedNow);
+        Assert.False(second.Snap!.Frames[0].OpenedNow);
+        Assert.Equal((64, 48), (first.Snap.Outputs[0].Width, first.Snap.Outputs[0].Height));
+        Assert.Equal(folder.File("a.png"), first.Snap.Outputs[0].Path);
         Assert.Equal((64, 48), ImageSize(folder.File("b.png")));
         Assert.Single(source.Devices);
     }
@@ -275,8 +275,8 @@ public class DaemonRequestHandlerTests
 
         // Assert: the answer carries the brightness, which is the one of the one-shot snapshot and tells dark from bright
         Assert.True(response.Ok);
-        Assert.Equal(oneShot.MeanBrightness, response.Snap!.MeanBrightness);
-        Assert.Equal(expectedDark, CameraImage.IsDark(response.Snap.MeanBrightness));
+        Assert.Equal(oneShot.Outputs[0].MeanBrightness, response.Snap!.Outputs[0].MeanBrightness);
+        Assert.Equal(expectedDark, CameraImage.IsDark(response.Snap.Outputs[0].MeanBrightness));
     }
 
     /// <summary>
@@ -297,8 +297,8 @@ public class DaemonRequestHandlerTests
         var second = handler.Handle(Request(DaemonProtocol.SnapCommand, camera: "0", output: folder.File("b.png")));
 
         // Assert: the first opened the camera, the second did not, and the camera is still open
-        Assert.True(first.Snap!.OpenedNow);
-        Assert.False(second.Snap!.OpenedNow);
+        Assert.True(first.Snap!.Frames[0].OpenedNow);
+        Assert.False(second.Snap!.Frames[0].OpenedNow);
         Assert.Single(source.Devices);
         Assert.Single(registry.GetStatus());
     }
@@ -323,8 +323,8 @@ public class DaemonRequestHandlerTests
 
         // Assert: the picture exists, the camera stays in its open format, and the conflict is reported
         Assert.True(response.Ok);
-        Assert.False(response.Snap!.OpenedNow);
-        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), response.Snap.Camera.Format);
+        Assert.False(response.Snap!.Frames[0].OpenedNow);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), response.Snap.Frames[0].Camera.Format);
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.RequestedFormat);
         Assert.True(File.Exists(folder.File("a.png")));
         Assert.Single(source.Devices);
@@ -391,8 +391,8 @@ public class DaemonRequestHandlerTests
 
         // Assert: the camera was opened in the requested format, and nothing conflicts
         Assert.True(response.Ok);
-        Assert.True(response.Snap!.OpenedNow);
-        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.Camera.Format);
+        Assert.True(response.Snap!.Frames[0].OpenedNow);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.Frames[0].Camera.Format);
         Assert.Null(response.Snap.RequestedFormat);
     }
 
@@ -419,7 +419,7 @@ public class DaemonRequestHandlerTests
 
         // Assert: the same format was opened, no conflict exists on either route, and the files are identical
         Assert.True(hot.Ok);
-        Assert.Equal(cold.Format, hot.Snap!.Camera.Format);
+        Assert.Equal(cold.Frames[0].Camera.Format, hot.Snap!.Frames[0].Camera.Format);
         Assert.Null(hot.Snap.RequestedFormat);
         Assert.Equal(File.ReadAllBytes(coldPath), File.ReadAllBytes(hotPath));
     }
@@ -450,17 +450,52 @@ public class DaemonRequestHandlerTests
         var handler = new DaemonRequestHandler(registry);
 
         // Act: take the picture both ways
-        var cold = snapper.Snap(new SnapRequest("0", coldPath)
+        var cold = snapper.Snap(new SnapRequest("0", coldPath, crop is { } area ? TestCameras.CropOutput(area) : ImageOutputOptions.None)
         {
-            Output = crop is { } area ? TestCameras.CropOutput(area) : ImageOutputOptions.None,
             Options = TestCameras.QuickOptions()
         });
         var hot = handler.Handle(Request(DaemonProtocol.SnapCommand, camera: "0", output: hotPath, crop: crop, warmUpMilliseconds: 0));
 
         // Assert: same size, same bytes
         Assert.True(hot.Ok);
-        Assert.Equal((cold.Width, cold.Height), (hot.Snap!.Width, hot.Snap.Height));
+        Assert.Equal((cold.Outputs[0].Width, cold.Outputs[0].Height), (hot.Snap!.Outputs[0].Width, hot.Snap.Outputs[0].Height));
         Assert.Equal(File.ReadAllBytes(coldPath), File.ReadAllBytes(hotPath));
+    }
+
+    /// <summary>
+    ///     Test that a snap with several outputs saves each from one frame and reports one frame, and that a snap of all
+    ///     cameras composes the open cameras or says that none is open.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_SeveralOutputsAndAllCameras_OneFrameAndComposite()
+    {
+        // Arrange: a handler over two cameras, a folder, and a request for two outputs
+        using var registry = new CameraRegistry(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        var two = Request(DaemonProtocol.SnapCommand, camera: "Alpha", output: folder.File("a.png"), warmUpMilliseconds: 0) with
+        {
+            Outputs =
+            [
+                new DaemonOutputRequest { Path = folder.File("a.png") },
+                new DaemonOutputRequest { Path = folder.File("b.png"), MaxSize = 32 }
+            ]
+        };
+        var all = Request(DaemonProtocol.SnapCommand, camera: "all", output: folder.File("room.png"), warmUpMilliseconds: 0);
+
+        // Act: snap all with none open, two outputs of one camera, and all with one camera open
+        var none = handler.Handle(all);
+        var severalOutputs = handler.Handle(two);
+        var composite = handler.Handle(all);
+
+        // Assert: none open is its own error kind, two outputs share one frame, and the composite has the open camera
+        Assert.Equal(DaemonErrorKind.NoCameraOpen, none.Error!.ErrorKind);
+        Assert.True(severalOutputs.Ok, severalOutputs.Error?.Message);
+        Assert.Single(severalOutputs.Snap!.Frames);
+        Assert.Equal([(64, 48), (32, 24)], severalOutputs.Snap.Outputs.Select(saved => (saved.Width, saved.Height)));
+        Assert.True(composite.Ok, composite.Error?.Message);
+        Assert.Equal("Alpha", Assert.Single(composite.Snap!.Frames).Camera.Name);
+        Assert.Null(Assert.Single(composite.Snap.Outputs).Region);
     }
 
     /// <summary>
@@ -529,31 +564,31 @@ public class DaemonRequestHandlerTests
         var (request, expected) = scenario switch
         {
             "two-regions" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, crop: new CropRectangle(0, 0, 8, 8)) with { Cells = "C3" },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, crop: new CropRectangle(0, 0, 8, 8), cells: "C3"),
                 "Give only one of 'crop', 'region', and 'cells'."),
             "two-scales" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { MaxSize = 100, Scale = 0.5 },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, maxSize: 100, scale: 0.5),
                 "Give either 'maxSize' or 'scale', not both."),
             "bad-cells" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Cells = "3C" },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, cells: "3C"),
                 WithoutParameter(Record.Exception(() => ImageRegion.FromCells("3C"))!)),
             "cell-outside-grid" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Cells = "I9" },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, cells: "I9"),
                 WithoutParameter(Record.Exception(() => new ImageOutputOptions { Region = ImageRegion.FromCells("I9") }.Validate())!)),
             "bad-grid-size" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Grid = true, GridSize = "0x6" },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, grid: true, gridSize: "0x6"),
                 WithoutParameter(Record.Exception(() => ImageGrid.Parse("0x6"))!)),
             "grid-size-without-grid-or-cells" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { GridSize = "4x3" },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, gridSize: "4x3"),
                 "'gridSize' requires 'grid' or 'cells', because it only sets the grid that is drawn or that names the cells."),
             "bad-fractions" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Region = new DaemonFractionRegion(0.5, 0, 0.75, 1) },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, region: new DaemonFractionRegion(0.5, 0, 0.75, 1)),
                 WithoutParameter(Record.Exception(() => ImageRegion.FromFractions(0.5, 0, 0.75, 1))!)),
             "bad-max-size" => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { MaxSize = 0 },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, maxSize: 0),
                 WithoutParameter(Record.Exception(() => ImageScale.FromMaxSize(0))!)),
             _ => (
-                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Scale = 2 },
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, scale: 2),
                 WithoutParameter(Record.Exception(() => ImageScale.FromFactor(2))!))
         };
 
@@ -583,13 +618,13 @@ public class DaemonRequestHandlerTests
 
         // Act: snap cells C3 to D4 of the default 8x6 grid, scaled to at most 40 pixels
         var response = handler.Handle(
-            Request(DaemonProtocol.SnapCommand, camera: "0", output: path, warmUpMilliseconds: 0) with { Cells = "d4:c3", MaxSize = 40 });
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: path, warmUpMilliseconds: 0, cells: "d4:c3", maxSize: 40));
 
         // Assert: cells are 40x40 pixels, so the block is 80x80 at 80,80, shown at 40x40 from a 320x240 frame
         Assert.True(response.Ok, response.Error?.Message);
-        Assert.Equal((40, 40), (response.Snap!.Width, response.Snap.Height));
-        Assert.Equal((320, 240), (response.Snap.SourceWidth, response.Snap.SourceHeight));
-        Assert.Equal(new CropRectangle(80, 80, 80, 80), response.Snap.Region);
+        Assert.Equal((40, 40), (response.Snap!.Outputs[0].Width, response.Snap.Outputs[0].Height));
+        Assert.Equal((320, 240), (response.Snap.Outputs[0].SourceWidth, response.Snap.Outputs[0].SourceHeight));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), response.Snap.Outputs[0].Region);
         Assert.Equal((40, 40), ImageSize(path));
     }
 
@@ -619,7 +654,7 @@ public class DaemonRequestHandlerTests
         Assert.Equal(DaemonErrorKind.InvalidRequest, bad.Error!.ErrorKind);
         Assert.Contains("64x48", bad.Error.Message, StringComparison.Ordinal);
         Assert.True(good.Ok);
-        Assert.False(good.Snap!.OpenedNow);
+        Assert.False(good.Snap!.Frames[0].OpenedNow);
         Assert.False(File.Exists(folder.File("a.png")));
     }
 
@@ -710,7 +745,7 @@ public class DaemonRequestHandlerTests
 
         // Assert: the picture was taken from a fresh device, and the failed one was stopped
         Assert.True(response.Ok);
-        Assert.True(response.Snap!.OpenedNow);
+        Assert.True(response.Snap!.Frames[0].OpenedNow);
         Assert.Equal(2, source.Devices.Count);
         Assert.True(source.Devices[0].IsDisposed);
         Assert.True(File.Exists(folder.File("a.png")));
@@ -895,6 +930,12 @@ public class DaemonRequestHandlerTests
     /// <param name="all">Whether the request applies to all cameras.</param>
     /// <param name="height">The requested height.</param>
     /// <param name="fps">The requested frame rate.</param>
+    /// <param name="cells">The cells to keep.</param>
+    /// <param name="maxSize">The longest side to scale to.</param>
+    /// <param name="scale">The scale factor.</param>
+    /// <param name="grid">Whether the grid is drawn.</param>
+    /// <param name="gridSize">The size of the grid.</param>
+    /// <param name="region">The fractional region.</param>
     /// <returns>The request.</returns>
     private static DaemonRequest Request(
         string command,
@@ -905,13 +946,30 @@ public class DaemonRequestHandlerTests
         int? warmUpMilliseconds = null,
         bool? all = null,
         int? height = null,
-        double? fps = null) =>
+        double? fps = null,
+        string? cells = null,
+        int? maxSize = null,
+        double? scale = null,
+        bool? grid = null,
+        string? gridSize = null,
+        DaemonFractionRegion? region = null) =>
         new()
         {
             Command = command,
             Camera = camera,
-            Output = output,
-            Crop = crop,
+            Outputs = output == null
+                ? null
+                : [new DaemonOutputRequest
+                {
+                    Path = output,
+                    Crop = crop,
+                    Cells = cells,
+                    MaxSize = maxSize,
+                    Scale = scale,
+                    Grid = grid,
+                    GridSize = gridSize,
+                    Region = region
+                }],
             CaptureWidth = width,
             CaptureHeight = height,
             FramesPerSecond = fps,

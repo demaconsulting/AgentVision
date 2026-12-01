@@ -181,7 +181,9 @@ public class NamespaceExampleTests
 
         // Assert: the picture exists and its size and camera are reported
         Assert.True(File.Exists(folder.File("once.png")));
-        Assert.Equal("Saved 64x48 from Fake Camera", output.ToString().Trim());
+        Assert.Equal(
+            "Saved 64x48 from Fake Camera" + Environment.NewLine + "2 files from one frame",
+            output.ToString().Trim());
     }
 
     /// <summary>
@@ -395,7 +397,15 @@ public class NamespaceExampleTests
     private static void SnapperExample(CameraSnapper snapper, string imagePath, TextWriter output)
     {
         var result = snapper.Snap(new SnapRequest("0", imagePath));
-        output.WriteLine($"Saved {result.Width}x{result.Height} from {result.Camera.Name}");
+        output.WriteLine($"Saved {result.Outputs[0].Width}x{result.Outputs[0].Height} from {result.Frames[0].Camera.Name}");
+
+        // Several files from one frame, each with its own options; "all" would compose every camera into one picture.
+        var views = snapper.Snap(new SnapRequest("0",
+        [
+            new SnapOutput(Path.ChangeExtension(imagePath, ".overview.png"), new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+            new SnapOutput(Path.ChangeExtension(imagePath, ".detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+        ]));
+        output.WriteLine($"{views.Outputs.Count} files from one frame");
     }
 
     /// <summary>
@@ -458,7 +468,7 @@ public class NamespaceExampleTests
 
             // The daemon writes the file, so the path must be absolute.
             var snap = client.Snap(new SnapRequest("0", imagePath));
-            output.WriteLine($"Saved {snap.Width}x{snap.Height} to {snap.OutputPath}");
+            output.WriteLine($"Saved {snap.Outputs[0].Width}x{snap.Outputs[0].Height} to {snap.Outputs[0].Path}");
 
             client.CloseAll();
         }
@@ -483,8 +493,9 @@ public class NamespaceExampleTests
     {
         try
         {
-            DaemonSnapResult snap = client.Snap(new SnapRequest(camera, imagePath));
-            output.WriteLine($"{snap.Width}x{snap.Height} of {snap.SourceWidth}x{snap.SourceHeight}; opened now: {snap.OpenedNow}");
+            SnapResult snap = client.Snap(new SnapRequest(camera, imagePath));
+            SavedImageInfo saved = snap.Outputs[0];
+            output.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}; opened now: {snap.Frames[0].OpenedNow}");
         }
         catch (DaemonRequestException ex)
         {

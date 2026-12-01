@@ -57,6 +57,9 @@ public enum DaemonErrorKind
     /// <summary>The request uses a protocol version that the daemon does not speak.</summary>
     ProtocolVersion,
 
+    /// <summary>The snapshot of all cameras was asked for, but no camera is open in the daemon.</summary>
+    NoCameraOpen,
+
     /// <summary>The daemon failed in an unexpected way. The daemon keeps running.</summary>
     Internal
 }
@@ -119,35 +122,3 @@ public sealed record DaemonOpenResult(DaemonCameraSummary Camera, bool AlreadyOp
 /// </summary>
 /// <param name="Closed">The cameras that were closed; empty when none was open.</param>
 public sealed record DaemonCloseResult(IReadOnlyList<DaemonCameraSummary> Closed);
-
-/// <summary>
-///     The answer to <c>snap</c>: the file that was written.
-/// </summary>
-/// <param name="OutputPath">The file that was written, as it was requested.</param>
-/// <param name="Width">The width of the saved picture in pixels, after region, scale, and grid.</param>
-/// <param name="Height">The height of the saved picture in pixels, after region, scale, and grid.</param>
-/// <param name="SourceWidth">The width in pixels of the full frame that the picture was made from.</param>
-/// <param name="SourceHeight">The height in pixels of the full frame that the picture was made from.</param>
-/// <param name="Region">The region of the full frame that the picture shows, in full-frame pixels.</param>
-/// <param name="MeanBrightness">
-///     The mean brightness of the saved picture from 0 (black) to 1 (white), measured before the grid was drawn, as in
-///     <see cref="Capture.SnapResult.MeanBrightness"/>; test it with <see cref="CameraImage.IsDark(double)"/>.
-/// </param>
-/// <param name="Camera">The camera that was used and the format that it streams in.</param>
-/// <param name="OpenedNow"><see langword="true"/> when the snap had to open the camera first, so it was slow.</param>
-/// <param name="RequestedFormat">
-///     The format that the request would have opened the camera with, set only when the camera was already open in
-///     another format (so the request's capture options were ignored and <paramref name="Camera"/> shows the open
-///     format); <see langword="null"/> otherwise.
-/// </param>
-public sealed record DaemonSnapResult(
-    string OutputPath,
-    int Width,
-    int Height,
-    int SourceWidth,
-    int SourceHeight,
-    CropRectangle Region,
-    double MeanBrightness,
-    DaemonCameraSummary Camera,
-    bool OpenedNow,
-    CameraFormat? RequestedFormat = null);

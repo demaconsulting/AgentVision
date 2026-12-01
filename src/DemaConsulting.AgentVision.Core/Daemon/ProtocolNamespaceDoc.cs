@@ -28,7 +28,7 @@ namespace DemaConsulting.AgentVision.Core.Daemon.Protocol;
 ///         <b>When to use it.</b> These are the results of the <see cref="DaemonClient"/> calls: a
 ///         <see cref="DaemonPingResult"/> from <c>Ping</c>, a <see cref="DaemonStatusResult"/> from <c>GetStatus</c>, a
 ///         <see cref="DaemonOpenResult"/> from <c>Open</c>, a <see cref="DaemonCloseResult"/> from <c>Close</c>,
-///         <c>CloseAll</c>, and <c>Shutdown</c>, and a <see cref="DaemonSnapResult"/> from <c>Snap</c>. A program
+///         <c>CloseAll</c>, and <c>Shutdown</c>, and a <see cref="Capture.SnapResult"/> from <c>Snap</c>. A program
 ///         reads them and reacts to <see cref="DaemonErrorKind"/>, which <see cref="DaemonRequestException"/> carries
 ///         when the daemon refuses a request. The wire format that carries them (the JSON lines, the request and
 ///         response envelopes) is an implementation detail of the library and is not part of its public API.
@@ -44,11 +44,13 @@ namespace DemaConsulting.AgentVision.Core.Daemon.Protocol;
 /// using DemaConsulting.AgentVision.Core.Capture;
 /// using DemaConsulting.AgentVision.Core.Daemon;
 /// using DemaConsulting.AgentVision.Core.Daemon.Protocol;
+/// using DemaConsulting.AgentVision.Core.Imaging;
 ///
 /// try
 /// {
-///     DaemonSnapResult snap = new DaemonClient().Snap(new SnapRequest("0", Path.GetFullPath("frame.png")));
-///     Console.WriteLine($"{snap.Width}x{snap.Height} of {snap.SourceWidth}x{snap.SourceHeight}; opened now: {snap.OpenedNow}");
+///     SnapResult snap = new DaemonClient().Snap(new SnapRequest("0", Path.GetFullPath("frame.png")));
+///     SavedImageInfo saved = snap.Outputs[0];
+///     Console.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}; opened now: {snap.Frames[0].OpenedNow}");
 /// }
 /// catch (DaemonRequestException ex)
 /// {

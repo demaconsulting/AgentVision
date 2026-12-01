@@ -73,7 +73,7 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     </para>
 ///     <para>
 ///         <b>Troubleshooting pictures.</b> A camera can deliver valid pictures that show nothing useful. Check the
-///         mean brightness of the result (<c>SnapResult.MeanBrightness</c>, or <c>RenderedImage.MeanBrightness</c> of
+///         mean brightness of the result (<c>SavedImageInfo.MeanBrightness</c>, or <c>RenderedImage.MeanBrightness</c> of
 ///         the Imaging namespace) with <c>CameraImage.IsDark</c>: a picture below 8% of full scale usually means a dark
 ///         room, a closed privacy shutter, or a covered lens. Some integrated webcams send real frames for about the
 ///         first second and then a "camera off" placeholder picture when a privacy shutter or the camera privacy setting
@@ -124,12 +124,21 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     Console.WriteLine($"The camera stopped delivering: {ex.Message}");
 /// }
 /// ]]></code>
-///     Take one picture without keeping the camera:
+///     Take one picture without keeping the camera, and make several views of that one frame:
 ///     <code language="csharp"><![CDATA[
 /// using DemaConsulting.AgentVision.Core.Capture;
+/// using DemaConsulting.AgentVision.Core.Imaging;
 ///
 /// var result = new CameraSnapper().Snap(new SnapRequest("0", "once.png"));
-/// Console.WriteLine($"Saved {result.Width}x{result.Height} from {result.Camera.Name}");
+/// Console.WriteLine($"Saved {result.Outputs[0].Width}x{result.Outputs[0].Height} from {result.Frames[0].Camera.Name}");
+///
+/// // Several files from one frame, each with its own options; "all" would compose every camera into one picture.
+/// var views = new CameraSnapper().Snap(new SnapRequest("0",
+/// [
+///     new SnapOutput("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+///     new SnapOutput("detail.png", new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+/// ]));
+/// Console.WriteLine($"{views.Outputs.Count} files from one frame");
 /// ]]></code>
 ///     Save a frame with the options of the Imaging namespace (a small overview with the grid) in one call:
 ///     <code language="csharp"><![CDATA[

@@ -281,32 +281,43 @@ public sealed class DaemonClient
     ///     with a relative path resolves it against its own directory first. The file is written by the daemon, with
     ///     the rights of the same user. A camera that is not open is opened and stays open. The capture options of the
     ///     request apply only to a camera that is opened by this call; when the camera is already open in another
-    ///     format, the picture is taken anyway and <see cref="DaemonSnapResult.RequestedFormat"/> names the format that
-    ///     the request would have selected.
+    ///     format, the picture is taken anyway and <see cref="SnapResult.RequestedFormat"/> names the format that
+    ///     the request would have selected. With the camera <c>all</c> the daemon composes the cameras that are open
+    ///     in it into one picture and reports a <see cref="DaemonErrorKind.NoCameraOpen"/> failure when there is none.
     /// </remarks>
-    public DaemonSnapResult Snap(SnapRequest request)
+    public SnapResult Snap(SnapRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Camera);
-        ArgumentNullException.ThrowIfNull(request.OutputPath);
+        ArgumentNullException.ThrowIfNull(request.Outputs);
         ArgumentNullException.ThrowIfNull(request.Options);
-        if (string.IsNullOrWhiteSpace(request.OutputPath) || !Path.IsPathFullyQualified(request.OutputPath))
+        if (request.Outputs.Count == 0)
         {
-            throw new ArgumentException(
-                $"The output path '{request.OutputPath}' must be an absolute path, because the daemon runs in another directory.",
-                nameof(request));
+            throw new ArgumentException("Give at least one output file.", nameof(request));
         }
 
-        var daemonRequest = WithOutput(
-            WithOptions(
-                new DaemonRequest
-                {
-                    Command = DaemonProtocol.SnapCommand,
-                    Camera = request.Camera,
-                    Output = request.OutputPath
-                },
-                request.Options),
-            request.Output);
+        foreach (var output in request.Outputs)
+        {
+            ArgumentNullException.ThrowIfNull(output);
+            ArgumentNullException.ThrowIfNull(output.Path);
+            if (string.IsNullOrWhiteSpace(output.Path) || !Path.IsPathFullyQualified(output.Path))
+            {
+                throw new ArgumentException(
+                    $"The output path '{output.Path}' must be an absolute path, because the daemon runs in another directory.",
+                    nameof(request));
+            }
+        }
+
+        var daemonRequest = WithOptions(
+            new DaemonRequest
+            {
+                Command = DaemonProtocol.SnapCommand,
+                Camera = request.Camera,
+                Outputs = request.Outputs
+                    .Select(output => WithOutput(new DaemonOutputRequest { Path = output.Path }, output.Options ?? ImageOutputOptions.None))
+                    .ToList()
+            },
+            request.Options);
         var response = Send(daemonRequest, _options.LongResponseTimeout);
         return response.Snap ?? throw MissingPayload(DaemonProtocol.SnapCommand);
     }
@@ -373,7 +384,7 @@ public sealed class DaemonClient
     ///     values are validated by the daemon with the same factories, which reports an invalid one as a failed
     ///     request.
     /// </remarks>
-    private static DaemonRequest WithOutput(DaemonRequest request, ImageOutputOptions output)
+    private static DaemonOutputRequest WithOutput(DaemonOutputRequest request, ImageOutputOptions output)
     {
         // The daemon refuses a grid size that nothing uses, so it is sent only when a grid is drawn or cells name it
         var gridUsed = output.ShowGrid || (output.Region is { } named && named.TryGetCells(out _));

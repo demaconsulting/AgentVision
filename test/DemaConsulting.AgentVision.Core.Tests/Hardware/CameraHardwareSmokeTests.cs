@@ -270,13 +270,13 @@ public sealed class CameraHardwareSmokeTests : IDisposable
         var crop = new CropRectangle(0, 0, 32, 32);
 
         // Act: snap twice, once to each format
-        var png = snapper.Snap(new SnapRequest(camera.Id, folder.File("crop.png")) { Output = TestCameras.CropOutput(crop) });
-        var jpeg = snapper.Snap(new SnapRequest(camera.Id, folder.File("crop.jpg")) { Output = TestCameras.CropOutput(crop) });
+        var png = snapper.Snap(new SnapRequest(camera.Id, folder.File("crop.png"), TestCameras.CropOutput(crop))).Outputs[0];
+        var jpeg = snapper.Snap(new SnapRequest(camera.Id, folder.File("crop.jpg"), TestCameras.CropOutput(crop))).Outputs[0];
 
         // Assert: both files exist with the size of the crop
         Assert.Equal((32, 32), (png.Width, png.Height));
         Assert.Equal((32, 32), (jpeg.Width, jpeg.Height));
-        Assert.True(new FileInfo(png.OutputPath).Length > 0);
-        Assert.True(new FileInfo(jpeg.OutputPath).Length > 0);
+        Assert.True(new FileInfo(png.Path).Length > 0);
+        Assert.True(new FileInfo(jpeg.Path).Length > 0);
     }
 }

@@ -81,6 +81,20 @@ public sealed class CameraImage : IDisposable
     }
 
     /// <summary>
+    ///     Wraps pixels that were composed inside the library into an image.
+    /// </summary>
+    /// <param name="surface">The pixels. The image takes ownership.</param>
+    /// <returns>The image.</returns>
+    internal static CameraImage FromSurface(Surface surface) => new(surface);
+
+    /// <summary>
+    ///     Gets the pixels for the library units that compose pictures.
+    /// </summary>
+    /// <returns>The pixels, which stay owned by this image.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when this image has been disposed.</exception>
+    internal Surface GetPixels() => GetSurface();
+
+    /// <summary>
     ///     Gets the width of the image in pixels.
     /// </summary>
     public int Width { get; }

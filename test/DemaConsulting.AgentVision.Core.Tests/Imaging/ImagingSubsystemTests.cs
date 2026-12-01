@@ -305,4 +305,31 @@ public class ImagingSubsystemTests
         Assert.False(CameraImage.IsDark(litGrid.MeanBrightness));
         Assert.Equal(darkPlain.MeanBrightness, dark.MeasureBrightness(), 2);
     }
+
+    /// <summary>
+    ///     Test that frames of different sizes are composed into one labeled picture that can be saved and decoded
+    ///     again, with the brightness of the pictures and not of their labels.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Montage_FramesOfDifferentSizes_AreComposedSavedAndDecoded()
+    {
+        // Arrange: a dark and a lit frame of different sizes, decoded as the camera frames are
+        using var dark = CameraImage.Decode(SyntheticFrames.SolidJpeg(640, 360, 6));
+        using var lit = CameraImage.Decode(SyntheticFrames.SolidJpeg(320, 240, 200));
+        using var folder = new TempDirectory();
+        var path = folder.File("montage.png");
+
+        // Act: compose with a maximum size, save, and decode again
+        using var montage = ImageMontage.Compose(
+            [new MontageTile("0: Dark", dark), new MontageTile("1: Lit", lit)],
+            ImageScale.FromMaxSize(400),
+            out var brightness);
+        montage.Save(path);
+        using var decoded = CameraImage.Decode(File.ReadAllBytes(path));
+
+        // Assert: the picture has the scale's longest side, survives the file, and its brightness is between both frames
+        Assert.Equal(400, Math.Max(decoded.Width, decoded.Height));
+        Assert.Equal((montage.Width, montage.Height), (decoded.Width, decoded.Height));
+        Assert.InRange(brightness, 0.05, 0.8);
+    }
 }

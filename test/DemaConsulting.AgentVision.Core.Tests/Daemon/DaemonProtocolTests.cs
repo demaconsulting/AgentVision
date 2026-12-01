@@ -21,6 +21,7 @@
 using System.Globalization;
 using System.Text;
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
@@ -56,28 +57,26 @@ public class DaemonProtocolTests
         {
             Command = DaemonProtocol.SnapCommand,
             Camera = "0",
-            Output = "C:\\pictures\\a \"quoted\" name.png",
-            Crop = new CropRectangle(10, 20, 30, 40)
+            Outputs = [new DaemonOutputRequest { Path = "C:\\pictures\\a \"quoted\" name.png", Crop = new CropRectangle(10, 20, 30, 40) }]
         },
         new DaemonRequest
         {
             Command = DaemonProtocol.SnapCommand,
             Camera = "0",
-            Output = "C:\\pictures\\region.png",
-            Region = new DaemonFractionRegion(0.25, 0.125, 0.5, 0.75),
-            Scale = 0.5,
-            Grid = true,
-            GridSize = "4x3"
+            Outputs =
+            [
+                new DaemonOutputRequest
+                {
+                    Path = "C:\\pictures\\region.png",
+                    Region = new DaemonFractionRegion(0.25, 0.125, 0.5, 0.75),
+                    Scale = 0.5,
+                    Grid = true,
+                    GridSize = "4x3"
+                },
+                new DaemonOutputRequest { Path = "C:\\pictures\\cells.png", Cells = "C3:D4", MaxSize = 800, Grid = true }
+            ]
         },
-        new DaemonRequest
-        {
-            Command = DaemonProtocol.SnapCommand,
-            Camera = "0",
-            Output = "C:\\pictures\\cells.png",
-            Cells = "C3:D4",
-            MaxSize = 800,
-            Grid = true
-        },
+        new DaemonRequest { Command = DaemonProtocol.SnapCommand, Camera = "all", Outputs = [new DaemonOutputRequest { Path = "C:\\pictures\\room.png", MaxSize = 1280 }] },
         new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
     ];
 
@@ -100,8 +99,11 @@ public class DaemonProtocolTests
         var line = DaemonProtocol.Serialize(request);
         var parsed = DaemonProtocol.ParseRequest(line);
 
-        // Assert: all members are preserved, and the text is one line
-        Assert.Equal(request, parsed);
+        // Assert: all members are preserved (the lists compare by their JSON), and the text is one line
+        Assert.Equal(line, DaemonProtocol.Serialize(parsed));
+        Assert.Equal(request.Command, parsed.Command);
+        Assert.Equal(request.Camera, parsed.Camera);
+        Assert.Equal(request.Outputs?.Count, parsed.Outputs?.Count);
         Assert.DoesNotContain('\n', line);
     }
 
@@ -126,7 +128,7 @@ public class DaemonProtocolTests
         var line = DaemonProtocol.Serialize(request);
 
         // Assert: the names are the ones of the protocol, and null members are left out
-        Assert.Contains("\"v\":2", line, StringComparison.Ordinal);
+        Assert.Contains("\"v\":3", line, StringComparison.Ordinal);
         Assert.Contains("\"cmd\":\"open\"", line, StringComparison.Ordinal);
         Assert.Contains("\"camera\":\"0\"", line, StringComparison.Ordinal);
         Assert.Contains("\"captureWidth\":640", line, StringComparison.Ordinal);
@@ -135,11 +137,11 @@ public class DaemonProtocolTests
         Assert.DoesNotContain("\"height\"", line, StringComparison.Ordinal);
         Assert.Contains("\"fps\":30", line, StringComparison.Ordinal);
         Assert.Contains("\"warmupMs\":250", line, StringComparison.Ordinal);
-        Assert.DoesNotContain("output", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("outputs", line, StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     Test the wire format of the output members of a snap request and its answer: the camel-case names, and
+    ///     Test the wire format of the outputs of a snap request and its answer: the camel-case names, and
     ///     that members that are not set are left out.
     /// </summary>
     [Fact]
@@ -150,17 +152,14 @@ public class DaemonProtocolTests
         {
             Command = DaemonProtocol.SnapCommand,
             Camera = "0",
-            Output = "C:\\a.png",
-            Cells = "C3:D4",
-            MaxSize = 800,
-            Grid = true,
-            GridSize = "4x3"
+            Outputs = [new DaemonOutputRequest { Path = "C:\\a.png", Cells = "C3:D4", MaxSize = 800, Grid = true, GridSize = "4x3" }]
         };
-        var summary = new DaemonCameraSummary(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30));
         var response = new DaemonResponse
         {
             Ok = true,
-            Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(8, 6, 40, 30), 0.5, summary, false)
+            Snap = new SnapResult(
+                [new SavedImageInfo("C:\\a.png", 20, 16, 0.5, new CropRectangle(8, 6, 40, 30), 64, 48)],
+                [new SnapFrame(new SnapCameraInfo(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30)), 64, 48, 7, DateTimeOffset.UnixEpoch, true)])
         };
 
         // Act: write both
@@ -168,6 +167,7 @@ public class DaemonProtocolTests
         var responseLine = DaemonProtocol.Serialize(response);
 
         // Assert: the names are the ones of the protocol, and the members that are not set are absent
+        Assert.Contains("\"outputs\":[{\"path\":\"C:\\\\a.png\"", requestLine, StringComparison.Ordinal);
         Assert.Contains("\"cells\":\"C3:D4\"", requestLine, StringComparison.Ordinal);
         Assert.Contains("\"maxSize\":800", requestLine, StringComparison.Ordinal);
         Assert.Contains("\"grid\":true", requestLine, StringComparison.Ordinal);
@@ -179,6 +179,8 @@ public class DaemonProtocolTests
         Assert.Contains("\"sourceHeight\":48", responseLine, StringComparison.Ordinal);
         Assert.Contains("\"region\":{\"x\":8,\"y\":6,\"width\":40,\"height\":30}", responseLine, StringComparison.Ordinal);
         Assert.Contains("\"meanBrightness\":0.5", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"sequence\":7", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"openedNow\":true", responseLine, StringComparison.Ordinal);
         Assert.DoesNotContain("requestedFormat", responseLine, StringComparison.Ordinal);
     }
 
@@ -209,21 +211,19 @@ public class DaemonProtocolTests
             new DaemonResponse
             {
                 Ok = true,
-                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(0, 0, 64, 48), 0.25, summary, false)
+                Snap = new SnapResult(
+                    [new SavedImageInfo("C:\\a.png", 20, 16, 0.25, new CropRectangle(0, 0, 64, 48), 64, 48)],
+                    [new SnapFrame(new SnapCameraInfo(1, "Fake:a", "Alpha", "Fake", format), 64, 48, 3, started, false)])
             },
             new DaemonResponse
             {
                 Ok = true,
-                Snap = new DaemonSnapResult(
-                    "C:\\a.png",
-                    20,
-                    16,
-                    64,
-                    48,
-                    new CropRectangle(8, 6, 40, 30),
-                    0.75,
-                    summary,
-                    false,
+                Snap = new SnapResult(
+                    [
+                        new SavedImageInfo("C:\\a.png", 20, 16, 0.75, new CropRectangle(8, 6, 40, 30), 64, 48),
+                        new SavedImageInfo("C:\\room.png", 40, 16, 0.5, null, null, null)
+                    ],
+                    [new SnapFrame(new SnapCameraInfo(null, "Fake:a", "Alpha", "Fake", format), 64, 48, 4, started, true)],
                     new CameraFormat(32, 24, "YUYV", 15))
             },
             DaemonResponse.Failure(DaemonErrorKind.CameraNotFound, "Camera 'x' was not found.")
@@ -241,7 +241,8 @@ public class DaemonProtocolTests
             Assert.Equal(response.Error, parsed.Error);
             Assert.Equal(response.Ping, parsed.Ping);
             Assert.Equal(response.Open, parsed.Open);
-            Assert.Equal(response.Snap, parsed.Snap);
+            Assert.Equal(response.Snap?.Outputs.Count, parsed.Snap?.Outputs.Count);
+            Assert.Equal(response.Snap?.RequestedFormat, parsed.Snap?.RequestedFormat);
 
             // The lists of the status and close payloads are compared member by member, through the complete JSON of
             // the response, so a corrupted camera, state, time, or identity cannot pass
@@ -305,13 +306,13 @@ public class DaemonProtocolTests
     [InlineData("[1,2]")]
     [InlineData("\"ping\"")]
     [InlineData("{}")]
-    [InlineData("{\"v\":2}")]
+    [InlineData("{\"v\":3}")]
     [InlineData("{\"cmd\":\"ping\"}")]
     [InlineData("{\"v\":\"one\",\"cmd\":\"ping\"}")]
-    [InlineData("{\"v\":2,\"cmd\":5}")]
-    [InlineData("{\"v\":2,\"cmd\":\"\"}")]
-    [InlineData("{\"v\":2,\"cmd\":\"open\",\"captureWidth\":\"wide\"}")]
-    [InlineData("{\"v\":2,\"cmd\":\"snap\",\"crop\":[1,2,3,4]}")]
+    [InlineData("{\"v\":3,\"cmd\":5}")]
+    [InlineData("{\"v\":3,\"cmd\":\"\"}")]
+    [InlineData("{\"v\":3,\"cmd\":\"open\",\"captureWidth\":\"wide\"}")]
+    [InlineData("{\"v\":3,\"cmd\":\"snap\",\"outputs\":[{\"crop\":[1,2,3,4]}]}")]
     public void DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException(string line)
     {
         // Arrange / Act / Assert: empty lines, non-JSON, non-objects, a missing or mistyped envelope, and bad members
@@ -325,7 +326,7 @@ public class DaemonProtocolTests
     public void DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored()
     {
         // Arrange: a request with members of a future version
-        const string line = "{\"v\":2,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
+        const string line = "{\"v\":3,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
 
         // Act: read it
         var request = DaemonProtocol.ParseRequest(line);
@@ -336,15 +337,15 @@ public class DaemonProtocolTests
     }
 
     /// <summary>
-    ///     Test that this library speaks protocol version 2, the version that renamed the capture options.
+    ///     Test that this library speaks protocol version 3, the version that carries several outputs per snap.
     /// </summary>
     [Fact]
-    public void DaemonProtocol_ProtocolVersion_IsTwo()
+    public void DaemonProtocol_ProtocolVersion_IsThree()
     {
         // Arrange / Act / Assert: the constant, and the version that a new request and response carry
-        Assert.Equal(2, DaemonProtocol.ProtocolVersion);
-        Assert.Equal(2, new DaemonRequest().Version);
-        Assert.Equal(2, new DaemonResponse().Version);
+        Assert.Equal(3, DaemonProtocol.ProtocolVersion);
+        Assert.Equal(3, new DaemonRequest().Version);
+        Assert.Equal(3, new DaemonResponse().Version);
     }
 
     /// <summary>
@@ -406,7 +407,7 @@ public class DaemonProtocolTests
 
             // Act: write and read
             var line = DaemonProtocol.Serialize(request);
-            var parsed = DaemonProtocol.ParseRequest("{\"v\":2,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
+            var parsed = DaemonProtocol.ParseRequest("{\"v\":3,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
 
             // Assert: the point is on the wire in both directions
             Assert.Contains("\"fps\":29.97", line, StringComparison.Ordinal);

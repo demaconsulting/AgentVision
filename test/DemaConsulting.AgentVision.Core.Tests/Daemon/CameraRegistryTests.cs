@@ -220,6 +220,29 @@ public class CameraRegistryTests
     }
 
     /// <summary>
+    ///     Test that the open sessions are listed in index order and that a camera that is not open is not listed.
+    /// </summary>
+    [Fact]
+    public void CameraRegistry_GetOpenSessions_TwoCamerasOneOpen_ListsOnlyTheOpenOneWithItsIndex()
+    {
+        // Arrange: two cameras, of which only the second is opened
+        using var registry = new CameraRegistry(TestCameras.TwoCameraStreamingSource());
+        var none = registry.GetOpenSessions();
+        registry.GetOrOpen("Beta", TestCameras.QuickOptions()).Session.Snapshot();
+        var one = registry.GetOpenSessions();
+        registry.GetOrOpen("Alpha", TestCameras.QuickOptions()).Session.Snapshot();
+
+        // Act: list the sessions with both open
+        var both = registry.GetOpenSessions();
+
+        // Assert: none, then the second camera with index 1, then both in index order
+        Assert.Empty(none);
+        Assert.Equal(1, Assert.Single(one).Index);
+        Assert.Equal([0, 1], both.Select(opened => opened.Index!.Value));
+        Assert.All(both, opened => Assert.True(opened.AlreadyOpen));
+    }
+
+    /// <summary>
     ///     Test that invalid options are rejected when a camera has to be opened.
     /// </summary>
     [Fact]

@@ -356,6 +356,33 @@ internal sealed class CameraRegistry : IDisposable
     }
 
     /// <summary>
+    ///     Gets the sessions of every camera that is open and has delivered a frame.
+    /// </summary>
+    /// <returns>One entry per such camera, ordered by index and then identifier; empty when none is open.</returns>
+    /// <remarks>
+    ///     Used by the snap of all cameras. The call never waits for a camera that is being opened and never
+    ///     enumerates devices; the index is the one of the latest camera list.
+    /// </remarks>
+    public IReadOnlyList<OpenedCamera> GetOpenSessions()
+    {
+        List<Entry> entries;
+        IReadOnlyList<CameraInfo>? list;
+        lock (_gate)
+        {
+            entries = _entries.Values.ToList();
+            list = _cameras;
+        }
+
+        return entries
+            .Select(entry => Volatile.Read(ref entry.Session))
+            .Where(session => session is { IsClosed: false, IsReady: true })
+            .Select(session => new OpenedCamera(session!, IndexOf(list, session!.Camera), AlreadyOpen: true))
+            .OrderBy(opened => opened.Index ?? int.MaxValue)
+            .ThenBy(opened => opened.Session.Camera.Id, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
     ///     Closes every camera and refuses to open another one.
     /// </summary>
     /// <remarks>

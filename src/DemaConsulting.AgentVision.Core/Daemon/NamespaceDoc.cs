@@ -94,7 +94,7 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 ///
 ///     // The daemon writes the file, so the path must be absolute.
 ///     var snap = client.Snap(new SnapRequest("0", Path.GetFullPath("frame.png")));
-///     Console.WriteLine($"Saved {snap.Width}x{snap.Height} to {snap.OutputPath}");
+///     Console.WriteLine($"Saved {snap.Outputs[0].Width}x{snap.Outputs[0].Height} to {snap.Outputs[0].Path}");
 ///
 ///     client.CloseAll();
 /// }

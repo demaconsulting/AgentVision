@@ -190,6 +190,45 @@ public sealed class CameraFrame
     public SavedImageInfo Save(string path, ImageOutputOptions? options = null)
     {
         // Step 1: everything that needs no pixels, so that a mistake fails before the costly decode
+        var output = CheckOutput(path, options);
+
+        // Step 2: decode, apply the options, save; the intermediates are released on every path
+        using var image = ToImage();
+        return SaveRendered(image, path, output);
+    }
+
+    /// <summary>
+    ///     Decodes the frame once and saves it as several files, each with its own options.
+    /// </summary>
+    /// <param name="outputs">The files and their options; every path and option is checked before the frame is decoded.</param>
+    /// <returns>One description per file, in the order of <paramref name="outputs"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="outputs"/>, an output, or a path is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when a path is empty or its extension is not supported, or the options are invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a region does not fit inside the decoded frame.</exception>
+    /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
+    /// <exception cref="IOException">Thrown when a file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when a file may not be written.</exception>
+    /// <remarks>
+    ///     The step shared by the one-shot snapshot and the daemon, so that several pictures are made from exactly one
+    ///     frame, decoded once.
+    /// </remarks>
+    internal IReadOnlyList<SavedImageInfo> SaveAll(IReadOnlyList<SnapOutput> outputs)
+    {
+        ArgumentNullException.ThrowIfNull(outputs);
+        var checkedOutputs = outputs.Select(output => (output.Path, Options: CheckOutput(output.Path, output.Options))).ToList();
+
+        using var image = ToImage();
+        return checkedOutputs.Select(output => SaveRendered(image, output.Path, output.Options)).ToList();
+    }
+
+    /// <summary>
+    ///     Checks a path and output options without decoding anything.
+    /// </summary>
+    /// <param name="path">The file to write.</param>
+    /// <param name="options">The options, or <see langword="null"/> for none.</param>
+    /// <returns>The options to apply.</returns>
+    private static ImageOutputOptions CheckOutput(string path, ImageOutputOptions? options)
+    {
         ArgumentNullException.ThrowIfNull(path);
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -205,9 +244,18 @@ public sealed class CameraFrame
 
         var output = options ?? ImageOutputOptions.None;
         output.Validate();
+        return output;
+    }
 
-        // Step 2: decode, apply the options, save; the intermediates are released on every path
-        using var image = ToImage();
+    /// <summary>
+    ///     Applies the options to a decoded frame and saves the result.
+    /// </summary>
+    /// <param name="image">The decoded frame.</param>
+    /// <param name="path">The file to write.</param>
+    /// <param name="output">The checked options.</param>
+    /// <returns>The description of the file.</returns>
+    private static SavedImageInfo SaveRendered(CameraImage image, string path, ImageOutputOptions output)
+    {
         using var rendered = output.Apply(image);
         rendered.Image.Save(path);
 
