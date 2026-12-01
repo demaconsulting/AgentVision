@@ -154,6 +154,7 @@ sections:
               arrived, so these numbers cost nothing and need no extra device access.
             children:
               - AgentVisionCore-CameraSession-Statistics
+              - AgentVisionCore-CameraSession-FrameAge
             tests:
               - CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported
 

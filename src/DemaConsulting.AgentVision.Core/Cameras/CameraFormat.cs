@@ -34,6 +34,9 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///     The name of the pixel format, such as <c>JPEG</c>, <c>YUYV</c>, or <c>NV12</c>. Never empty.
 /// </param>
 /// <param name="FramesPerSecond">
-///     The frame rate in frames per second. Zero when the camera does not report a rate.
+///     The nominal frame rate in frames per second that the camera advertises for this format; zero when the camera
+///     does not report a rate. It is what the camera promises, not a measurement: in dim light a camera can deliver
+///     fewer frames per second than its format says (a "30 fps" format was measured at about 20 fps), which makes
+///     frames up to one frame period older than they would be at the nominal rate.
 /// </param>
 public sealed record CameraFormat(int Width, int Height, string PixelFormat, double FramesPerSecond);

@@ -108,3 +108,21 @@ sections:
                 tests:
                   - CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst
                   - CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen
+
+              - id: AgentVisionCore-CameraSession-FrameAge
+                title: >-
+                  The CameraSession shall stamp every frame with the time at which the frame handler of the process
+                  received it, shall report the age of a frame as the time since that moment, measured with the clock
+                  of the session whenever the age is read, so that the age keeps growing while the caller holds the
+                  frame, and shall serve the newest frame without queuing older ones.
+                justification: |
+                  A caller judges whether a picture is fresh by its age. Measurements on real cameras showed that an
+                  age of 230 to 380 ms was the time that the caller had spent decoding and saving the frame, not a
+                  delay in the library: a frame is at most about one camera frame period old right after the snapshot.
+                  The age must therefore count from the arrival of the frame, grow with the caller's work, and never
+                  include a backlog, and the tests pin these semantics with an injected clock so that they never
+                  depend on wall-clock time.
+                tests:
+                  - CameraSession_Snapshot_FrameArrivedBeforeSnapshot_AgeCountsFromArrivalNotFromSnapshot
+                  - CameraSession_Snapshot_CallerWorkAfterwards_AgeGrowsWithClockButCapturedAtIsFixed
+                  - CameraSession_Snapshot_BurstThenNewFrame_ServesNewestWithAgeFromItsOwnArrival

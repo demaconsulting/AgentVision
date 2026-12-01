@@ -28,9 +28,20 @@ derived exceptions.
 - **wakeUp** (manual-reset event): signaled by a frame, a failure, or disposal; never reset and never disposed.
 - **options**, **Camera**, **Format**: the validated options, the camera, and the chosen format.
 
-`CameraFrame` (immutable): `Sequence` (the frame number of the camera), `CapturedAt` (wall-clock arrival time), `Age`
-(monotonic time since arrival, computed on every read), `EncodedData` (the bytes of a complete image file, shared and
+`CameraFrame` (immutable): `Sequence` (the frame number of the camera), `CapturedAt` (wall-clock time at which the frame
+handler of this process received the frame; fixed), `Age` (monotonic time since that moment, computed on every read from
+the clock of the session, so it grows while the caller holds the frame), `EncodedData` (the bytes of a complete image
+file, JPEG or PNG as the camera delivers it and every other pixel format converted to a 24-bit BMP, shared and
 read-only), and `ToImage()`, which decodes on demand through the Imaging subsystem.
+
+**Frame age semantics.** Both `CapturedAt` and the arrival timestamp behind `Age` are taken in `OnFrameArrived`, that
+is, when the callback of the capture library runs, with the clock that the session was given. They exclude the latency
+before that moment (exposure, USB transfer, and driver), which the process cannot observe. Frames are not queued: a
+new frame replaces the held one, so the newest frame served right after a snapshot is at most about one camera frame
+period old (the frame rate of the format is the nominal rate; a camera in dim light delivers less). The age that a
+caller reads after decoding (about 350 ms at 1080p) or saving is that time plus the work of the caller, which is the
+explanation of ages of 230 to 380 ms that were reported on real hardware; the measured age right after a snapshot was
+at most 48 ms at p90 on two cameras, without any growth of the lag of the callback behind the camera clock.
 
 `CameraOpenOptions` (immutable record, with an explicit documented constructor): the requested `Width`, `Height`, and
 `FramesPerSecond` (all optional), `WarmUp` (default 1000 ms), `FirstFrameTimeout` (default 5 s), and

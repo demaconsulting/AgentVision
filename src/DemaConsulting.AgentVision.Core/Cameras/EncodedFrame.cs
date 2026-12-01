@@ -32,7 +32,7 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///     </para>
 ///     <para>
 ///         Which format arrives depends on the camera format (<see cref="CameraFormat.PixelFormat"/>): a camera that
-///         streams JPEG (<c>MJPG</c>) or PNG delivers its frames as they come from the device, and every other pixel
+///         streams JPEG or PNG delivers its frames as they come from the device, and every other pixel
 ///         format (such as <c>YUYV</c> or <c>NV12</c>) is converted to an uncompressed 24-bit BMP before it reaches
 ///         this type. A BMP is much larger than a JPEG of the same frame, which is one reason to prefer a compressed
 ///         camera format at high resolutions.

@@ -454,4 +454,89 @@ public class CameraSessionTests
         Assert.Equal(2, session.FramesReceived);
         Assert.Null(session.LastFrameAge);
     }
+
+    /// <summary>
+    ///     Test that the age of a frame counts from the moment the frame arrived in the process, not from the moment of
+    ///     the snapshot, and that the age and the capture time come from the clock that was injected, so that no
+    ///     wall-clock time is involved.
+    /// </summary>
+    [Fact]
+    public void CameraSession_Snapshot_FrameArrivedBeforeSnapshot_AgeCountsFromArrivalNotFromSnapshot()
+    {
+        // Arrange: a session without warm-up on a clock that the test moves, and a frame that arrives at the start
+        var time = new ManualTimeProvider();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source, timeProvider: time);
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
+
+        // Act: let 230 ms pass before the caller asks for the snapshot, as when a caller is busy with something else
+        time.Advance(TimeSpan.FromMilliseconds(230));
+        var frame = session.Snapshot();
+
+        // Assert: the frame is as old as the time since it arrived, and it was captured at the start of the clock
+        Assert.Equal(TimeSpan.FromMilliseconds(230), frame.Age);
+        Assert.Equal(ManualTimeProvider.Start, frame.CapturedAt);
+    }
+
+    /// <summary>
+    ///     Test that the age of a frame keeps growing while the caller works with it, for example decoding it, and that
+    ///     the capture time stays where it was, so the age must be read right after the snapshot to judge freshness.
+    /// </summary>
+    [Fact]
+    public void CameraSession_Snapshot_CallerWorkAfterwards_AgeGrowsWithClockButCapturedAtIsFixed()
+    {
+        // Arrange: a session without warm-up that holds one real picture, on a clock that the test moves
+        var time = new ManualTimeProvider();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source, timeProvider: time);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var frame = session.Snapshot();
+        var ageAtSnapshot = frame.Age;
+
+        // Act: the caller decodes the frame, which takes 350 ms on the clock, and then saves it, which takes 270 ms more
+        using var image = frame.ToImage();
+        time.Advance(TimeSpan.FromMilliseconds(350));
+        var ageAfterDecode = frame.Age;
+        time.Advance(TimeSpan.FromMilliseconds(270));
+        var ageAfterSave = frame.Age;
+
+        // Assert: the age was zero at the snapshot and grew with the clock only, and the capture time never moved
+        Assert.Equal(TimeSpan.Zero, ageAtSnapshot);
+        Assert.Equal(TimeSpan.FromMilliseconds(350), ageAfterDecode);
+        Assert.Equal(TimeSpan.FromMilliseconds(620), ageAfterSave);
+        Assert.Equal(ManualTimeProvider.Start, frame.CapturedAt);
+    }
+
+    /// <summary>
+    ///     Test that frames are not queued: the snapshot serves the newest frame of a burst, its age counts from its own
+    ///     arrival, and a frame that arrives after a snapshot is served with age zero while the clock has not moved.
+    /// </summary>
+    [Fact]
+    public void CameraSession_Snapshot_BurstThenNewFrame_ServesNewestWithAgeFromItsOwnArrival()
+    {
+        // Arrange: a session without warm-up on a clock that the test moves
+        var time = new ManualTimeProvider();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source, timeProvider: time);
+
+        // Act: three frames arrive 10 ms apart, and 5 ms after the last one the caller takes a snapshot
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
+        time.Advance(TimeSpan.FromMilliseconds(10));
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(3));
+        time.Advance(TimeSpan.FromMilliseconds(5));
+        var newest = session.Snapshot();
+
+        // A new frame arrives without the clock moving, and the caller takes another snapshot
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(4));
+        var fresh = session.Snapshot();
+
+        // Assert: the burst was not queued, the newest frame is 5 ms old, and the fresh frame has age zero
+        Assert.Equal(3, newest.Sequence);
+        Assert.Equal(TimeSpan.FromMilliseconds(5), newest.Age);
+        Assert.Equal(ManualTimeProvider.Start + TimeSpan.FromMilliseconds(20), newest.CapturedAt);
+        Assert.Equal(4, fresh.Sequence);
+        Assert.Equal(TimeSpan.Zero, fresh.Age);
+    }
 }

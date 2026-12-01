@@ -598,7 +598,11 @@ uncompressed 24-bit BMP, which is much larger; `session.Format.PixelFormat` name
 Decoding costs time that grows with the pixel count: measured on a laptop, about 160 ms for a 720p JPEG, about 350 ms
 for 1080p, and about 1.1 seconds for 4K. The decode happens after the snapshot, so it adds to the `Age` of the frame,
 which keeps growing for as long as your code holds the frame: read `Age` right after `Snapshot()` to judge how fresh the
-frame is, and do not read it after decoding or saving.
+frame is, and do not read it after decoding or saving. `Age` is the time since the library received the frame, and
+`CapturedAt` is that moment as a wall-clock time. Neither includes the delay before the frame reached the library
+(exposure, USB transfer, and driver), which a process cannot observe; right after a snapshot a frame is typically at
+most about one camera frame period old, 33 to 50 ms at 20 to 30 frames per second. The frame rate of a format is the
+nominal rate that the camera advertises, and a camera in dim light can deliver fewer frames per second.
 
 The capture settings of `CameraOpenOptions` (`Width`, `Height`, and `FramesPerSecond`) and the warm-up are read when the
 camera is opened. They cannot change on an open session: to capture in another format, dispose the session and open the
