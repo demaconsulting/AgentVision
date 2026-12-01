@@ -132,7 +132,7 @@ public static class ImageMontage
     /// </param>
     /// <param name="meanBrightness">The mean brightness of the composed picture from 0 to 1, measured before the labels were drawn.</param>
     /// <returns>The composed picture. The caller must dispose it.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="tiles"/> or one of its pictures is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="tiles"/>, one of its tiles, or the picture or label of a tile is null.</exception>
     /// <exception cref="ArgumentException">Thrown when there is no tile.</exception>
     public static CameraImage Compose(IReadOnlyList<MontageTile> tiles, ImageScale? scale, out double meanBrightness)
     {
@@ -140,6 +140,14 @@ public static class ImageMontage
         if (tiles.Count == 0)
         {
             throw new ArgumentException("A montage needs at least one picture.", nameof(tiles));
+        }
+
+        // Every tile needs a picture and a label before anything is measured
+        foreach (var tile in tiles)
+        {
+            ArgumentNullException.ThrowIfNull(tile);
+            ArgumentNullException.ThrowIfNull(tile.Image);
+            ArgumentNullException.ThrowIfNull(tile.Label);
         }
 
         // Step 1: the geometry, which needs no pixels

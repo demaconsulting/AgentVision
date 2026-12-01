@@ -119,8 +119,9 @@ public class NamespaceExampleTests
         // Act: run the example, which asks for a longest side of 640 pixels (never enlarged) and the grid
         FrameSaveExample(new CameraOpener(source), folder.File("overview.png"), output);
 
-        // Assert: the picture exists at the frame's size, it is reported as lit, and the camera was stopped
+        // Assert: both pictures exist (the overview at the frame's size), the first is reported as lit, and the camera was stopped
         Assert.True(File.Exists(folder.File("overview.png")));
+        Assert.True(File.Exists(folder.File("overview.detail.png")));
         Assert.Equal("Saved 320x240.", output.ToString().Trim());
         Assert.True(source.LastDevice.IsDisposed);
     }
@@ -417,9 +418,12 @@ public class NamespaceExampleTests
     private static void FrameSaveExample(CameraOpener opener, string imagePath, TextWriter output)
     {
         using var session = opener.Open("0", TestCameras.QuickOptions());
-        var options = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true };
-        var saved = session.Snapshot().Save(imagePath, options);
-        output.WriteLine(CameraImage.IsDark(saved.MeanBrightness) ? "Very dark picture." : $"Saved {saved.Width}x{saved.Height}.");
+        var saved = session.Snapshot().SaveAll(
+        [
+            (imagePath, new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+            (Path.ChangeExtension(imagePath, ".detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+        ]);
+        output.WriteLine(saved[0].IsDark ? "Very dark picture." : $"Saved {saved[0].Width}x{saved[0].Height}.");
     }
 
     /// <summary>

@@ -35,7 +35,7 @@ names.
 #### Test Scenarios
 
 **DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon**: The public constant `DaemonClient.ProtocolVersion` is
-2, equals the version of the internal wire protocol, and equals the version that a running in-process daemon reports to
+3, equals the version of the internal wire protocol, and equals the version that a running in-process daemon reports to
 a ping. This scenario is tested by the test of the same name.
 
 **DaemonClient_Ping_NoDaemon_ThrowsNotRunning** and **DaemonClient_Ping_StaleLeftovers_ThrowsNotRunning**: An endpoint
@@ -87,9 +87,19 @@ whose status payload is a string, whose open payload is a number, or whose error
 version mismatch that names both versions and the remedy, because the version is read from the envelope first. This
 scenario is tested by the test of the same name.
 
-**DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException**: Answers `{}`, `{"ok":true}`, `{"v":2}`, and
-`{"v":2,"ok":false}` (a failure without an error) are refused as protocol failures and never taken for a success. This
+**DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException**: Answers `{}`, `{"ok":true}`, `{"v":3}`, and
+`{"v":3,"ok":false}` (a failure without an error) are refused as protocol failures and never taken for a success. This
 scenario is tested by the test of the same name.
+
+**DaemonClient_Open_WarmUpPrecision_SentAsWholeMillisecondsRoundedUp**: A scripted daemon records the request of an
+open with warm-ups of 0, 0.4, 1, 1.2, and 250 ms; the request carries 0, 1, 1, 2, and 250 whole milliseconds, so a
+positive warm-up is never sent as zero. This scenario is tested by the test of the same name.
+
+**DaemonClient_Ping_PipeRefusesThisUser_ThrowsDaemonExceptionWithExplanation**: On Windows a pipe whose access control
+denies the current user stands in for the daemon of another user; the ping fails with a `DaemonException` whose inner
+exception is the access failure and whose message names the other user (skipped on other systems, where the same
+refusal comes from the socket file mode, which only a second operating system user can show; see the manual checks of
+the Daemon verification). This scenario is tested by the test of the same name.
 
 **DaemonClient_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException** and
 **DaemonClient_Constructor_HugeTimeout_ThrowsArgumentOutOfRangeException**: A connect, response, or long response limit

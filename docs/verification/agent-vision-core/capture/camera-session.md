@@ -72,6 +72,15 @@ thread keeps delivering frames; every snapshot returns a frame. This scenario is
 **CameraSession_Dispose_Twice_DisposesDeviceOnce**: Two disposals stop the device exactly once. This scenario is tested
 by `CameraSession_Dispose_Twice_DisposesDeviceOnce`.
 
+**CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop**: The device holds its disposal until the test
+lets go; a second disposer started meanwhile has not returned, and both return after the release, with the device
+stopped once. This scenario is tested by `CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop`.
+
+**CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards**: A frame is held in the middle of its
+publication (the test clock holds the call that reads the time), disposal starts, and the frame is then let go; the
+session is closed, holds no frame, and refuses snapshots. This scenario is tested by
+`CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards`.
+
 **CameraSession_Dispose_WhileWaiting_ThrowsObjectDisposed**: A waiting snapshot ends with an object-disposed exception
 when the session is disposed. This scenario is tested by `CameraSession_Dispose_WhileWaiting_ThrowsObjectDisposed`.
 
@@ -136,6 +145,15 @@ the full-frame size, the grid changes pixels but not the brightness. This scenar
 blank path, to a null path, and with the invalid default grid; each is an argument error (never the invalid-data error
 that a decode would give) and no file exists afterwards. This scenario is tested by
 `CameraFrame_Save_UnsupportedExtension_ThrowsBeforeDecoding`.
+
+**CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst**: One frame is saved as an overview, a
+detail, and a whole-frame JPEG in one call; the descriptions come in order with each size and the frame size, no
+picture is dark, and a bad extension in a later output means that no earlier file is written. This scenario is tested
+by `CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst`.
+
+**SavedImageInfo_IsDark_FollowsMeanBrightness**: Frames of gray level 0 and 200 are saved; the first is reported dark
+and the second is not, in agreement with `CameraImage.IsDark`. This scenario is tested by
+`SavedImageInfo_IsDark_FollowsMeanBrightness`.
 
 **CameraFrame_Save_AnyOutcome_ReleasesTheFile**: A frame is saved twice to one name, a save with a region outside the
 frame and a save of a damaged frame fail; afterwards the file opens exclusively, can be deleted, and no other file was

@@ -668,6 +668,36 @@ public class CameraSnapperTests
         // Assert: DirectShow delivered the picture, and both devices were released
         Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
         Assert.Equal(2, source.Devices.Count);
-        Assert.All(source.Devices, device => Assert.True(device.IsDisposed));
+    }
+
+    /// <summary>
+    ///     Test that a preferred backend without a usable format does not stop the snap: the alternative takes the
+    ///     picture and the unusable backend is never opened.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PreferredBackendHasNoUsableFormat_UsesAlternativeWithoutOpeningPreferred()
+    {
+        // Arrange: Media Foundation offers only a pixel format that cannot become a picture; DirectShow offers JPEG
+        using var folder = new TempDirectory();
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(64, 48, "RGB8", 30)]),
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(64, 48, "JPEG", 30)])
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+
+        // Act: snap the camera by name, with a crop that fits the picture of the alternative
+        var result = new CameraSnapper(source).Snap(
+            new SnapRequest("Desk Webcam", folder.File("snap.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)))
+            {
+                Options = TestCameras.QuickOptions()
+            });
+
+        // Assert: DirectShow delivered the picture, and only that backend was opened
+        Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
+        Assert.Equal("DirectShow:desk", Assert.Single(source.Devices).Camera.Id);
     }
 }

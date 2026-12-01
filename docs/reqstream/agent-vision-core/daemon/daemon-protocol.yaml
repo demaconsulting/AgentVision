@@ -129,11 +129,13 @@ sections:
               - id: AgentVisionCore-DaemonProtocol-FrozenEnvelope
                 title: >-
                   The DaemonProtocol shall keep the version and command of a request and the version, success flag, and
-                  error of a response readable in every protocol version, and shall read the ping and shutdown requests
-                  in full at any version.
+                  error of a response readable in every protocol version, in any letter case like the other members,
+                  and shall read the ping and shutdown requests in full at any version.
                 justification: |
                   A daemon of another version must always be recognizable and stoppable, or the user would have to kill
-                  its process. That works only if a part of the format never changes.
+                  its process. That works only if a part of the format never changes, and the hand-read envelope must
+                  agree with the serializer about what a line says.
                 tests:
                   - DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed
                   - DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk
+                  - DaemonProtocol_ParseEnvelope_AnyLetterCase_IsAcceptedLikeThePayload

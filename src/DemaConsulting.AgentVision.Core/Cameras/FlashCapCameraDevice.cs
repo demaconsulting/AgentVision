@@ -84,9 +84,20 @@ internal sealed class FlashCapCameraDevice : IDisposable
     private CaptureDevice? _device;
 
     /// <summary>
-    ///     Whether the device has been disposed. Read and written only under <see cref="_gate"/>.
+    ///     Serializes disposers: the first one does the cleanup while the others wait for it to finish.
+    /// </summary>
+    private readonly object _disposeGate = new();
+
+    /// <summary>
+    ///     Whether the device has been disposed, which is the signal that shuts the callbacks off. Read and
+    ///     written only under <see cref="_gate"/>.
     /// </summary>
     private bool _disposed;
+
+    /// <summary>
+    ///     Whether the cleanup has finished. Read and written only under <see cref="_disposeGate"/>.
+    /// </summary>
+    private bool _cleanedUp;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="FlashCapCameraDevice"/> class that is not open yet.
@@ -164,7 +175,7 @@ internal sealed class FlashCapCameraDevice : IDisposable
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         Idempotent and never throws: this runs in cleanup paths, where a second failure would hide the first.
+    ///         Idempotent and never throws; concurrent callers all return only after the cleanup has finished. This runs in cleanup paths, where a second failure would hide the first.
     ///         The wait for FlashCap is bounded by <see cref="StopTimeout"/> for each of the two steps (stop, then
     ///         dispose), because a device that is unplugged can make FlashCap's stop hang; after the timeout the
     ///         method returns and the stuck device is left to FlashCap.
@@ -177,26 +188,31 @@ internal sealed class FlashCapCameraDevice : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        // Shut the callbacks off first; this waits for a callback that is running
-        lock (_gate)
+        // One disposer at a time: a concurrent caller waits here until the first one has finished the cleanup, so
+        // every caller returns only when the device is stopped
+        lock (_disposeGate)
         {
-            if (_disposed)
+            if (_cleanedUp)
             {
                 return;
             }
 
-            _disposed = true;
-        }
+            // Shut the callbacks off first; this waits for a callback that is running
+            lock (_gate)
+            {
+                _disposed = true;
+            }
 
-        var device = _device;
-        if (device == null)
-        {
-            return;
-        }
+            // Stop and release the device, each step bounded and each failure ignored: this is cleanup
+            var device = _device;
+            if (device != null)
+            {
+                Quietly(() => device.StopAsync().Wait(StopTimeout, CancellationToken.None));
+                Quietly(() => device.DisposeAsync().Wait(StopTimeout, CancellationToken.None));
+            }
 
-        // Stop and release the device, each step bounded and each failure ignored: this is cleanup
-        Quietly(() => device.StopAsync().Wait(StopTimeout, CancellationToken.None));
-        Quietly(() => device.DisposeAsync().Wait(StopTimeout, CancellationToken.None));
+            _cleanedUp = true;
+        }
     }
 
     /// <summary>

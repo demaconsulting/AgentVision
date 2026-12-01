@@ -55,10 +55,12 @@ to carry camera logic of its own.
 
 - *Type*: .NET assembly.
 - *Role*: Provider.
-- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in five namespaces, 45 types
-  in all (Cameras 5, Capture 12, Imaging 10, Daemon 10, and Daemon.Protocol 8), and `Capture` declares the most of them,
-  so that the generated API reference, which starts at the namespace with the most types, starts at the natural entry
-  point. Each namespace is documented by an internal `NamespaceDoc` carrier class with a summary, remarks (when to use
+- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in five namespaces (Cameras,
+  Capture, Imaging, Daemon, and Daemon.Protocol), and `Capture` declares the most of them, so that the generated API
+  reference, which starts at the namespace with the most types, starts at the natural entry point (a structural decision
+  of this design, guarded by the test `AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes` and not a
+  requirement of a consumer; the numbers of types are deliberately not stated here, because they change with every added
+  type). Each namespace is documented by an internal `NamespaceDoc` carrier class with a summary, remarks (when to use
   it, thread safety, disposal), and a getting-started example that the test suite compiles (and runs, except the example
   that hosts the daemon, which would start a daemon of the user). `DemaConsulting.AgentVision.Core.Cameras`:
   `CameraEnumerator` lists the cameras, `CameraInfo` and `CameraFormat` are the plain values it returns, `ICameraSource`

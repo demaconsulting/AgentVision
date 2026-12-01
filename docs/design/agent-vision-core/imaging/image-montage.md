@@ -40,7 +40,8 @@ dark plate, so that it reads on light and on dark scenes; a label wider than its
 
 #### Error Handling
 
-An empty list of tiles is an `ArgumentException` and a null list an `ArgumentNullException`. A failure of CanvasNet
+An empty list of tiles is an `ArgumentException`; a null list, a null tile, and a tile without a picture or label are an
+`ArgumentNullException`, all checked before anything is measured or drawn. A failure of CanvasNet
 propagates, after the surface that was being drawn on is released.
 
 #### Dependencies

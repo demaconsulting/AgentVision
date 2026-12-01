@@ -47,3 +47,7 @@ the corner of the light tile, and the brightness are checked. This scenario is t
 **ImageMontage_Compose_LongLabelAndNoTiles_ShortensAndRefuses**: A label of 200 letters on a small tile is composed
 without leaving the tile, and an empty or null list is refused. This scenario is tested by
 `ImageMontage_Compose_LongLabelAndNoTiles_ShortensAndRefuses`.
+
+**ImageMontage_Compose_NullTileImageOrLabel_ThrowsArgumentNull**: A null tile, a tile without a picture, and a tile
+without a label are each refused with an argument-null exception and not a null reference. This scenario is tested by
+`ImageMontage_Compose_NullTileImageOrLabel_ThrowsArgumentNull`.

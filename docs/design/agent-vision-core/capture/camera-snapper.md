@@ -34,10 +34,12 @@ request and result values, `SnapRequest` and `SnapResult`.
   1. Check what does not need the camera: the options; one to 16 outputs; each output path (not empty, supported
      extension, existing folder, not given twice) and its output options (`ImageOutputOptions.Validate`: a valid grid,
      and cells that exist in it); with `all`, no region and no grid.
-  2. List the cameras. For `all`, continue with step 5. Otherwise select the camera and the format with
-     `CameraSelector`, and check that every pixel crop fits the size of that format; a crop that does not fit fails
-     here, before the camera is touched. Fractions and cells are relative to the frame and cannot reach past it, so they
-     are resolved only in step 4.
+  2. List the cameras. For `all`, continue with step 5. Otherwise select the camera, and check that every pixel crop
+     fits the size of the format that the first backend of the camera that offers a usable format would stream in
+     (chosen with `CameraSelector`); a backend without a usable format is skipped here, because the opener skips it too
+     and falls back to the next, so a preferred backend that cannot stream never blocks an alternative that can. A crop
+     that does not fit fails here, before the camera is touched. Fractions and cells are relative to the frame and
+     cannot reach past it, so they are resolved only in step 4.
   3. Open the camera with `CameraOpener.OpenWithFirstFrame` (the session is declared with a `using`, so it is disposed
      on every path), and take **one** snapshot; the first snapshot waits for the warm-up. A camera that several backends
      report is opened through its preferred backend and, when that backend fails to open or delivers no frame, through
@@ -51,7 +53,7 @@ request and result values, `SnapRequest` and `SnapResult`.
 
 **ValidateRequest** and **CheckCropFitsFormat** (internal static): the steps that do not belong to the cold path alone.
 `ValidateRequest` is step 1 and `CheckCropFitsFormat` is the pixel-crop check of step 2 for every output against a given
-camera and format. Step 4 is the internal `CameraFrame.SaveAll` (see the CameraSession design). `SaveMontages`,
+camera and format. Step 4 is the public `CameraFrame.SaveAll` (see the CameraSession design). `SaveMontages`,
 `DescribeFrame`, and `IsAllCameras` are shared in the same way. `Snap` itself calls these members, and the
 `DaemonRequestHandler` of the Daemon subsystem calls the same ones for a camera that is already open, so a picture taken
 through the daemon passes the same checks and produces the same files as a one-shot snapshot, by construction.

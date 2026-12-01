@@ -320,6 +320,25 @@ public class DaemonProtocolTests
     }
 
     /// <summary>
+    ///     Test that the envelope is found in any letter case, like the payload members, so that the hand-read envelope
+    ///     and the serializer never disagree about a line.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseEnvelope_AnyLetterCase_IsAcceptedLikeThePayload()
+    {
+        // Arrange / Act: a request, a response, and a bare envelope with upper-case and mixed-case names
+        var request = DaemonProtocol.ParseRequest("{\"V\":3,\"CMD\":\"open\",\"Camera\":\"2\"}");
+        var response = DaemonProtocol.ParseResponse("{\"V\":3,\"Ok\":true}");
+        var read = DaemonProtocol.TryReadEnvelope("{\"V\":2,\"OK\":false}", out var version, out var ok);
+
+        // Assert: all three are read, and the payload member agrees with the envelope
+        Assert.Equal((3, "open", "2"), (request.Version, request.Command, request.Camera));
+        Assert.Equal((3, true), (response.Version, response.Ok));
+        Assert.True(read);
+        Assert.Equal((2, false), (version, ok));
+    }
+
+    /// <summary>
     ///     Test that members that this version does not know are ignored, so newer clients can add options.
     /// </summary>
     [Fact]

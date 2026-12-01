@@ -278,7 +278,7 @@ internal sealed class DaemonRequestHandler
         var frame = TakeFrame(selector, options, ref opened);
 
         // Step 4: decode once, apply every output's options, and save each, with the very method of the one-shot snapshot
-        var saved = frame.SaveAll(outputs);
+        var saved = frame.SaveAll(outputs.Select(output => (output.Path, output.Options)));
         return new DaemonResponse
         {
             Ok = true,

@@ -130,6 +130,12 @@ entry, and the one device was disposed. This scenario is tested by
 frame within the first-frame timeout; the snap uses DirectShow, and both devices were disposed. This scenario is tested
 by `CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth`.
 
+**CameraSnapper_Snap_PreferredBackendHasNoUsableFormat_UsesAlternativeWithoutOpeningPreferred**: Media Foundation
+offers only a pixel format that cannot become a picture and DirectShow offers JPEG; a snap by name with a crop that fits
+the DirectShow picture writes the picture, the result names DirectShow, and only the DirectShow device was opened. This
+scenario is tested by
+`CameraSnapper_Snap_PreferredBackendHasNoUsableFormat_UsesAlternativeWithoutOpeningPreferred`.
+
 **CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame**: A camera whose every frame has another level is snapped
 with three outputs; one frame is reported, two outputs without options are the same bytes, and the scaled one is
 smaller. This scenario is tested by `CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame`.

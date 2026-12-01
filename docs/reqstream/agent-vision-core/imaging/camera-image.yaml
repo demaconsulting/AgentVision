@@ -38,13 +38,16 @@ sections:
               - id: AgentVisionCore-CameraImage-CropIndependent
                 title: >-
                   The CameraImage shall give a crop its own pixels, so that disposing or changing one image does not
-                  affect the other.
+                  affect the other, and shall refuse operations on the pixels of a disposed image while its size stays
+                  readable.
                 justification: |
                   A service crops the same frame several times and keeps the crops while the frame is released; a
-                  crop that shared memory with its source would be corrupted by the release.
+                  crop that shared memory with its source would be corrupted by the release. The size is metadata that
+                  a log message may still want after the release.
                 tests:
                   - CameraImage_Crop_Result_IsIndependentOfSource
                   - CameraImage_Dispose_Twice_IsHarmlessAndImageIsUnusable
+                  - CameraImage_Dispose_SizeProperties_StayAvailableAfterDisposal
 
               - id: AgentVisionCore-CameraImage-SaveByExtension
                 title: >-

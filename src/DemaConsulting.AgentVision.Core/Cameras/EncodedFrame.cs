@@ -43,10 +43,55 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///         several holders.
 ///     </para>
 /// </remarks>
-/// <param name="Data">The bytes of the image file. Never empty.</param>
-/// <param name="Timestamp">
-///     The time the camera reports for the frame, measured from an arbitrary start. Use it to order or space
-///     frames, not as a clock time.
-/// </param>
-/// <param name="FrameIndex">The running number of the frame that the camera reports, starting at the first frame.</param>
-public sealed record EncodedFrame(byte[] Data, TimeSpan Timestamp, long FrameIndex);
+public sealed record EncodedFrame
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="EncodedFrame"/> class.
+    /// </summary>
+    /// <param name="data">The bytes of the image file. Never null and never empty.</param>
+    /// <param name="timestamp">
+    ///     The time the camera reports for the frame, measured from an arbitrary start. Use it to order or space
+    ///     frames, not as a clock time.
+    /// </param>
+    /// <param name="frameIndex">The running number of the frame that the camera reports, starting at the first frame.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="data"/> is empty: a frame is a complete image file.</exception>
+    public EncodedFrame(byte[] data, TimeSpan timestamp, long frameIndex)
+    {
+        Data = data;
+        Timestamp = timestamp;
+        FrameIndex = frameIndex;
+    }
+
+    /// <summary>
+    ///     Gets the bytes of the image file. Never null and never empty, also on a copy made with <c>with</c>.
+    /// </summary>
+    public byte[] Data
+    {
+        get;
+        init
+        {
+            if (value is null)
+            {
+                throw new ArgumentNullException(nameof(Data), "A frame must contain image data.");
+            }
+            if (value.Length == 0)
+            {
+                throw new ArgumentException("A frame must contain image data; the data is empty.", nameof(Data));
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the time the camera reports for the frame, measured from an arbitrary start. Use it to order or space
+    ///     frames, not as a clock time.
+    /// </summary>
+    public TimeSpan Timestamp { get; init; }
+
+    /// <summary>
+    ///     Gets the running number of the frame that the camera reports, starting at the first frame.
+    /// </summary>
+    public long FrameIndex { get; init; }
+}

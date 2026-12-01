@@ -99,7 +99,17 @@ internal sealed class FakeCameraDevice : IDisposable
     public void Fault(Exception failure) => _faulted(failure);
 
     /// <summary>
+    ///     Gets or sets an action that runs inside <see cref="Dispose"/>, after the disposal was counted, or
+    ///     <see langword="null"/> for none. A test uses it to hold a disposal in progress.
+    /// </summary>
+    public Action? DisposeAction { get; set; }
+
+    /// <summary>
     ///     Records the disposal.
     /// </summary>
-    public void Dispose() => Interlocked.Increment(ref _disposeCount);
+    public void Dispose()
+    {
+        Interlocked.Increment(ref _disposeCount);
+        DisposeAction?.Invoke();
+    }
 }

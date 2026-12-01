@@ -26,7 +26,7 @@ N/A - standard test environment.
 uses (including a path with quotes, a snap with fractions, a factor, and a grid size, and a snap with cells, a maximum
 size, and the grid), is written and read back equal. This scenario is tested by the test of the same name.
 
-**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (2), `cmd`, `camera`, `captureWidth`,
+**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (3), `cmd`, `camera`, `captureWidth`,
 `captureHeight`, `fps`, and `warmupMs`, has no `width` or `height`, and leaves out the members that are null. This
 scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
 
@@ -62,6 +62,10 @@ This scenario is tested by `DaemonProtocol_ProtocolVersion_IsThree`.
 **DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed**: Ping and shutdown at version 99 are read in full.
 **DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk**: The envelope of a response with an unknown
 payload is read, and invalid lines are refused. Each scenario is tested by the test of the same name.
+
+**DaemonProtocol_ParseEnvelope_AnyLetterCase_IsAcceptedLikeThePayload**: A request with `V`, `CMD`, and `Camera`, a
+response with `V` and `Ok`, and a bare envelope with `V` and `OK` are all read, and the payload member agrees with the
+envelope. This scenario is tested by the test of the same name.
 
 **DaemonProtocol_Serialize_CommaCulture_FramesPerSecondUsesPoint**: Under a culture that writes `29,97`, the line has
 `29.97` and a line with `29.97` is read as that number. This scenario is tested by the test of the same name.

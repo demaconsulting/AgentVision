@@ -23,7 +23,9 @@ N/A - standard test environment. No camera is required.
 
 - All unit tests pass with zero failures.
 - Opening initializes the device with the chosen characteristics and starts it once.
-- Disposing stops and disposes the device once, however often it is called.
+- Disposing stops and disposes the device once, however often it is called, and a concurrent disposer returns only
+  after the stop has finished.
+- An encoded frame refuses null and empty data.
 - A JPEG frame arrives as the same bytes; a raw 24-bit frame and a YUY2 frame arrive as bitmap files that decode to the
   frame's size.
 - A failing consumer is reported through the fault callback and not thrown into FlashCap.
@@ -82,6 +84,15 @@ called once, and a later frame is still delivered to the frame receiver. This sc
 **FlashCapCameraDevice_Dispose_StopNeverFinishes_ReturnsAfterBoundedWait**: The test device never finishes stopping;
 disposing the camera device returns after the bounded wait (about five seconds) and the device was asked to stop. This
 scenario is tested by `FlashCapCameraDevice_Dispose_StopNeverFinishes_ReturnsAfterBoundedWait`.
+
+**FlashCapCameraDevice_Dispose_Concurrent_EveryCallerWaitsForTheStop**: One disposer is inside a stop that the test
+device holds, and a second disposer starts; the second has not returned while the stop is pending, and both return
+after it is released, with the device stopped once. This scenario is tested by
+`FlashCapCameraDevice_Dispose_Concurrent_EveryCallerWaitsForTheStop`.
+
+**EncodedFrame_Data_NullEmptyAndSingleByte_RejectedAndAccepted**: Null data and empty data are refused by the
+constructor and by a copy made with `with`; one byte is the smallest valid frame. This scenario is tested by
+`EncodedFrame_Data_NullEmptyAndSingleByte_RejectedAndAccepted`.
 
 **FlashCapCameraDevice_Dispose_CallbackRunning_StopsOnlyAfterCallbackReturned**: Disposal is started while a frame
 callback is held; the device has not been stopped when the callback returns, and it is stopped afterwards. The test

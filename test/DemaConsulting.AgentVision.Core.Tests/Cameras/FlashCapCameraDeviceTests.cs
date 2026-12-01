@@ -249,6 +249,50 @@ public class FlashCapCameraDeviceTests
     }
 
     /// <summary>
+    ///     Test that a concurrent disposer returns only after the first disposer has finished stopping the device.
+    /// </summary>
+    [Fact]
+    public async Task FlashCapCameraDevice_Dispose_Concurrent_EveryCallerWaitsForTheStop()
+    {
+        // Arrange: a device whose stop is held until the test lets go
+        var fake = new FakeFlashCapDevice("/dev/video0", "Desk Camera") { HangOnStop = true };
+        var device = FlashCapCameraDevice.Open(DescriptorOf(fake), Jpeg, "Desk Camera", _ => { }, _ => { });
+
+        try
+        {
+            // Act: the first disposer is inside the stop, and a second one disposes meanwhile
+            var first = Task.Run(device.Dispose, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => fake.StopCount == 1);
+            var second = Task.Run(device.Dispose, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+
+            // Assert: the second disposer has not returned while the stop is pending, and both return after it
+            Assert.False(second.IsCompleted);
+            fake.ReleaseStop();
+            await Task.WhenAll(first, second).WaitAsync(Patience, TestContext.Current.CancellationToken);
+            Assert.Equal(1, fake.StopCount);
+        }
+        finally
+        {
+            fake.ReleaseStop();
+        }
+    }
+
+    /// <summary>
+    ///     Waits until a condition holds.
+    /// </summary>
+    /// <param name="condition">The condition.</param>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + Patience;
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The condition did not hold in time.");
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
     ///     Test that disposing waits for a callback that is running: the device is not stopped before the callback
     ///     returned.
     /// </summary>
@@ -389,5 +433,21 @@ public class FlashCapCameraDeviceTests
         Assert.Contains("could not be started", exception.Message);
         Assert.Contains("no stream", exception.Message);
         Assert.Equal(1, fake.DisposeCount);
+    }
+
+    /// <summary>
+    ///     Test that an encoded frame rejects null and empty data, in the constructor and in a copy made with
+    ///     <c>with</c>, and accepts one byte.
+    /// </summary>
+    [Fact]
+    public void EncodedFrame_Data_NullEmptyAndSingleByte_RejectedAndAccepted()
+    {
+        // Arrange / Act / Assert: null and empty data are rejected; the smallest valid frame is one byte
+        Assert.Throws<ArgumentNullException>(() => new EncodedFrame(null!, TimeSpan.Zero, 1));
+        Assert.Throws<ArgumentException>(() => new EncodedFrame([], TimeSpan.Zero, 1));
+        var frame = new EncodedFrame([7], TimeSpan.FromSeconds(1), 3);
+        Assert.Throws<ArgumentException>(() => frame with { Data = [] });
+        Assert.Equal([(byte)7], frame.Data);
+        Assert.Equal((TimeSpan.FromSeconds(1), 3L), (frame.Timestamp, frame.FrameIndex));
     }
 }

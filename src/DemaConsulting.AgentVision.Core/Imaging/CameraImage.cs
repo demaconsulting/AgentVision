@@ -95,12 +95,14 @@ public sealed class CameraImage : IDisposable
     internal Surface GetPixels() => GetSurface();
 
     /// <summary>
-    ///     Gets the width of the image in pixels.
+    ///     Gets the width of the image in pixels. The value is fixed when the image is created and stays available after
+    ///     the image is disposed.
     /// </summary>
     public int Width { get; }
 
     /// <summary>
-    ///     Gets the height of the image in pixels.
+    ///     Gets the height of the image in pixels. The value is fixed when the image is created and stays available
+    ///     after the image is disposed.
     /// </summary>
     public int Height { get; }
 

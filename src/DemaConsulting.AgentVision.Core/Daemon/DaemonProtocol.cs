@@ -378,14 +378,14 @@ internal static class DaemonProtocol
                 throw new DaemonProtocolException("The request must be a JSON object.");
             }
 
-            if (!root.TryGetProperty("v", out var versionElement)
+            if (!TryGetMember(root, "v", out var versionElement)
                 || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out var version))
             {
                 throw new DaemonProtocolException("The request has no numeric protocol version 'v'.");
             }
 
-            if (!root.TryGetProperty("cmd", out var commandElement)
+            if (!TryGetMember(root, "cmd", out var commandElement)
                 || commandElement.ValueKind != JsonValueKind.String
                 || string.IsNullOrEmpty(commandElement.GetString()))
             {
@@ -435,14 +435,14 @@ internal static class DaemonProtocol
                 throw new DaemonProtocolException("The daemon sent a response that is not a JSON object.");
             }
 
-            if (!root.TryGetProperty("v", out var versionElement)
+            if (!TryGetMember(root, "v", out var versionElement)
                 || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out _))
             {
                 throw new DaemonProtocolException("The daemon sent a response without a numeric protocol version 'v'.");
             }
 
-            if (!root.TryGetProperty("ok", out var okElement)
+            if (!TryGetMember(root, "ok", out var okElement)
                 || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
                 throw new DaemonProtocolException("The daemon sent a response without the boolean 'ok'.");
@@ -490,10 +490,10 @@ internal static class DaemonProtocol
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("v", out var versionElement)
+                || !TryGetMember(root, "v", out var versionElement)
                 || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out version)
-                || !root.TryGetProperty("ok", out var okElement)
+                || !TryGetMember(root, "ok", out var okElement)
                 || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
                 return false;
@@ -506,6 +506,33 @@ internal static class DaemonProtocol
         {
             return false;
         }
+    }
+
+    /// <summary>
+    ///     Finds a member of an envelope object by name, ignoring letter case like the serializer does.
+    /// </summary>
+    /// <param name="root">The JSON object.</param>
+    /// <param name="name">The wire name of the member (lower case).</param>
+    /// <param name="value">The value of the member, when found.</param>
+    /// <returns><see langword="true"/> when the object has the member in any letter case.</returns>
+    /// <remarks>
+    ///     The envelope is inspected by hand (it must be readable for any version), while the payload is read by the
+    ///     serializer, whose options ignore the case of names. Both use the same rule, so a line is never accepted by
+    ///     one and refused by the other. An exact match wins over a match in another case.
+    /// </remarks>
+    private static bool TryGetMember(JsonElement root, string name, out JsonElement value)
+    {
+        if (root.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        var match = root.EnumerateObject()
+            .Where(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            .Select(property => (JsonElement?)property.Value)
+            .FirstOrDefault();
+        value = match ?? default;
+        return match != null;
     }
 
     /// <summary>

@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text.Json.Serialization;
+
 namespace DemaConsulting.AgentVision.Core.Imaging;
 
 /// <summary>
@@ -57,4 +59,16 @@ public sealed record SavedImageInfo(
     double MeanBrightness,
     CropRectangle? Region,
     int? SourceWidth,
-    int? SourceHeight);
+    int? SourceHeight)
+{
+    /// <summary>
+    ///     Gets a value that says that the saved picture is very dark: <see cref="MeanBrightness"/> is below
+    ///     <see cref="CameraImage.DarkThreshold"/> (see <see cref="CameraImage.IsDark(double)"/>).
+    /// </summary>
+    /// <remarks>
+    ///     A very dark picture usually means a dark room, a closed privacy shutter, or a covered lens. The picture is
+    ///     saved in any case. The value is derived, so it is not part of the daemon protocol.
+    /// </remarks>
+    [JsonIgnore]
+    public bool IsDark => CameraImage.IsDark(MeanBrightness);
+}

@@ -198,21 +198,28 @@ public sealed class CameraFrame
     }
 
     /// <summary>
-    ///     Decodes the frame once and saves it as several files, each with its own options.
+    ///     Decodes the frame once and saves it as several pictures, each with its own path and options: the way to
+    ///     make an overview and zoomed details of exactly the same moment.
     /// </summary>
-    /// <param name="outputs">The files and their options; every path and option is checked before the frame is decoded.</param>
+    /// <param name="outputs">
+    ///     The files and what to do with the frame for each (region, scale, grid; <see langword="null"/> saves the whole
+    ///     frame as it is). Every path and every option is checked before the frame is decoded.
+    /// </param>
     /// <returns>One description per file, in the order of <paramref name="outputs"/>.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="outputs"/>, an output, or a path is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="outputs"/> or a path is null.</exception>
     /// <exception cref="ArgumentException">Thrown when a path is empty or its extension is not supported, or the options are invalid.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a region does not fit inside the decoded frame.</exception>
     /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
     /// <exception cref="IOException">Thrown when a file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">Thrown when a file may not be written.</exception>
     /// <remarks>
-    ///     The step shared by the one-shot snapshot and the daemon, so that several pictures are made from exactly one
-    ///     frame, decoded once.
+    ///     <para>
+    ///         Decoding costs time (see <see cref="ToImage"/>) and is paid once, however many pictures are saved, which is
+    ///         why this is better than calling <see cref="Save(string, ImageOutputOptions?)"/> several times. The files are
+    ///         written in order; when one fails, the earlier files stay on disk and the exception is thrown.
+    ///     </para>
     /// </remarks>
-    internal IReadOnlyList<SavedImageInfo> SaveAll(IReadOnlyList<SnapOutput> outputs)
+    public IReadOnlyList<SavedImageInfo> SaveAll(IEnumerable<(string Path, ImageOutputOptions? Options)> outputs)
     {
         ArgumentNullException.ThrowIfNull(outputs);
         var checkedOutputs = outputs.Select(output => (output.Path, Options: CheckOutput(output.Path, output.Options))).ToList();

@@ -20,7 +20,10 @@ derived exceptions.
   started, valid once the flag is set. Frames before the flag are warm-up.
 - **time** (`TimeProvider`): the clock for the warm-up, the age of the frames, and the first-frame deadline. It is the
   system clock unless the opener was given another one; only tests do that, to advance time without waiting.
-- **disposed** (int): zero while open, one after disposal; changed only with an interlocked exchange.
+- **disposed** (int): zero while open, one after disposal began; changed only under the publish gate.
+- **publishGate** (private object): makes the check of the disposed flag, the count, and the publication of a frame one
+  step with respect to the start of disposal, so no frame is counted or published after disposal began.
+- **disposeGate** and **disposeDone**: one disposer at a time; a concurrent caller waits until the first has finished.
 - **framesReceived** (long): the number of frames the device delivered while the session was open, warm-up frames
   included; incremented with an interlocked operation by the device thread and read with an interlocked read.
 - **OpenedAt** (`DateTimeOffset`): the wall-clock time at which the camera was known to be streaming (set when the
@@ -79,14 +82,17 @@ warm-up are dropped and later ones are published), *Faulted* (the device reporte
 `CameraDisconnectedException`, and a further failure is ignored), or *Disposed* (after `Dispose`; snapshots throw
 `ObjectDisposedException`). Disposal ends every state, and a failed or stale session stays failed until it is disposed.
 
-**Dispose**: Idempotent; the first call sets the disposed flag, signals the event, disposes the device handle, and
-clears the held frame. It returns after the device has stopped.
+**Dispose**: Idempotent; one disposer at a time (a concurrent caller waits for the first and returns only after the
+device has stopped). Under the publish gate it sets the disposed flag and clears the held frame (a frame in the middle
+of its publication finishes first, none is published afterwards); then, outside that gate because the device waits for
+its running callback, it signals the event and disposes the device handle.
 
 **Start** (internal): records the device handle and the start timestamp and sets the streaming flag.
 
-**OnFrameArrived** (internal): the device callback; ignores frames when closed (they are not counted), counts every
-other frame, ignores frames when not yet streaming and frames inside the warm-up; otherwise publishes a new
-`CameraFrame` and signals the event.
+**OnFrameArrived** (internal): the device callback; under the publish gate it ignores frames when closed (they are not
+counted), counts every other frame, ignores frames when not yet streaming and frames inside the warm-up; otherwise
+publishes a new `CameraFrame`; it then signals the event. The gate is held for a clock read and an allocation only, and
+snapshots never take it.
 
 **Statistics** (properties): `OpenedAt`, `FramesReceived` (an atomic read of the counter), and `LastFrameAge` (the
 `Age` of the latest published frame, or null before the first one and after disposal). They never wait and take no lock,
@@ -115,8 +121,14 @@ takes it.
   `InvalidDataException` for a damaged frame, and `IOException` or `UnauthorizedAccessException` when the file cannot be
   written.
 - *Data*: `SavedImageInfo` (public immutable record of the Imaging namespace: `Path`, `Width`, `Height`,
-  `MeanBrightness`, nullable `Region`, `SourceWidth`, `SourceHeight`) has nullable region and source size because a
+  `MeanBrightness`, nullable `Region`, `SourceWidth`, `SourceHeight`, and the derived `IsDark`, which is true below the
+  dark threshold and is not part of the daemon protocol) has nullable region and source size because a
   later composite picture is not made from one region of one frame; `Save` always sets them.
+
+**CameraFrame.SaveAll** (`SaveAll(IEnumerable<(string Path, ImageOutputOptions? Options)>)`, returns one
+`SavedImageInfo` per file in order): the several-pictures form of `Save`, used by the one-shot snapshot and the daemon
+for several outputs. Every path and option is checked first (as for `Save`), then the frame is decoded **once** and each
+output is rendered and saved from that decode; a file that fails to save leaves the earlier files in place and throws.
 
 #### Error Handling
 

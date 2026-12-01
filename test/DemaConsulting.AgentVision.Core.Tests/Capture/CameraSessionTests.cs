@@ -275,6 +275,108 @@ public class CameraSessionTests
     }
 
     /// <summary>
+    ///     Test that a concurrent disposer returns only after the first disposer has stopped the device.
+    /// </summary>
+    [Fact]
+    public async Task CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop()
+    {
+        // Arrange: a session whose device holds its disposal until the test lets go
+        var source = TestCameras.Source();
+        var session = TestCameras.Open(source);
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        source.LastDevice.DisposeAction = () =>
+        {
+            entered.Set();
+            release.Wait(Patience);
+        };
+
+        // Act: the first disposer is inside the device's disposal, and a second one disposes meanwhile
+        var first = Task.Run(session.Dispose, TestContext.Current.CancellationToken);
+        Assert.True(entered.Wait(Patience, TestContext.Current.CancellationToken));
+        var second = Task.Run(session.Dispose, TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        // Assert: the second disposer has not returned while the device is still stopping, and both return after it
+        Assert.False(second.IsCompleted);
+        release.Set();
+        await Task.WhenAll(first, second).WaitAsync(Patience, TestContext.Current.CancellationToken);
+        Assert.Equal(1, source.LastDevice.DisposeCount);
+        Assert.True(session.IsClosed);
+    }
+
+    /// <summary>
+    ///     Test that a frame that is being published when disposal starts is not left behind as the latest frame.
+    /// </summary>
+    [Fact]
+    public async Task CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards()
+    {
+        // Arrange: a session whose clock can hold a frame in the middle of its publication
+        var clock = new HoldingTimeProvider();
+        var source = TestCameras.Source();
+        var session = TestCameras.Open(source, timeProvider: clock);
+        clock.Arm();
+        var publishing = Task.Run(() => source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1)), TestContext.Current.CancellationToken);
+        Assert.True(clock.Entered.Wait(Patience, TestContext.Current.CancellationToken));
+
+        // Act: disposal starts while the frame is in flight, and then the frame's publication finishes
+        var disposing = Task.Run(session.Dispose, TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        clock.Release();
+        await Task.WhenAll(publishing, disposing).WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // Assert: the session is closed and holds no frame, so nothing can be served after the disposal
+        Assert.True(session.IsClosed);
+        Assert.False(session.IsReady);
+        Assert.Null(session.LastFrameAge);
+        Assert.Throws<ObjectDisposedException>(session.Snapshot);
+    }
+
+    /// <summary>
+    ///     A clock that can hold the caller of <c>GetUtcNow</c>, which the session calls while it publishes a frame.
+    /// </summary>
+    private sealed class HoldingTimeProvider : TimeProvider
+    {
+        /// <summary>
+        ///     Whether the next <c>GetUtcNow</c> call is held.
+        /// </summary>
+        private volatile bool _armed;
+
+        /// <summary>
+        ///     Gets the event that is set when a caller is held.
+        /// </summary>
+        public ManualResetEventSlim Entered { get; } = new(false);
+
+        /// <summary>
+        ///     Gets the event that lets the held caller go.
+        /// </summary>
+        private ManualResetEventSlim Released { get; } = new(false);
+
+        /// <summary>
+        ///     Holds the next <c>GetUtcNow</c> call.
+        /// </summary>
+        public void Arm() => _armed = true;
+
+        /// <summary>
+        ///     Lets the held caller go.
+        /// </summary>
+        public void Release() => Released.Set();
+
+        /// <inheritdoc />
+        public override DateTimeOffset GetUtcNow()
+        {
+            if (_armed)
+            {
+                _armed = false;
+                Entered.Set();
+                Released.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            return base.GetUtcNow();
+        }
+    }
+
+    /// <summary>
     ///     Test that disposing wakes a snapshot that waits, which then fails with an object-disposed exception.
     /// </summary>
     [Fact]
@@ -495,6 +597,64 @@ public class CameraSessionTests
         using var plain = PngCodec.Load(folder.File("half.png"));
         using var gridded = PngCodec.Load(folder.File("grid.png"));
         Assert.NotEmpty(ImagePixels.Differences(plain, gridded));
+    }
+
+    /// <summary>
+    ///     Test that several pictures of one frame are saved with their own options from one decode, that the pictures
+    ///     report their brightness, and that a mistake in any output is reported before anything is written.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst()
+    {
+        // Arrange: a 320x240 gradient frame and a folder
+        using var folder = new TempDirectory();
+        using var session = TestCameras.Open(TestCameras.GradientStreamingSource());
+        var frame = session.Snapshot();
+
+        // Act: an overview and a detail of the same frame in one call
+        var saved = frame.SaveAll(
+        [
+            (folder.File("overview.png"), new ImageOutputOptions { Scale = ImageScale.FromMaxSize(160) }),
+            (folder.File("detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4") }),
+            (folder.File("whole.jpg"), null)
+        ]);
+
+        // Assert: one description per file, in order, each made with its own options from the same frame
+        Assert.Equal([folder.File("overview.png"), folder.File("detail.png"), folder.File("whole.jpg")], saved.Select(info => info.Path));
+        Assert.Equal((160, 120), (saved[0].Width, saved[0].Height));
+        Assert.Equal((80, 80), (saved[1].Width, saved[1].Height));
+        Assert.Equal((320, 240), (saved[2].Width, saved[2].Height));
+        Assert.All(saved, info => Assert.Equal((320, 240), (info.SourceWidth, info.SourceHeight)));
+        Assert.All(saved, info => Assert.True(File.Exists(info.Path)));
+        Assert.All(saved, info => Assert.False(info.IsDark));
+
+        // A bad extension in the second output means that nothing is written for the first either
+        var extra = folder.File("extra.png");
+        Assert.Throws<ArgumentException>(() => frame.SaveAll([(extra, null), (folder.File("bad.gif"), null)]));
+        Assert.False(File.Exists(extra));
+        Assert.Throws<ArgumentNullException>(() => frame.SaveAll(null!));
+    }
+
+    /// <summary>
+    ///     Test that a saved picture reports whether it is very dark, from its brightness and the dark threshold.
+    /// </summary>
+    /// <param name="level">The gray level of the frames.</param>
+    /// <param name="expectedDark">Whether the saved picture counts as very dark.</param>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(200, false)]
+    public void SavedImageInfo_IsDark_FollowsMeanBrightness(byte level, bool expectedDark)
+    {
+        // Arrange: a camera whose frames have one gray level
+        using var folder = new TempDirectory();
+        using var session = TestCameras.Open(TestCameras.StreamingSource(level));
+
+        // Act: save one frame
+        var saved = session.Snapshot().Save(folder.File("frame.png"));
+
+        // Assert: the flag agrees with the library's own test of the brightness
+        Assert.Equal(expectedDark, saved.IsDark);
+        Assert.Equal(CameraImage.IsDark(saved.MeanBrightness), saved.IsDark);
     }
 
     /// <summary>

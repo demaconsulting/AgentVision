@@ -150,9 +150,9 @@ not exported, the helper members `TryGetFormat`, `MaxDuration`, `ColumnEdge`, an
 `AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing`.
 
 **AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes**: The exported types are in exactly the five
-documented namespaces, and `Capture` has strictly more types than each of the others, which is the rule by which the
-API reference picks its start page. This scenario is tested by
-`AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes`.
+documented namespaces, and `Capture` has strictly more types than each of the others, which is the rule by which the API
+reference picks its start page. This is a check of the design (see *Public API* in the design), not of a requirement.
+This scenario is tested by `AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes`.
 
 **AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample**: The XML documentation file next to the assembly
 holds a `NamespaceDoc` entry for each of the five namespaces, and each has a summary, remarks, and example code with

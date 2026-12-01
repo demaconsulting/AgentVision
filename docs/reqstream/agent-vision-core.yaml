@@ -482,17 +482,6 @@ sections:
           - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoFlashCapTypes
           - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoCanvasNetTypes
 
-      - id: AgentVisionCore-System-PublicApiNamespaces
-        title: >-
-          The library shall group its public types in namespaces so that the Capture namespace, the natural entry
-          point, declares the most of them.
-        tags: [system]
-        justification: |
-          The generated API reference starts at the namespace that opens, keeps, and reads cameras, and the answers
-          that a client returns live in their own namespace so that they do not bury the entry point.
-        tests:
-          - AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes
-
       - id: AgentVisionCore-System-ApiDocumentation
         title: >-
           The library shall document every public namespace with a summary, remarks that say when to use it and how it

@@ -21,7 +21,8 @@ sections:
               - id: AgentVisionCore-FlashCapCameraDevice-Stream
                 title: >-
                   The FlashCapCameraDevice shall start a FlashCap device streaming and deliver the frames it captures
-                  as encoded frames that each hold the bytes of a complete image file, keeping at most one frame
+                  as encoded frames that each hold the bytes of a complete image file (an encoded frame refuses null
+                  or empty data), keeping at most one frame
                   waiting and dropping an intermediate frame rather than delay a newer one.
                 justification: |
                   The session wants the newest frame and nothing else; a backlog would make pictures late, so a frame
@@ -35,19 +36,23 @@ sections:
                   - FlashCapCameraDevice_FrameArrived_RealFlashCapQueue_DeliversEncodedFrame
                   - FlashCapCameraDevice_FrameArrived_RealFlashCapQueueRawFrame_DeliversBitmapFile
                   - FlashCapCameraDevice_FrameArrived_RealFlashCapQueueYuyvFrame_DeliversDecodableBitmap
+                  - EncodedFrame_Data_NullEmptyAndSingleByte_RejectedAndAccepted
 
               - id: AgentVisionCore-FlashCapCameraDevice-Stop
                 title: >-
                   The FlashCapCameraDevice shall stop and release the FlashCap device when it is disposed, exactly once
-                  however often it is disposed, so that no callback runs after the disposal has returned.
+                  however often it is disposed, so that no callback runs after the disposal has returned, and every
+                  concurrent caller of the disposal shall return only after the device has been stopped.
                 justification: |
                   Releasing the camera must be deterministic, and a second disposal during cleanup must not fail or stop
-                  the device again.
+                  the device again; a caller that disposes while another already does must not return before the
+                  camera is free.
                 children:
                   - AgentVision-OTS-FlashCap-OpenDevice
                 tests:
                   - FlashCapCameraDevice_Dispose_RealFlashCapLifecycle_StopsAndDisposes
                   - FlashCapCameraDevice_Dispose_CallbackRunning_StopsOnlyAfterCallbackReturned
+                  - FlashCapCameraDevice_Dispose_Concurrent_EveryCallerWaitsForTheStop
 
               - id: AgentVisionCore-FlashCapCameraDevice-StopBounded
                 title: >-

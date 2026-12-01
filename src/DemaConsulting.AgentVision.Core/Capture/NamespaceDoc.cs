@@ -37,7 +37,8 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///         <b>The flow.</b> Choose a camera (see the <c>Cameras</c> namespace), open it with
 ///         <see cref="CameraOpener.Open(string, CameraOpenOptions?)"/>, call <see cref="CameraSession.Snapshot"/>
 ///         as often as needed, write the <see cref="CameraFrame"/> to a file with <see cref="CameraFrame.Save"/> (the
-///         extension chooses the format; options select a region, a scale, and the grid) or turn it into pixels with
+///         extension chooses the format; options select a region, a scale, and the grid), save several pictures of
+///         the same frame with <c>CameraFrame.SaveAll</c> (the frame is decoded only once), or turn it into pixels with
 ///         <see cref="CameraFrame.ToImage"/> when pixels are needed (see the <c>Imaging</c> namespace), and
 ///         dispose the session. The capture settings of <see cref="CameraOpenOptions"/> (the size and frame rate) and
 ///         its warm-up are used when the camera is opened and cannot change on an open session: to capture in another
@@ -74,7 +75,7 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     <para>
 ///         <b>Troubleshooting pictures.</b> A camera can deliver valid pictures that show nothing useful. Check the
 ///         mean brightness of the result (<c>SavedImageInfo.MeanBrightness</c>, or <c>RenderedImage.MeanBrightness</c> of
-///         the Imaging namespace) with <c>CameraImage.IsDark</c>: a picture below 8% of full scale usually means a dark
+///         the Imaging namespace) with <c>CameraImage.IsDark</c> (or <c>SavedImageInfo.IsDark</c>): a picture below 8% of full scale usually means a dark
 ///         room, a closed privacy shutter, or a covered lens. Some integrated webcams send real frames for about the
 ///         first second and then a "camera off" placeholder picture when a privacy shutter or the camera privacy setting
 ///         of the operating system has turned the camera off; the placeholder is not dark and the library does not try
@@ -140,15 +141,19 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 /// ]));
 /// Console.WriteLine($"{views.Outputs.Count} files from one frame");
 /// ]]></code>
-///     Save a frame with the options of the Imaging namespace (a small overview with the grid) in one call:
+///     Save several views of one frame with the options of the Imaging namespace (a small overview with the grid and a
+///     detail), decoding the frame only once:
 ///     <code language="csharp"><![CDATA[
 /// using DemaConsulting.AgentVision.Core.Capture;
 /// using DemaConsulting.AgentVision.Core.Imaging;
 ///
 /// using var session = new CameraOpener().Open("0");
-/// var options = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true };
-/// var saved = session.Snapshot().Save("overview.png", options);
-/// Console.WriteLine(CameraImage.IsDark(saved.MeanBrightness) ? "Very dark picture." : $"Saved {saved.Width}x{saved.Height}.");
+/// var saved = session.Snapshot().SaveAll(
+/// [
+///     ("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+///     ("detail.png", new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+/// ]);
+/// Console.WriteLine(saved[0].IsDark ? "Very dark picture." : $"Saved {saved[0].Width}x{saved[0].Height}.");
 /// ]]></code>
 /// </example>
 internal static class NamespaceDoc

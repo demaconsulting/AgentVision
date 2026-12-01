@@ -350,6 +350,8 @@ public sealed class DaemonClient
     /// <remarks>
     ///     Only the options that the protocol carries are sent; the timeouts of the daemon's sessions are the
     ///     daemon's own. The options are validated by the daemon, which reports an invalid one as a failed request.
+    ///     The warm-up travels as whole milliseconds, rounded up, so that a positive warm-up never silently becomes
+    ///     zero (the precision of the protocol is one millisecond).
     /// </remarks>
     private static DaemonRequest WithOptions(DaemonRequest request, CameraOpenOptions? options)
     {
@@ -363,7 +365,7 @@ public sealed class DaemonClient
             CaptureWidth = options.Width,
             CaptureHeight = options.Height,
             FramesPerSecond = options.FramesPerSecond,
-            WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Round(options.WarmUp.TotalMilliseconds))
+            WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Ceiling(options.WarmUp.TotalMilliseconds))
         };
     }
 
@@ -477,6 +479,14 @@ public sealed class DaemonClient
         catch (IOException exception)
         {
             throw new DaemonException($"The AgentVision daemon could not be reached: {exception.Message}", exception);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            // The pipe exists but its access control refuses this user (the daemon of another user)
+            throw new DaemonException(
+                "The AgentVision daemon refused the connection: its pipe belongs to another user or is not accessible " +
+                $"to this one ({exception.Message}). Stop that daemon, or run both as the same user.",
+                exception);
         }
 
         // Step 3: one line out, one line in, both within the limit

@@ -238,8 +238,7 @@ public sealed class CameraSnapper
         }
 
         var camera = CameraSelector.SelectCamera(cameras, request.Camera);
-        var format = CameraSelector.SelectFormat(camera, request.Options);
-        CheckCropFitsFormat(request, camera, format);
+        CheckCropFitsFirstUsableBackend(request, camera);
 
         // Step 3: open (falling back to another backend of the camera when the preferred one does not open or does
         // not deliver a frame), take one frame, and always close the camera
@@ -248,7 +247,7 @@ public sealed class CameraSnapper
 
         // Step 4: decode once, apply every output's options against the real size (the camera may deliver another
         // size than it announced), save each
-        var saved = frame.SaveAll(request.Outputs);
+        var saved = frame.SaveAll(request.Outputs.Select(output => (output.Path, output.Options)));
         return new SnapResult(saved, [DescribeFrame(session, frame, IndexOf(cameras, session.Camera), saved[0], openedNow: true)]);
     }
 
@@ -356,6 +355,37 @@ public sealed class CameraSnapper
                     $"{format.Width}x{format.Height} picture that camera '{camera.Name}' will deliver. " +
                     "Choose a smaller area or another size.");
             }
+        }
+    }
+
+    /// <summary>
+    ///     Checks the pixel crops of a request against the first backend of a camera that offers a usable format.
+    /// </summary>
+    /// <param name="request">The request whose regions are checked.</param>
+    /// <param name="camera">The camera, with its alternative backends.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a crop reaches past the picture of that backend.</exception>
+    /// <remarks>
+    ///     A backend without a usable format is skipped here and is not an error: the opener skips it as well and
+    ///     falls back to the next backend, so a preferred backend that cannot stream must not block an alternative
+    ///     that can. When no backend has a usable format the check does nothing and the opener reports the failure
+    ///     of every backend.
+    /// </remarks>
+    private static void CheckCropFitsFirstUsableBackend(SnapRequest request, CameraInfo camera)
+    {
+        foreach (var entry in camera.Alternatives.Prepend(camera))
+        {
+            CameraFormat format;
+            try
+            {
+                format = CameraSelector.SelectFormat(entry, request.Options);
+            }
+            catch (CameraOpenException)
+            {
+                continue;
+            }
+
+            CheckCropFitsFormat(request, entry, format);
+            return;
         }
     }
 

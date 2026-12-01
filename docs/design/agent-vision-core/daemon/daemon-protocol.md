@@ -49,11 +49,15 @@ request, response, error, and fraction-region records are `internal`, and the ve
 **Serialize** (request and response): Writes the JSON text of a message, which never contains a line feed.
 
 **ParseRequest**: Reads the envelope first with a JSON document: the line must be an object with a numeric `v` and a
-text `cmd`. When the version is not 2 and the command is not `ping` or `shutdown`, it returns a request with only the
+text `cmd` (member names are found without regard to letter case, like every other member, so the hand-read envelope and
+the serializer never disagree about a line). When the version is not 3 and the command is not `ping` or `shutdown`, it
+returns a request with only the
 envelope filled, because the other members may mean something else in that version. Otherwise it reads the whole
 request; unknown members are ignored.
 
-**ParseResponse**: Reads a response. The line must be a JSON object with a numeric `v` and a boolean `ok`, and a failure
+**ParseResponse**: Reads a response. The line must be a JSON object with a numeric `v` and a boolean `ok` (found in any
+letter case, as for requests; `TryReadEnvelope` reads the same two members for a daemon of another version), and a
+failure
 (`ok` false) must carry an `error`; a line that is empty, is not a valid response, lacks one of these members, has a
 member of the wrong type, or describes a camera that no camera can be (a format without a size, for example) gives
 `DaemonProtocolException`. A response is therefore never accepted because it happens to deserialize.

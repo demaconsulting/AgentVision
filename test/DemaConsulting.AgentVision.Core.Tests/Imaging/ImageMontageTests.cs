@@ -171,4 +171,19 @@ public class ImageMontageTests
         Assert.Throws<ArgumentException>(() => ImageMontage.Compose([], null, out _));
         Assert.Throws<ArgumentNullException>(() => ImageMontage.Compose(null!, null, out _));
     }
+
+    /// <summary>
+    ///     Test that a missing tile, picture, or label is refused with an argument-null exception, not a null reference.
+    /// </summary>
+    [Fact]
+    public void ImageMontage_Compose_NullTileImageOrLabel_ThrowsArgumentNull()
+    {
+        // Arrange: a good picture
+        using var tile = ImagePixels.Solid(64, 48, 200);
+
+        // Act / Assert: a null tile, a tile without a picture, and a tile without a label are all refused up front
+        Assert.Throws<ArgumentNullException>(() => ImageMontage.Compose([null!], null, out _));
+        Assert.Throws<ArgumentNullException>(() => ImageMontage.Compose([new MontageTile("0: Desk", null!)], null, out _));
+        Assert.Throws<ArgumentNullException>(() => ImageMontage.Compose([new MontageTile("0: Desk", tile), new MontageTile(null!, tile)], null, out _));
+    }
 }

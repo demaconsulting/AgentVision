@@ -29,7 +29,9 @@ another process.
 open or a snap contribute the capture width, the capture height, the frame rate, and the warm-up; the output options of
 a snap contribute the region as `crop`, `region`, or `cells` depending on how it was named, the scale as `maxSize` or
 `scale`, and the grid as `grid` and, when it is not the default and a grid is drawn or cells are named, `gridSize`),
-send it, and return the payload of the answer. The payload of a snap carries the size of the frame and the region of the
+send it, and return the payload of the answer. The warm-up travels as whole milliseconds, rounded **up**, so that a
+positive warm-up of less than a millisecond is never silently sent as zero (the precision of the protocol is one
+millisecond). The payload of a snap carries the size of the frame and the region of the
 frame, and `RequestedFormat` when the capture options of the snap select another format than the open one; the client
 returns it as it is and leaves the warning to the caller. `Snap` refuses an output path that is not absolute before
 anything is sent, because the daemon runs in another directory.
@@ -37,7 +39,9 @@ anything is sent, because the daemon runs in another directory.
 **Send** (private): Runs the exchange. Step 1: when no process holds the lock of the endpoint, throw
 `DaemonNotRunningException` at once (a connection to a stale socket would wait for the whole timeout). Step 2: connect
 within the connect timeout (a blocking connect on the calling thread, because the asynchronous connect of the pipe class
-runs the same blocking wait on a thread-pool thread, which many concurrent clients would exhaust). Step 3: write the
+runs the same blocking wait on a thread-pool thread, which many concurrent clients would exhaust); a connect that the
+operating system refuses because the pipe belongs to another user (`UnauthorizedAccessException`) is a `DaemonException`
+that says so. Step 3: write the
 request line and read the response line within the response timeout.
 Step 4: interpret the answer.
 
@@ -53,7 +57,8 @@ returns the response, and any other error gives `DaemonRequestException` with th
 
 #### Error Handling
 
-`DaemonNotRunningException` (no lock holder), `DaemonException` (no connection in time, no answer in time, broken
+`DaemonNotRunningException` (no lock holder), `DaemonException` (no connection in time, a connection that the pipe's
+access control refuses, no answer in time, broken
 connection, or a connection closed without an answer), `DaemonProtocolException` (version mismatch, an answer that
 cannot be read, or a missing payload), `DaemonRequestException` (the daemon refused or failed the request, with its
 kind), and the standard argument exceptions for null values, a relative output path, and a time limit that is not

@@ -36,7 +36,8 @@ sections:
                 title: >-
                   The ImageMontage shall resample each tile once to its final size, draw the label of each tile at its
                   top-left corner in white outlined text on a translucent dark plate, shorten a label that is wider than
-                  its tile, measure the mean brightness before the labels are drawn, and refuse an empty list of tiles.
+                  its tile, measure the mean brightness before the labels are drawn, and refuse an empty list of tiles
+                  and a tile that has no picture or label with an argument-null exception.
                 justification: |
                   Resampling once keeps the pictures sharp and avoids a huge intermediate picture. The outline and the
                   plate make a label readable on light and on dark scenes. Measuring first keeps the white letters from
@@ -47,3 +48,4 @@ sections:
                 tests:
                   - ImageMontage_Compose_TwoTiles_PaintsTilesAndLabels
                   - ImageMontage_Compose_LongLabelAndNoTiles_ShortensAndRefuses
+                  - ImageMontage_Compose_NullTileImageOrLabel_ThrowsArgumentNull

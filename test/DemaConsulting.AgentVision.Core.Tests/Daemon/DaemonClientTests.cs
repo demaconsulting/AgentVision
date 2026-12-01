@@ -122,6 +122,76 @@ public class DaemonClientTests
     }
 
     /// <summary>
+    ///     Test that a warm-up of less than one millisecond is not silently sent as zero: the protocol carries whole
+    ///     milliseconds, rounded up.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 0)]
+    [InlineData(0.4, 1)]
+    [InlineData(1.0, 1)]
+    [InlineData(1.2, 2)]
+    [InlineData(250.0, 250)]
+    public void DaemonClient_Open_WarmUpPrecision_SentAsWholeMillisecondsRoundedUp(double warmUpMilliseconds, int expected)
+    {
+        // Arrange: a scripted daemon that remembers the request line and answers with a bare success
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var lines = new List<string>();
+        using var scripted = new ScriptedDaemon(endpoint, line =>
+        {
+            lines.Add(line);
+            return DaemonProtocol.Serialize(new DaemonResponse { Ok = true });
+        });
+        var client = new DaemonClient(endpoint);
+
+        // Act: open a camera with the warm-up (the bare answer has no payload, so the call itself fails)
+        Record.Exception(() => client.Open("0", new CameraOpenOptions { WarmUp = TimeSpan.FromMilliseconds(warmUpMilliseconds) }));
+
+        // Assert: the request carries whole milliseconds, and a positive warm-up is never zero
+        Assert.Equal(expected, Assert.Single(lines.Select(DaemonProtocol.ParseRequest)).WarmUpMilliseconds);
+    }
+
+    /// <summary>
+    ///     Test that a pipe that refuses this user (the access control of another user's daemon) is reported as a
+    ///     daemon exception that explains it, not as a raw access exception.
+    /// </summary>
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void DaemonClient_Ping_PipeRefusesThisUser_ThrowsDaemonExceptionWithExplanation()
+    {
+        // Arrange: Windows only (a pipe access control that denies this user); a lock holder and a pipe that denies access
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The access control of a pipe is checked on Windows.");
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var holder = new ScriptedDaemon(endpoint, _ => null, listen: false);
+        using var pipe = CreateDeniedPipe(endpoint.PipeName);
+        var client = new DaemonClient(endpoint, new DaemonClientOptions { ConnectTimeout = TimeSpan.FromSeconds(5) });
+
+        // Act / Assert: the refusal is a daemon exception with its cause, and says what to do
+        var exception = Assert.Throws<DaemonException>(() => client.Ping());
+        Assert.IsType<UnauthorizedAccessException>(exception.InnerException);
+        Assert.Contains("another user", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Creates a pipe whose access control denies reading and writing to the current user.
+    /// </summary>
+    /// <param name="name">The pipe name.</param>
+    /// <returns>The server end, which stays valid until it is disposed.</returns>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.IO.Pipes.NamedPipeServerStream CreateDeniedPipe(string name)
+    {
+        var security = new System.IO.Pipes.PipeSecurity();
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        security.AddAccessRule(new System.IO.Pipes.PipeAccessRule(
+            user, System.IO.Pipes.PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Deny));
+        security.AddAccessRule(new System.IO.Pipes.PipeAccessRule(
+            user, System.IO.Pipes.PipeAccessRights.CreateNewInstance, System.Security.AccessControl.AccessControlType.Allow));
+        return System.IO.Pipes.NamedPipeServerStreamAcl.Create(
+            name, System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous, 0, 0, security);
+    }
+
+    /// <summary>
     ///     Test that a daemon that accepts but never answers is reported after the response timeout.
     /// </summary>
     [Fact]

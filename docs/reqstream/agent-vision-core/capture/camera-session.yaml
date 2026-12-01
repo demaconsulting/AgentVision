@@ -73,16 +73,20 @@ sections:
               - id: AgentVisionCore-CameraSession-Dispose
                 title: >-
                   The CameraSession shall stop its device exactly once when it is disposed, however often and from
-                  whichever thread, shall wake snapshots that are waiting so that they fail with an
-                  object-disposed exception, and shall ignore frames that arrive afterwards.
+                  whichever thread, with every concurrent caller returning only after the device has stopped, shall
+                  wake snapshots that are waiting so that they fail with an
+                  object-disposed exception, and shall ignore frames that arrive afterwards, including a frame that is
+                  being published when the disposal starts.
                 justification: |
                   Deterministic release is what frees the camera for other applications. Disposal must be safe to
                   repeat because cleanup code often runs twice, and it must not leave a thread waiting for a frame
-                  that will never come.
+                  that will never come or a frame served after the session was disposed.
                 tests:
                   - CameraSession_Dispose_Twice_DisposesDeviceOnce
                   - CameraSession_Dispose_WhileWaiting_ThrowsObjectDisposed
                   - CameraSession_Dispose_AfterDispose_FramesIgnoredAndSnapshotFails
+                  - CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop
+                  - CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards
 
               - id: AgentVisionCore-CameraSession-Disconnect
                 title: >-
@@ -150,8 +154,10 @@ sections:
                 title: >-
                   The CameraFrame shall save itself in one call as the PNG, JPEG, or BMP file that the extension of the
                   path names, with the optional region, scale, and grid applied to the decoded frame in that order,
-                  shall return the path, the size, the mean brightness, and the region and size of the frame that the
-                  picture shows, and shall release the decoded images and the file whether the save succeeds or fails.
+                  shall return the path, the size, the mean brightness (and whether the picture is very dark), and the
+                  region and size of the frame that the
+                  picture shows, shall save several pictures of one frame from a single decode, and shall release the
+                  decoded images and the file whether the save succeeds or fails.
                 justification: |
                   Turning a frame into a file is the most common thing to do with it, and it took a decode, an options
                   step, a save, and the disposal of two images, which every caller had to write correctly. One call that
@@ -162,6 +168,8 @@ sections:
                   - CameraFrame_Save_Extension_ChoosesTheFileFormat
                   - CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid
                   - CameraFrame_Save_AnyOutcome_ReleasesTheFile
+                  - CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst
+                  - SavedImageInfo_IsDark_FollowsMeanBrightness
 
               - id: AgentVisionCore-CameraFrame-SaveChecksFirst
                 title: >-
