@@ -20,17 +20,27 @@ waits for the end of the output (a daemon that inherited the output handle would
 N/A - standard test environment; no camera and no child process. The tests create and delete temporary folders and open
 pipes (or sockets) with unique names. The console is captured, so the tests are in the `Sequential` collection.
 
+#### Test Dependencies
+
+The tests depend on more than the production dependencies of the unit (see the design): the spawner they pass starts a
+real `DaemonServer` of the AgentVisionCore library in the test process (through the test helper `TestDaemon`) over a
+`FakeCameraSource`, so that the command's `Ping` is answered by a genuine daemon of the library over a real pipe (or
+socket). This is deliberate: the unit's contract is defined by the library's client and server, and a fake of them would
+only restate the protocol. The dependency is on the library's public server, client, and endpoint, never on a camera.
+
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures.
 - A missing daemon is started once and reported with the process that answers; a running daemon is reported and no
   process is started; a lock file that nobody holds does not stop a start.
 - A process that ends early, a daemon that never answers, a process that cannot be started, and a daemon of another
-  protocol version are each an `Error:` with exit code 1; the first two show the log.
+  protocol version are each an `Error:` with exit code 1; the first two show the last five lines of the log that are not
+  blank.
 - The launch of an installed tool is the tool with the daemon argument, the launch under `dotnet` names the assembly,
   and an unknown program is refused; arguments with spaces, quotes, and trailing backslashes are quoted as the runtime
   parses them.
-- A real start returns while its caller reads the output to the end, and starting twice at once leaves one daemon.
+- A real start returns while its caller reads the output to the end, and starting twice at once leaves one daemon;
+  this is a system-level property (see below), not an acceptance criterion of this unit.
 
 #### Test Scenarios
 
@@ -51,13 +61,17 @@ lock held and starts no process; once the holder lets go and no daemon answers, 
 reports it. This scenario is tested by `StartCommand_Run_LockHeldOnlyByPassingProbe_StartsDaemonWhenLockIsFree`.
 
 **StartCommand_Run_ProcessEndsEarly_ReportsExitCodeAndLog**, **StartCommand_Run_NeverReady_ReportsTimeout**,
+**StartCommand_Run_NeverReady_ShowsOnlyLastFiveNonBlankLogLines**,
 **StartCommand_Run_SpawnerFails_ReportsErrorAndExitCodeOne**, and
 **StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy**: A process that ended with exit code 3 (the error names
-the code and shows the log), a process that never serves (the error names the time limit), a spawner that throws (the
-error says that the daemon could not be started), and a daemon that answers as version 1, the protocol of the previous
-release (the error names both versions
-and `agentvision stop` and `agentvision start`); each exits 1. Each scenario is tested by the test of the same name.
-**StartCommand_Run_NullArguments_ThrowsArgumentNullException** checks the four null arguments.
+the code, after the exit grace, and shows the log), a process that never serves (the error names the ready timeout), a
+log of eight lines with blank lines between them (only the last five lines that are not blank are shown, in order), a
+spawner that throws (the error says that the daemon could not be started), and a daemon that answers as version 1, the
+protocol of the previous release (the error names both versions
+and `agentvision stop` and `agentvision start`); each exits 1. The scenarios run with short limits (a ready timeout of
+one second, an exit grace of 150 milliseconds), so the default limits of 30 seconds and 3 seconds are not exercised,
+and the tests assert the messages and not how long the command waited. Each scenario is tested by the test of the same
+name. **StartCommand_Run_NullArguments_ThrowsArgumentNullException** checks the four null arguments.
 
 **StartCommand_ResolveLaunch_InstalledTool_RunsItselfWithDaemonArgument**,
 **StartCommand_ResolveLaunch_DotnetHost_PassesAssemblyAndDaemonArgument**, and
@@ -69,7 +83,8 @@ unknown program, or `dotnet` without the assembly, is refused. Each scenario is 
 a space, an empty argument, an argument with quotes, and a path that ends in a backslash are quoted as the Windows
 runtime parses them. This scenario is tested by `StartCommand_JoinArguments_SpecialCharacters_QuotesAsTheRuntimeParses`.
 
-**Detached start**: Verified with real processes by
+**Detached start**: Not a requirement of this unit. That the daemon inherits no handle of the caller needs a real
+process, so it is verified at the system level by
 `AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt` and
 `AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon`, which are linked to the requirement
-`AgentVisionTool-StartCommand-NoInheritedHandles`.
+`AgentVisionTool-System-DaemonDetached`.

@@ -173,7 +173,6 @@ internal static class StartCommand
         try
         {
             // Step 1: only start a process when no daemon holds the lock; a stale pipe or socket does not count
-            // Step 1: only start a process when no daemon holds the lock; a stale pipe or socket does not count
             if (!endpoint.IsDaemonLockHeld())
             {
                 child = spawner(endpoint);

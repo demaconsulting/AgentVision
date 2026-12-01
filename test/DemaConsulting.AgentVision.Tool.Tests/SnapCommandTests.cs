@@ -767,6 +767,76 @@ public class SnapCommandTests
     }
 
     /// <summary>
+    ///     Test that the commands the warning suggests can be copied and run when the camera name has a space.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonConflictWithSpaceInCameraName_SuggestsQuotedCommands()
+    {
+        // Arrange: a daemon whose camera is opened by a first snap, by its name with a space
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            RunRouted(
+                CreateSource(), daemon.Endpoint, "snap", "--camera", "Desk Camera", "--output", Path.Combine(folder, "first.png"),
+                "--warmup", "0");
+
+            // Act: snap again by the name and ask for the small format
+            var result = RunRouted(
+                CreateSource(),
+                daemon.Endpoint,
+                "snap", "--camera", "Desk Camera", "--output", Path.Combine(folder, "second.png"), "--capture-width", "32");
+
+            // Assert: the suggested commands quote the name, so each reads back as one argument
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("agentvision close --camera \"Desk Camera\"'", result.Error);
+            Assert.Contains("agentvision open --camera \"Desk Camera\" --capture-width 32'", result.Error);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that an argument of a suggested command is quoted only when it needs it.
+    /// </summary>
+    /// <param name="value">The argument.</param>
+    /// <param name="expected">The text in the suggested command.</param>
+    [Theory]
+    [InlineData("0", "0")]
+    [InlineData("Webcam", "Webcam")]
+    [InlineData("Desk Camera", "\"Desk Camera\"")]
+    [InlineData("Cam \"One\"", "\"Cam \\\"One\\\"\"")]
+    [InlineData("", "\"\"")]
+    [InlineData("Fake:0", "Fake:0")]
+    public void SnapCommand_QuoteArgument_Value_QuotesOnlyWhenNeeded(string value, string expected)
+    {
+        // Act & Assert: whitespace, quotes, and the empty value are quoted; a plain value is not
+        Assert.Equal(expected, SnapCommand.QuoteArgument(value));
+    }
+
+    /// <summary>
+    ///     Test that the warm-up of the command line reaches the options of opening a camera, and is left to the library
+    ///     default when it is not given.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_BuildOpenOptions_Warmup_IsForwardedOrLeftToTheLibraryDefault()
+    {
+        // Arrange: a context with a warm-up and one without
+        using var given = Context.Create(["snap", "--camera", "0", "--output", "f.png", "--warmup", "20"]);
+        using var none = Context.Create(["snap", "--camera", "0", "--output", "f.png"]);
+
+        // Act: map both to the options of opening a camera
+        var forwarded = SnapCommand.BuildOpenOptions(given);
+        var defaulted = SnapCommand.BuildOpenOptions(none);
+
+        // Assert: the given warm-up is in milliseconds, and the other is the default of the library
+        Assert.Equal(TimeSpan.FromMilliseconds(20), forwarded.WarmUp);
+        Assert.Equal(new CameraOpenOptions().WarmUp, defaulted.WarmUp);
+    }
+
+    /// <summary>
     ///     Test that no warning is written when the capture options select the format that is open, when none is given,
     ///     and when the snap itself opens the camera with them.
     /// </summary>

@@ -35,6 +35,9 @@ namespace DemaConsulting.AgentVision.Tool.Tests;
 [Collection("Sequential")]
 public class IntegrationTests
 {
+    /// <summary>
+    ///     The path of the built tool assembly that the tests run with the dotnet host.
+    /// </summary>
     private readonly string _dllPath;
 
     /// <summary>
@@ -183,8 +186,9 @@ public class IntegrationTests
         var path = Path.Combine(Path.GetTempPath(), $"integration_snap_{Guid.NewGuid()}.png");
 
         // Act: snap camera 99, which no machine has, so no camera is opened
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "snap",
@@ -193,9 +197,10 @@ public class IntegrationTests
             "--output",
             path);
 
-        // Assert: a clear message, a non-zero exit code, and no file
+        // Assert: a clear message on stderr only, a non-zero exit code, and no file
         Assert.NotEqual(0, exitCode);
-        Assert.Contains("Error: Camera '99' was not found", output);
+        Assert.Contains("Error: Camera '99' was not found", stderr);
+        Assert.DoesNotContain("Error", stdout);
         Assert.False(File.Exists(path));
     }
 
@@ -268,17 +273,19 @@ public class IntegrationTests
         // Arrange: (none — constructor initializes _dllPath)
 
         // Act: run the snap command without --output
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "snap",
             "--camera",
             "0");
 
-        // Assert: the error names the missing option
+        // Assert: the error names the missing option on stderr only
         Assert.NotEqual(0, exitCode);
-        Assert.Contains("requires --output", output);
+        Assert.Contains("requires --output", stderr);
+        Assert.DoesNotContain("requires --output", stdout);
     }
 
     /// <summary>
@@ -615,16 +622,18 @@ public class IntegrationTests
         // Arrange: (none — constructor initializes _dllPath)
 
         // Act: run the tool with --version and --silent to produce deterministic silent output
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "--version",
             "--silent");
 
-        // Assert: no console output in silent mode
+        // Assert: no output on either channel in silent mode
         Assert.Equal(0, exitCode);
-        Assert.True(string.IsNullOrWhiteSpace(output), $"Expected no output in silent mode but got: {output}");
+        Assert.True(string.IsNullOrWhiteSpace(stdout), $"Expected no stdout in silent mode but got: {stdout}");
+        Assert.True(string.IsNullOrWhiteSpace(stderr), $"Expected no stderr in silent mode but got: {stderr}");
     }
 
     /// <summary>
@@ -708,16 +717,18 @@ public class IntegrationTests
         // Arrange: (none — constructor initializes _dllPath)
 
         // Act: run the tool with an unknown argument
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "--unknown");
 
-        // Assert: non-zero exit code and error message naming the unrecognized flag
+        // Assert: non-zero exit code and the error naming the unrecognized flag on stderr only
         Assert.NotEqual(0, exitCode);
-        Assert.Contains("Error", output);
-        Assert.Contains("--unknown", output);
+        Assert.Contains("Error", stderr);
+        Assert.Contains("--unknown", stderr);
+        Assert.DoesNotContain("Error", stdout);
     }
 
     /// <summary>

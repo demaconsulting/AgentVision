@@ -141,10 +141,12 @@ entries of the **same backend** with the same name are ambiguous, and that is an
 `Id`. Give the index or the `Id` of another entry to use it.
 
 **Recommended on Windows: the `DirectShow` entry.** A plain name already selects it, so the same name means the same
-entry in every command and every process, and the daemon, which keeps one hot camera per entry, never holds one physical
-camera through two entries because one command used the name and another used the index of the other entry. The
-`MediaFoundation` entry also opens; choose it by its index or `Id` only when you need a format that it alone offers. Use
-the same way of naming a camera for `open`, `snap`, and `close`.
+entry in every command and every process. One physical camera can appear under several backend entries (for example
+`DirectShow` and `MediaFoundation`), and the daemon keeps one hot camera per entry; it does not merge them. If one
+command names a camera and another uses the index or `Id` of the other entry of the same physical camera, both entries
+are opened, and the second open usually fails because the device is busy. Use the same way of naming a camera for
+`open`, `snap`, and `close`, and open only one entry of a physical camera. The `MediaFoundation` entry also opens;
+choose it by its index or `Id` only when you need a format that it alone offers.
 
 ### No Camera Found
 
@@ -186,11 +188,11 @@ lists one physical camera under the same name for DirectShow and Media Foundatio
 described under *Listing Cameras*. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
-**What size do I get?** With no output option, the picture is the whole capture frame, such as 3840x2160 on a 4K camera.
-`--crop`, `--region`, and `--cell` without `--max-size` or `--scale` return **full-resolution pixels** of that part of
-the frame. Cells follow the full-frame grid: on 3840x2160 with the default 8x6 grid every cell is 480x360 pixels, so
-`C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result. A very dark picture is saved too,
-with a warning; see *Troubleshooting Pictures*.
+**What size do I get?** With no region, scale, or grid option (`--output` is always required), the picture is the whole
+capture frame, such as 3840x2160 on a 4K camera. `--crop`, `--region`, and `--cell` without `--max-size` or `--scale`
+return **full-resolution pixels** of that part of the frame. Cells follow the full-frame grid: on 3840x2160 with the
+default 8x6 grid every cell is 480x360 pixels, so `C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to
+shrink the result. A very dark picture is saved too, with a warning; see *Troubleshooting Pictures*.
 
 **Quote the comma lists.** PowerShell splits an unquoted comma list into separate arguments, so write
 `--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes; the quoted form is right in every shell. A

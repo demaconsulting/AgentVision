@@ -293,6 +293,29 @@ public class StartCommandTests
     }
 
     /// <summary>
+    ///     Test that only the last five lines of the daemon log that are not blank are shown when no daemon answers.
+    /// </summary>
+    [Fact]
+    public void StartCommand_Run_NeverReady_ShowsOnlyLastFiveNonBlankLogLines()
+    {
+        // Arrange: a log of eight lines with blank lines between them, and a process that never serves the endpoint
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        File.WriteAllText(
+            endpoint.LogFilePath,
+            "log-1\nlog-2\n\nlog-3\nlog-4\n  \nlog-5\nlog-6\nlog-7\nlog-8\n");
+
+        // Act: run the command
+        var result = RunStart(endpoint, _ => new SpawnedDaemon(7, () => null));
+
+        // Assert: the five last lines that are not blank are shown, in order, and no earlier one
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("log-4 | log-5 | log-6 | log-7 | log-8", result.Error);
+        Assert.DoesNotContain("log-3", result.Error);
+        Assert.Contains(endpoint.LogFilePath, result.Error);
+    }
+
+    /// <summary>
     ///     Test that a process that cannot be created is reported as an error of the command.
     /// </summary>
     [Fact]

@@ -99,8 +99,9 @@ must lie inside the picture; the command that [[#crop]] prints keeps a 400 by
 and a labeled grid (`--region`, `--cell`, `--max-size`, `--scale`, `--grid`),
 see [[snap-output]].
 
-**Picture size.** With no output option, the picture is the whole capture
-frame, such as 3840x2160 on a 4K camera; `--crop`, `--region`, and `--cell`
+**Picture size.** `--output` is always required. With no region, scale, or
+grid option, the picture is the whole capture frame, such as 3840x2160 on a
+4K camera; `--crop`, `--region`, and `--cell`
 without `--max-size` or `--scale` return full-resolution pixels. See
 [[snap-output]] for the cell sizes.
 

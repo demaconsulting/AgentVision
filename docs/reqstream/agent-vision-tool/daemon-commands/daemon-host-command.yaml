@@ -54,8 +54,8 @@ sections:
               - id: AgentVisionTool-DaemonHostCommand-StartupFailureLog
                 title: >-
                   The DaemonHostCommand class shall write a failure to start or to run to the log file, return it, and
-                  end with exit code 1 instead of throwing, and shall start the log afresh when it has grown large,
-                  but never while another daemon holds the lock and owns the log.
+                  end with exit code 1 instead of throwing, and shall start the log afresh when it is larger than
+                  1 MiB (1,048,576 bytes) at startup, but never while another daemon holds the lock and owns the log.
                 justification: |
                   The process is detached, so an unhandled exception would leave no trace and the `start` command would
                   only see a daemon that never answers. A log that grew without bound would fill the disk of a machine

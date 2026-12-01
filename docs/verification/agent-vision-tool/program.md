@@ -2,26 +2,32 @@
 
 ### Verification Approach
 
-`Program` is verified with unit tests defined in `ProgramTests.cs`. Because `Program` directly
-instantiates `Context` from real arguments and calls `Validation.Run` when needed, no mocking
-is required. Tests pass controlled argument arrays and assert on captured console output and
-exit codes.
+`Program` is verified with unit tests defined in `ProgramTests.cs`. `Program` directly instantiates `Context` from real
+arguments, so no mocking of the context is required. The cameras of the machine are never used: the tests that reach the
+`cameras` or `snap` command or the self-validation call the overload of `Program.Run` that takes a camera source and
+give it a fake source, and the tests that reach the daemon commands set the environment variable `AGENTVISION_INSTANCE`
+to a unique value so that no daemon of the machine is reached. Tests pass controlled argument arrays and assert on
+captured console output (standard output and standard error separately) and exit codes. The real cameras are covered
+only by the opt-in hardware tests.
 
 ### Test Environment
 
-N/A - standard test environment.
+N/A - standard test environment; no camera hardware.
 
 ### Acceptance Criteria
 
-- All unit tests pass with zero failures.
-- Exit code 0 is returned for all valid flag combinations.
+- All unit tests pass with zero failures, with or without a camera on the machine.
+- Exit code 0 is returned for the version, help, validation, cameras, and no-command runs, and for the daemon commands
+  that reach their wanted state (`status`, `stop`, and `close --all` without a daemon); exit code 1 is returned for
+  `snap` of an unknown camera and for `open` without a daemon.
 - Exit code 1 is returned when invalid arguments are supplied to `Program.Main`.
 - `Program.Version` returns a non-empty, non-null string.
 - The `help` command is answered before the options are parsed, and the usage information ends
   with the pointer to the help command.
 - The `cameras` command is dispatched to the cameras command, the `snap` command to the snap command, and a run
   without a command prints the guidance.
-- The usage text lists the `snap` command and each of its options.
+- The usage text lists the `snap` command and each of its options, and states that `--output` is required without
+  contradicting itself about it.
 
 ### Test Scenarios
 
@@ -36,8 +42,8 @@ usage line, ends with the pointer to the help command, and exit code is 0. This 
 `Program_Run_WithHelpFlag_DisplaysUsageInformation`.
 
 **Program_Run_WithValidateFlag_RunsValidation**: `Program.Run` is called with a context from
-`["--validate"]`; the output contains "Total Tests:" and exit code is 0, confirming the
-self-validation suite is invoked and completes successfully. This scenario is tested by
+`["--validate"]` and a fake camera source without cameras; the output contains "Total Tests:" and exit code is 0,
+confirming the self-validation suite is invoked and completes successfully. This scenario is tested by
 `Program_Run_WithValidateFlag_RunsValidation`.
 
 **Program_Run_NoArguments_DisplaysDefaultBehavior**: `Program.Run` is called with an empty
@@ -45,16 +51,19 @@ argument array; the output contains the tool name, the copyright notice, and the
 command was given, and exit code is 0. This scenario is tested by
 `Program_Run_NoArguments_DisplaysDefaultBehavior`.
 
-**Program_Run_CamerasCommand_ListsOrReportsNone**: `Program.Run` is called with a context from
-`["cameras"]`, using the real camera source; the output contains the banner and either
-`No cameras found.` or `Cameras found:` depending on the machine, and exit code is 0. This
-scenario is tested by `Program_Run_CamerasCommand_ListsOrReportsNone`.
+**Program_Run_CamerasCommand_ListsCamerasOfSource** and **Program_Run_CamerasCommandWithoutCameras_ReportsNone**:
+`Program.Run` is called with a context from `["cameras"]` and a fake camera source with one camera, and with a fake
+source without cameras; the output contains the banner and either `Cameras found: 1` with `Camera 0: Desk Camera` or
+`No cameras found.`, and exit code is 0. Each scenario is tested by the test of the same name.
 
-**Program_Run_SnapCommand_RunsSnap**: `Program.Run` is called with a context from
-`["snap", "--camera", "99", "--output", "<tmp>.png"]`, using the real camera source, which is asked for its cameras
-but never opens one; the output contains the banner, the error output contains `Error: Camera '99' was not found`,
-exit code is 1, and no file exists. The result does not depend on the machine. This scenario is tested by
-`Program_Run_SnapCommand_RunsSnap`.
+**Program_Run_SnapCommand_RunsSnap**: `Program.Run` is called with a fake camera source with one camera and a context
+from `["snap", "--camera", "99", "--output", "<tmp>.png"]`, under a unique daemon instance; the standard output
+contains the banner, the standard error contains `Error: Camera '99' was not found`, exit code is 1, no file exists, and
+the fake source opened no device. This scenario is tested by `Program_Run_SnapCommand_RunsSnap`.
+
+**Program_Run_Help_StatesThatOutputIsRequired**: `Program.Run` is called with `["--help"]`; the snap options heading
+says `--output is required`, the `--output` line says `(required)`, and the text does not contain `no output option`.
+This scenario is tested by `Program_Run_Help_StatesThatOutputIsRequired`.
 
 **Program_Run_Help_ListsSnapAndOptions**: `Program.Run` is called with a context from `["--help"]`; the usage text
 contains the `snap` command and the options `--camera`, `--output`, `--crop`, `--region`, `--cell`, `--max-size`,

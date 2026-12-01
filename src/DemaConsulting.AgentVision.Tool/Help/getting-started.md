@@ -72,8 +72,8 @@ that matters. Below, `<n>` is the camera number.
 
 1. **List the cameras.** `{{tool}} cameras` prints every camera with its
    number and formats, and exits 0 when there is none. Use that number as
-   `<n>`. It is the position in the list, so it can change when cameras
-   are attached or removed; the `Id` or the name also select a camera.
+   `<n>`. It is the position in the list and can change; the `Id` or the
+   name also select a camera.
 2. **Start the daemon.** Opening a camera takes several seconds, so keep
    the cameras open with `{{tool}} start`. The daemon opens no camera by
    itself: the **first `snap` of a camera opens it**, which takes several
@@ -114,8 +114,9 @@ again, which takes a few seconds per picture:
 {{tool}} snap --camera <n> --output frame.png
 ```
 
-**What size do I get?** With no output option, the picture is the whole
-capture frame, such as 3840x2160 on a 4K camera. `--cell`, `--region`, and
+**What size do I get?** `--output` is always required. With no region,
+scale, or grid option, the picture is the whole capture frame, such as
+3840x2160 on a 4K camera. `--cell`, `--region`, and
 `--crop` without `--max-size` or `--scale` give full-resolution pixels. The
 cells follow the full-frame grid: on 3840x2160 with the default 8x6 grid
 every cell is 480x360 pixels, so `C3:E5`, three by three cells, is

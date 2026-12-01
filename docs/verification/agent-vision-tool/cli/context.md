@@ -5,7 +5,8 @@
 `Context` is verified with unit tests defined in `ContextTests.cs`. Because `Context` depends
 only on .NET BCL types (`Console`, `StreamWriter`), no mocking or test doubles are required.
 Tests call `Context.Create` with controlled argument arrays, inspect the resulting properties
-and exit codes, and verify output written to captured streams.
+and exit codes, and verify output written to captured streams. The design states that an `IOException` of the console or
+the log file is not caught by the output methods; that is the absence of handling, so it has no scenario of its own.
 
 #### Test Environment
 
@@ -15,7 +16,8 @@ N/A - standard test environment.
 
 - All unit tests pass with zero failures.
 - All flag properties are correctly set for each recognized argument.
-- `ArgumentException` is thrown for all unknown or malformed arguments.
+- `ArgumentException` is thrown for all unknown or malformed arguments, including an option whose value is missing
+  because the arguments end or the next token is another option.
 - The `snap` command and its options are parsed into typed properties, and every missing required option, option
   without the command, command conflict, and invalid value is rejected with a message that names the option. The
   region, scale, and grid options become one set of output options of the library; two regions, two scales, and a grid
@@ -180,9 +182,20 @@ This scenario is tested by `Context_Create_RemovedWidthAndHeightOptions_AreUnsup
 or empty throws an `ArgumentException` that names the option. This scenario is tested by
 `Context_Create_SnapFpsInvalid_ThrowsArgumentException`.
 
-**Context_Create_SnapOptionWithoutValue_ThrowsArgumentException**: Each of the ten `snap` options that takes a value, as
-the last argument, without its value, throws an `ArgumentException`. This scenario is tested by
+**Context_Create_SnapOptionWithoutValue_ThrowsArgumentException**: Each of the twelve `snap` options that takes a value,
+as the last argument, without its value, throws an `ArgumentException`. This scenario is tested by
 `Context_Create_SnapOptionWithoutValue_ThrowsArgumentException`.
+
+**Context_Create_OptionFollowedByOption_ThrowsArgumentExceptionNamingTheOption**: Each option that takes a value
+(`--camera`, `--output`, `--crop`, `--region`, `--cell`, `--max-size`, `--scale`, `--grid-size`, `--capture-width`,
+`--capture-height`, `--fps`, `--warmup`, `--log`, `--results`, `--result`, and `--depth`) is followed by another option
+(such as `--grid`, `--fps`, or `-h`) instead of its value; `Context.Create` throws an `ArgumentException` that names the
+first option, so that `--camera --output f.png` is a missing camera and not a camera named `--output`. This scenario
+is tested by `Context_Create_OptionFollowedByOption_ThrowsArgumentExceptionNamingTheOption`.
+
+**Context_Create_ValueWithSingleDash_IsAccepted**: A camera `-Cam` and an output file `-f.png`, which start with a
+single dash, are taken as values, because only `--` options and `-?`, `-h`, and `-v` are options. This scenario is
+tested by `Context_Create_ValueWithSingleDash_IsAccepted`.
 
 **Context_Create_LogFlag_WithoutValue_ThrowsArgumentException**: `Context.Create` is called
 with `["--log"]` (value missing); an `ArgumentException` is thrown. This scenario is tested by

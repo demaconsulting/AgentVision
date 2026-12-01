@@ -23,9 +23,12 @@ N/A - standard test environment; no camera is required. The tests create and del
 ### Acceptance Criteria
 
 - All integration tests pass with zero failures, on Windows and on Linux.
-- Start, status, open, close, and stop work together against one daemon and report what happened with exit code 0, and
-  start and stop are safe to repeat; the camera is opened once and released at the end.
-- A request that fails is an error with exit code 1, and the daemon answers the next command.
+- Start, status, open, close, and stop work together against one daemon and report what happened, each with exit code 0
+  when it reaches its wanted state, and start and stop are safe to repeat; the camera is opened once and released at the
+  end.
+- A `start` that gets no answer within its ready timeout is an error with exit code 1.
+- A request that fails is an error with exit code 1, and the daemon answers the next command; with `--silent` and
+  `--log` the error is in the log file and not on the console.
 - Without a daemon, `status`, `stop`, and `close --all` succeed, and `open` and `close --camera` fail, with the hint to
   start the daemon for `open`.
 
@@ -42,11 +45,23 @@ that does not exist and `close` of a camera that is not open each give `Error: .
 1, and `status` still shows the running daemon. This scenario is tested by
 `DaemonCommands_Errors_FailedRequests_ReportErrorsAndKeepDaemonRunning`.
 
+**DaemonCommands_Start_NeverReady_ReportsErrorAndExitsOne**: With a spawner that starts a process that never serves the
+endpoint and a ready timeout of half a second, `start` gives `Error: ...` that names the timeout on the error channel,
+nothing on the output, and exit code 1, and `status` afterwards says that no daemon runs. This scenario is tested by
+`DaemonCommands_Start_NeverReady_ReportsErrorAndExitsOne`.
+
+**DaemonCommands_Errors_SilentWithLog_KeepsConsoleEmptyAndLogsErrorWithExitCodeOne**: With a running daemon, `open` of a
+camera that does not exist under `--silent` and `--log` writes nothing to the console, writes the error to the log
+file, and exits 1. This scenario is tested by
+`DaemonCommands_Errors_SilentWithLog_KeepsConsoleEmptyAndLogsErrorWithExitCodeOne`.
+
 **DaemonCommands_NoDaemon_Commands_ReportNotRunningConsistently**: With an endpoint that nobody serves, `status`,
 `stop`, and `close --all` exit 0, and `open` and `close --camera` exit 1, `open` with the advice to run
 `agentvision start`. This scenario is tested by `DaemonCommands_NoDaemon_Commands_ReportNotRunningConsistently`.
 
-**Detached daemon and silent host**: Verified with real processes by
-`AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt` and
-`AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly`, which are described in the *AgentVisionTool*
-verification design and are linked to the requirement `AgentVisionTool-DaemonCommands-Detached`.
+**Detached daemon and silent host**: The requirement `AgentVisionTool-DaemonCommands-Detached` is verified by the unit
+requirements of `DaemonHostCommand` that it names as its children. That the started process is detached and inherits
+nothing of its caller, and that the hidden argument runs the daemon silently, can only be shown with real processes:
+that is verified at the system level by `AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt` and
+`AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly`, described in the *AgentVisionTool*
+verification design and linked to the requirement `AgentVisionTool-System-DaemonDetached`.

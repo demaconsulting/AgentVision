@@ -211,7 +211,7 @@ internal static class DaemonControlCommands
                                || context.WarmupMilliseconds != null;
             context.WriteLine(
                 optionsGiven
-                    ? $"Already open: {description}. The capture options (--capture-width, --capture-height, --fps) and --warmup apply only when a camera is opened; run 'agentvision close --camera {camera}' and open it again to change them."
+                    ? $"Already open: {description}. The capture options (--capture-width, --capture-height, --fps) and --warmup apply only when a camera is opened; run 'agentvision close --camera {SnapCommand.QuoteArgument(camera)}' and open it again to change them."
                     : $"Already open: {description}.");
         });
     }

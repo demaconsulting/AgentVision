@@ -31,7 +31,10 @@ This document covers the verification design for the following software items:
     - **CameraSnapper** — one-shot snapshot
   - **Imaging** subsystem
     - **FrameDecoder** — decodes camera frames and repairs their defects
-    - **CameraImage** — the picture: crop and save
+    - **CameraImage** — the picture: crop, scale, and save
+    - **ImageGrid** — the grid of cells and its labels
+    - **ImageOutput** — the output options: region, scale, and grid
+    - **GridOverlay** — draws the labeled grid on a picture
   - **Daemon** subsystem
     - **DaemonEndpoint** — the pipe, lock, and log of one daemon per user
     - **DaemonProtocol** — the versioned JSON-line protocol
@@ -68,6 +71,7 @@ This document covers the verification design for the following software items:
 - **SarifMark** — SARIF report conversion tool
 - **SonarMark** — SonarCloud quality report tool
 - **SysML2Tools** — architecture model validation and diagram rendering tool
+- **TestResults** — self-validation results collection and TRX and JUnit serialization library
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
@@ -109,5 +113,5 @@ Review-sets: defined in `.reviewmark.yaml`
 
 ## References
 
-- AgentVision Software Design Document
-- AgentVision releases (<https://github.com/demaconsulting/AgentVision/releases>)
+N/A. This document relies on no external specification; the design and requirements documents are cited by name where
+they are meant.

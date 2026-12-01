@@ -88,11 +88,13 @@ error: it selects the first entry in list order (backends are listed
 that entry, without trying the others if it fails. Only several entries of the
 *same* backend with one name are an error, which asks for the index or the
 `Id`. **On Windows, prefer the `DirectShow` entry:** a plain name already picks
-it, so the same name means the same entry in every command and every process,
-and the daemon, which keeps one hot camera per entry, never holds one physical
-camera through two entries. The `MediaFoundation` entry also opens; pick it by
-index or `Id` only when you need a format that it alone lists. Use one way of
-naming a camera for `open`, `snap`, and `close`.
+it, so the same name means the same entry in every command and every process.
+The daemon keeps one hot camera per entry and does not merge entries, so name
+a physical camera the same way in `open`, `snap`, and `close`; if one command
+uses the name and another the index of the other entry, both entries are
+opened, and the second open usually fails because the device is busy. The
+`MediaFoundation` entry also opens; pick it by index or `Id` only when you need
+a format that it alone lists.
 
 **No camera found.** Check these in order:
 

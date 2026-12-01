@@ -13,6 +13,16 @@ package OtsDependencies {
         }
     }
 
+    part def TestResults {
+        doc /* OTS: DemaConsulting.TestResults, which collects the results of the self-validation of the tool and serializes them as TRX and JUnit XML files. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/test-results.md");
+            verificationFiles = ("docs/verification/ots/test-results.md");
+            requirementFiles = ("docs/reqstream/ots/test-results.yaml");
+        }
+    }
+
     part def FlashCap {
         doc /* OTS: FlashCap, which discovers the video capture devices of the host, describes their formats, and opens, streams, and stops them. */
 

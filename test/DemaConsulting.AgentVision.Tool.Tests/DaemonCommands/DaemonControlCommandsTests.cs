@@ -310,6 +310,63 @@ public class DaemonControlCommandsTests
     }
 
     /// <summary>
+    ///     Test that the requested warm-up is sent to the daemon with the open request, and that the default of the
+    ///     library is sent when none is given.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Open_WarmupOption_IsForwardedInTheOpenRequest()
+    {
+        // Arrange: a scripted daemon that refuses every request and records what it received
+        var endpoint = IdleEndpoint(out var folder);
+        using var _ = folder;
+        var requests = new List<string>();
+        using var scripted = new ScriptedDaemon(
+            endpoint,
+            WireJson.Failure(DaemonErrorKind.CameraNotFound, "no such camera"),
+            line => { lock (requests) { requests.Add(line); } });
+
+        // Act: open with a warm-up, and without one
+        CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, endpoint), "open", "--camera", "0", "--warmup", "250");
+        CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, endpoint), "open", "--camera", "0");
+
+        // Assert: the first request carries the warm-up in milliseconds, the second the default of the library
+        string[] sent;
+        lock (requests)
+        {
+            sent = [.. requests];
+        }
+
+        Assert.Equal(2, sent.Length);
+        Assert.Contains("\"warmupMs\":250", sent[0]);
+        Assert.Contains($"\"warmupMs\":{(int)new CameraOpenOptions().WarmUp.TotalMilliseconds}", sent[1]);
+    }
+
+    /// <summary>
+    ///     Test that the command that the already-open note suggests can be copied and run when the camera name has a
+    ///     space.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Open_TwiceByNameWithSpace_SuggestsQuotedCloseCommand()
+    {
+        // Arrange: a daemon with the desk camera open, which is named "Desk Camera"
+        using var daemon = StartDaemon();
+        CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint),
+            "open", "--camera", "Desk Camera", "--warmup", "0");
+
+        // Act: open it again by its name and give a capture option, which the daemon ignores
+        var result = CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint),
+            "open", "--camera", "Desk Camera", "--capture-width", "32");
+
+        // Assert: the name is quoted, so the suggested command reads back as one argument
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("run 'agentvision close --camera \"Desk Camera\"' and open it again", result.Output);
+    }
+
+    /// <summary>
     ///     Test that open without a daemon fails with the way to start one.
     /// </summary>
     [Fact]
@@ -326,6 +383,7 @@ public class DaemonControlCommandsTests
         // Assert: the error tells to start the daemon, and the exit code is 1
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("Error: The AgentVision daemon is not running. Start it with 'agentvision start'.", result.Error);
+        Assert.Equal(string.Empty, result.Output);
     }
 
     /// <summary>
@@ -498,9 +556,10 @@ public class DaemonControlCommandsTests
         // Act: ask for the status
         var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, endpoint), "status");
 
-        // Assert: the error names the commands that replace the daemon, and the exit code is 1
+        // Assert: the error names the commands that replace the daemon, the exit code is 1, and the daemon is untouched
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("agentvision stop", result.Error);
+        Assert.True(endpoint.IsDaemonLockHeld(), "The command must leave the daemon running.");
     }
 
     /// <summary>

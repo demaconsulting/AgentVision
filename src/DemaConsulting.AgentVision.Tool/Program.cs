@@ -19,6 +19,9 @@
 // SOFTWARE.
 
 using System.Reflection;
+using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.DaemonCommands;
 using DemaConsulting.AgentVision.Tool.SelfTest;
@@ -120,7 +123,21 @@ internal static class Program
     ///     the daemon commands (<c>start</c>, <c>stop</c>, <c>status</c>, <c>open</c>, and <c>close</c>), then the
     ///     default tool behavior. Only the highest-priority matching action is executed per invocation.
     /// </remarks>
-    public static void Run(Context context)
+    public static void Run(Context context) => Run(context, null);
+
+    /// <summary>
+    ///     Runs the program logic based on the provided context, with the cameras of a given source.
+    /// </summary>
+    /// <param name="context">The context containing command line arguments and program state.</param>
+    /// <param name="cameraSource">
+    ///     The source of the cameras for the <c>cameras</c> and <c>snap</c> commands and for self-validation, or
+    ///     <see langword="null"/> for the cameras of the host.
+    /// </param>
+    /// <remarks>
+    ///     This overload lets a test run the whole dispatch without camera hardware. The daemon commands are not
+    ///     affected by the source: they reach the daemon of the current instance.
+    /// </remarks>
+    public static void Run(Context context, ICameraSource? cameraSource)
     {
         // Priority 0: the hidden daemon host argument; this process is the background daemon, which prints no banner
         if (context.DaemonHost)
@@ -149,21 +166,29 @@ internal static class Program
         // Priority 3: Self-Validation
         if (context.Validate)
         {
-            Validation.Run(context);
+            Validation.Run(context, cameraSource);
             return;
         }
 
         // Priority 4: The cameras command
         if (context.Cameras)
         {
-            CamerasCommand.Run(context);
+            CamerasCommand.Run(context, cameraSource == null ? new CameraEnumerator() : new CameraEnumerator(cameraSource));
             return;
         }
 
         // Priority 5: The snap command
         if (context.Snap)
         {
-            SnapCommand.Run(context);
+            if (cameraSource == null)
+            {
+                SnapCommand.Run(context);
+            }
+            else
+            {
+                SnapCommand.Run(context, new CameraSnapper(cameraSource), DaemonEndpoint.Default);
+            }
+
             return;
         }
 
@@ -257,7 +282,7 @@ internal static class Program
         context.WriteLine("  open                       Open a camera in the daemon so that snap is instant");
         context.WriteLine("  close                      Close one camera (--camera) or every camera (--all) in the daemon");
         context.WriteLine("");
-        context.WriteLine("Snap options (with no output option, the picture is the whole frame at full resolution):");
+        context.WriteLine("Snap options (--output is required; without a region or scale option the picture is full resolution):");
         context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (also open and close)");
         context.WriteLine("                             A name on several backends picks the first (DirectShow); see help cameras");
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");

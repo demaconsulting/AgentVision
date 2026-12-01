@@ -67,6 +67,9 @@ yet" and is retried until a limit is reached.
 - **Context** and **HelpCommand.ToolName**: the output and the command names in messages.
 - **DaemonHostCommand** (through the new process): the copy runs the hidden argument.
 
+The unit tests additionally use the library's `DaemonServer`, through the test helper `TestDaemon` over a fake camera
+source, as the daemon that the spawner starts; this is a test dependency only (see the verification design).
+
 #### Callers
 
 `Program` (the `start` command) and the tests.

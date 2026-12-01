@@ -764,6 +764,52 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that an option followed by another option is a missing value, not a value that looks like an option.
+    /// </summary>
+    /// <param name="option">The option that takes a value.</param>
+    /// <param name="next">The token that follows it.</param>
+    [Theory]
+    [InlineData("--camera", "--output")]
+    [InlineData("--output", "--grid")]
+    [InlineData("--crop", "--grid")]
+    [InlineData("--region", "--grid")]
+    [InlineData("--cell", "--grid")]
+    [InlineData("--max-size", "--grid")]
+    [InlineData("--scale", "--grid")]
+    [InlineData("--grid-size", "--grid")]
+    [InlineData("--capture-width", "--fps")]
+    [InlineData("--capture-height", "--fps")]
+    [InlineData("--fps", "--warmup")]
+    [InlineData("--warmup", "--fps")]
+    [InlineData("--log", "--silent")]
+    [InlineData("--results", "--validate")]
+    [InlineData("--result", "--validate")]
+    [InlineData("--depth", "--validate")]
+    [InlineData("--camera", "-h")]
+    [InlineData("--output", "-?")]
+    [InlineData("--log", "-v")]
+    public void Context_Create_OptionFollowedByOption_ThrowsArgumentExceptionNamingTheOption(string option, string next)
+    {
+        // Act & Assert: the next token is an option, so the value of the first option is missing
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(["snap", option, next, "f.png"]));
+        Assert.Contains($"{option} requires", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a value that merely contains or starts with a single dash is still a value.
+    /// </summary>
+    [Fact]
+    public void Context_Create_ValueWithSingleDash_IsAccepted()
+    {
+        // Act: a camera name and an output file that start with a single dash
+        using var context = Context.Create(["snap", "--camera", "-Cam", "--output", "-f.png"]);
+
+        // Assert: both are taken as values
+        Assert.Equal("-Cam", context.Camera);
+        Assert.Equal("-f.png", context.OutputFile);
+    }
+
+    /// <summary>
     ///     Test that the frame rate is read with the invariant culture, so a dot is the decimal separator everywhere.
     /// </summary>
     [Fact]

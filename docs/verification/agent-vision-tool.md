@@ -2,15 +2,26 @@
 
 ## Verification Approach
 
-System-level verification uses end-to-end integration tests that invoke the tool as a real
-process via the `Runner.Run` helper in `IntegrationTests.cs`. Each test exercises the full
-stack — argument parsing, dispatch, execution, and output — and validates both exit code and
-combined console output. The tests treat the tool as a black box and assert only on observable
-outputs; no internal implementation details are assumed.
+System-level verification uses integration tests in `IntegrationTests.cs` of two kinds, which this document names for
+each scenario:
 
-`Runner.Run` merges stdout and stderr into a single combined output string. Per-stream assertions
-(e.g., "standard error is empty") are not possible at this level; all assertions are made
-against the combined output.
+- **Process scenarios** invoke the built tool as a real child process (`dotnet <dll>`) through the `Runner` helper. They
+  exercise argument parsing, dispatch, execution, and output through the executable, and validate the exit code and the
+  output. `Runner.RunSeparate` captures standard output and standard error separately, so the scenarios whose
+  requirements name a channel (errors on standard error, nothing on either channel under `--silent`) assert each
+  channel on its own; `Runner.Run` merges the two and is used only where the channel does not matter.
+- **In-process scenarios** (the capture-format conflict, the dark picture, and glance-then-focus) call
+  `SnapCommand.Run` in the test process, against a real `DaemonServer` of the library over a fake camera source, through
+  the real client and pipe, with the console of the test captured separately for standard output and standard error.
+  They are not black-box tests of the executable: they exist because the build machines have no camera, and they
+  exercise the tool command, the library client, and the daemon together.
+
+No scenario takes a real picture with the built executable: that needs a camera, which the build machines do not have.
+What the system tests cover of the camera commands is therefore the argument checking, the error paths (an unknown
+camera, a refused request, no daemon), and the in-process scenarios above. The success paths of `snap`, `open`, and
+`close` and the per-camera fields of `status` are evidenced by the unit and subsystem tests with fake cameras, by the
+library tests, by the opt-in hardware smoke test, and by the manual hardware checklist below. A process-level test of
+the executable against a virtual camera is planned and is not part of this verification yet.
 
 The help examples are verified with the example runner of HelpCards. It saves the source examples of each help card to a
 fresh scratch folder and calls a delegate for each command example; the delegate runs the built tool in that folder with
@@ -31,10 +42,13 @@ combinations. Temporary files and directories are created and cleaned up within 
 ## Acceptance Criteria
 
 - All integration tests pass with zero failures across all supported runtimes and platforms.
-- Exit code 0 is returned for all valid invocations.
+- Exit code 0 is returned for each scenario that is documented to succeed (version, help, validation, the `cameras`
+  command, a `start`, `stop`, `status`, or `close --all` that reaches its wanted state, and a `snap` that saves its
+  picture in the in-process scenarios).
 - Exit code non-zero is returned for all invalid argument combinations.
 - Results files are created at the specified paths when `--results` is used with `--validate`.
-- Silent mode (`--silent`) produces empty combined output.
+- Silent mode (`--silent`) produces empty standard output and empty standard error.
+- Errors are written to standard error and not to standard output.
 - The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
   topic.
 - The `cameras` command exits with code 0 and reports the cameras or that none were found.
@@ -83,7 +97,7 @@ is created at the specified path and the tool exits with code 0. This scenario i
 `AgentVisionTool_ValidateWithXmlResults_Requested_GeneratesJUnitFile`.
 
 **AgentVisionTool_SilentFlag_Provided_SuppressesOutput**: The `--version` and `--silent`
-flags are passed together; the combined output is empty or whitespace-only while the tool exits
+flags are passed together; standard output and standard error are each empty or whitespace-only while the tool exits
 with code 0, confirming silent mode suppresses all console output. This scenario is tested by
 `AgentVisionTool_SilentFlag_Provided_SuppressesOutput`.
 
@@ -93,8 +107,8 @@ output that also appears in the combined console output. This scenario is tested
 `AgentVisionTool_LogFlag_Provided_WritesOutputToFile`.
 
 **AgentVisionTool_UnknownArgument_Provided_ReturnsError**: An unrecognized argument
-(`--unknown`) is passed; the tool exits with a non-zero code and the combined output contains
-an error message identifying the unknown argument. This scenario is tested by
+(`--unknown`) is passed; the tool exits with a non-zero code and standard error contains
+an error message identifying the unknown argument, while standard output holds no error. This scenario is tested by
 `AgentVisionTool_UnknownArgument_Provided_ReturnsError`.
 
 **AgentVisionTool_ValidateWithDepth_DepthThree_OutputsCorrectHeadingLevel**: The `--validate`
@@ -115,8 +129,9 @@ is not an error. This scenario is tested by
 `AgentVisionTool_Cameras_CamerasCommand_ExitsSuccessfully`.
 
 **AgentVisionTool_Snap_UnknownCamera_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--camera 99`
-and an output file in the temporary folder; no machine has 99 cameras, so no camera is opened. The combined output
-contains `Error: Camera '99' was not found`, the tool exits with a non-zero code, and no file is written. The
+and an output file in the temporary folder; no machine has 99 cameras, so no camera is opened. Standard error
+contains `Error: Camera '99' was not found`, standard output holds no error, the tool exits with a non-zero code, and
+no file is written. The
 scenario gives the same result on machines with and without cameras. This scenario is tested by
 `AgentVisionTool_Snap_UnknownCamera_ReportsErrorAndExitsNonZero`.
 
@@ -137,7 +152,7 @@ names the options or the value, and the error is not the unknown camera (nothing
 by `AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero`.
 
 **AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--camera 0`
-and no `--output`; the tool exits with a non-zero code and the output says that `--output` is required. This
+and no `--output`; the tool exits with a non-zero code and standard error says that `--output` is required. This
 scenario is tested by `AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero`.
 
 **AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero**: The `snap` command is
@@ -149,28 +164,29 @@ exits with a non-zero code and the output says `Unsupported argument` and names 
 and `--capture-width 640 --capture-height 480 --fps 30`; the options are accepted, and the only error is the unknown
 camera. This scenario is tested by `AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup`.
 
-**AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero**: A daemon of the library runs in the test
-process over a fake camera with a large and a small format, because the build machines have no camera. A first snap
-opens the camera in the large format; a second snap of the same camera with `--capture-width 32` exits 0, writes the
-`Saved` line to standard output and the picture to the file, and writes a warning that starts with `Warning: ` and names
-`agentvision close --camera 0` to the error channel only; the daemon's source opened one device. This scenario is tested
-by `AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero`.
+**AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero** (in-process scenario): A daemon of the library
+runs in the test process over a fake camera with a large and a small format, because the build machines have no camera.
+A first snap opens the camera in the large format; a second snap of the same camera with `--capture-width 32` exits 0,
+writes the `Saved` line to standard output and the picture to the file, and writes a warning that starts with
+`Warning: ` and names `agentvision close --camera 0` to the error channel only; the daemon's source opened one device.
+This scenario is tested by `AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero`.
 
-**AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero**: A daemon of the library runs in the test process over a
-fake camera that sees almost nothing. A snap through the daemon and a snap in this process each exit 0, write the
-`Saved` line to standard output only, write a warning that starts with `Warning: The saved picture is very dark` and
-mentions the lighting to the error channel only, and save the picture. This scenario is tested by
-`AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero`.
+**AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero** (in-process scenario): A daemon of the library runs in
+the test process over a fake camera that sees almost nothing. A snap through the daemon and a snap in this process each
+exit 0, write the `Saved` line to standard output only, write a warning that starts with
+`Warning: The saved picture is very dark` and mentions the lighting to the error channel only, and save the picture.
+This scenario is tested by `AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero`.
 
-**AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus**: A daemon of the library runs in the
-test process over a fake camera that delivers 64x48 pictures. A snap with `--max-size 32 --grid` prints `(32x24)`,
-`frame 64x48`, and `region 0,0,64,48`; a snap with `--cell C3:D4 --max-size 800` prints `(16x16)` and `region
-16,16,16,16`; a snap with `--crop 16,16,16,16` prints the same region and writes the same bytes as the cells; the
-daemon's source opened one device. This scenario is tested by
+**AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus** (in-process scenario): A daemon of
+the library runs in the test process over a fake camera that delivers 64x48 pictures. A snap with `--max-size 32 --grid`
+prints `(32x24)`, `frame 64x48`, and `region 0,0,64,48`; a snap with `--cell C3:D4 --max-size 800` prints `(16x16)` and
+`region 16,16,16,16`; a snap with `--crop 16,16,16,16` prints the same region and writes the same bytes as the cells;
+the daemon's source opened one device. This scenario is tested by
 `AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus`.
 
 **Success path of the `snap` command (limit of camera-less tests)**: Saving a picture needs a camera, which the build
-machines do not have, so no integration test takes a real picture. The success path is evidenced by the unit tests
+machines do not have, so no process-level test takes a real picture; the in-process scenarios above take pictures from
+a fake camera. The success path with a real camera is evidenced by the unit tests
 of `SnapCommand` and `Context` with a fake camera source, by the capture pipeline scenario of the library
 (`AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`), and by the manual hardware checklist in the *SnapCommand*
 verification design.

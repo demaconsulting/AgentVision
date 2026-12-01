@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -163,8 +164,8 @@ public class ProgramTests
             Console.SetOut(outWriter);
             using var context = Context.Create(["--validate"]);
 
-            // Act: execute the operation being tested
-            Program.Run(context);
+            // Act: execute the operation being tested, over a source without cameras
+            Program.Run(context, new FakeCameraSource([]));
 
             // Assert: verify expected behavior
             var output = outWriter.ToString();
@@ -208,12 +209,22 @@ public class ProgramTests
     }
 
     /// <summary>
-    ///     Test that Run with the cameras command lists the cameras or reports that there are none.
+    ///     The camera that the fake source reports.
+    /// </summary>
+    private static readonly CameraInfo DeskCamera = new(
+        "Fake:0",
+        "Desk Camera",
+        "Desk Camera (Fake)",
+        "Fake",
+        [new CameraFormat(64, 48, "JPEG", 30)]);
+
+    /// <summary>
+    ///     Test that Run with the cameras command lists the cameras of the source it is given.
     /// </summary>
     [Fact]
-    public void Program_Run_CamerasCommand_ListsOrReportsNone()
+    public void Program_Run_CamerasCommand_ListsCamerasOfSource()
     {
-        // Arrange: setup test conditions; the real source is used, so the result depends on the machine
+        // Arrange: setup test conditions; a fake source, so the result does not depend on the machine
         var originalOut = Console.Out;
         try
         {
@@ -222,14 +233,13 @@ public class ProgramTests
             using var context = Context.Create(["cameras"]);
 
             // Act: execute the operation being tested
-            Program.Run(context);
+            Program.Run(context, new FakeCameraSource([DeskCamera]));
 
-            // Assert: the banner is printed, one of the two results is reported, and the run succeeds
+            // Assert: the banner is printed, the camera of the source is listed, and the run succeeds
             var output = outWriter.ToString();
             Assert.Contains("AgentVision Tool version", output);
-            Assert.True(
-                output.Contains("No cameras found.") || output.Contains("Cameras found:"),
-                $"Neither camera result was reported: {output}");
+            Assert.Contains("Cameras found: 1", output);
+            Assert.Contains("Camera 0: Desk Camera", output);
             Assert.Equal(0, context.ExitCode);
         }
         finally
@@ -239,37 +249,39 @@ public class ProgramTests
     }
 
     /// <summary>
+    ///     Test that Run with the cameras command reports that there are none when the source has none.
+    /// </summary>
+    [Fact]
+    public void Program_Run_CamerasCommandWithoutCameras_ReportsNone()
+    {
+        // Act: run the command over a source without cameras
+        var result = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource([])), "cameras");
+
+        // Assert: the plain fact is reported, with exit code 0
+        Assert.Contains("No cameras found.", result.Output);
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    /// <summary>
     ///     Test that Run with the snap command runs it: a camera that does not exist is reported as an error.
     /// </summary>
     [Fact]
     public void Program_Run_SnapCommand_RunsSnap()
     {
-        // Arrange: the snap command for camera 99, which no machine has; the real source is used but never opened
-        var originalOut = Console.Out;
-        var originalError = Console.Error;
+        // Arrange: the snap command for camera 99, which the fake source lacks, and a daemon instance of its own
         var path = Path.Combine(Path.GetTempPath(), $"program_snap_{Guid.NewGuid()}.png");
-        try
-        {
-            using var outWriter = new StringWriter();
-            using var errorWriter = new StringWriter();
-            Console.SetOut(outWriter);
-            Console.SetError(errorWriter);
-            using var context = Context.Create(["snap", "--camera", "99", "--output", path]);
+        var source = new FakeCameraSource([DeskCamera]);
 
-            // Act: execute the operation being tested
-            Program.Run(context);
+        // Act: execute the operation being tested
+        var result = RunWithOwnInstance(
+            context => Program.Run(context, source), "snap", "--camera", "99", "--output", path);
 
-            // Assert: the banner is printed, the snap command ran and reported the camera, and the run failed
-            Assert.Contains("AgentVision Tool version", outWriter.ToString());
-            Assert.Contains("Error: Camera '99' was not found", errorWriter.ToString());
-            Assert.Equal(1, context.ExitCode);
-            Assert.False(File.Exists(path));
-        }
-        finally
-        {
-            Console.SetOut(originalOut);
-            Console.SetError(originalError);
-        }
+        // Assert: the banner is printed on stdout, the snap command ran and reported the camera on stderr, and the run failed
+        Assert.Contains("AgentVision Tool version", result.Output);
+        Assert.Contains("Error: Camera '99' was not found", result.Error);
+        Assert.Equal(1, result.ExitCode);
+        Assert.False(File.Exists(path));
+        Assert.Equal(0, source.OpenCount);
     }
 
     /// <summary>
@@ -310,6 +322,23 @@ public class ProgramTests
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    /// <summary>
+    ///     Test that the usage text says that the output file is required and does not contradict itself about it.
+    /// </summary>
+    [Fact]
+    public void Program_Run_Help_StatesThatOutputIsRequired()
+    {
+        // Act: print the usage text
+        var result = CommandCapture.Run(Program.Run, "--help");
+
+        // Assert: the snap options state that --output is required, and the old contradictory wording is gone
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Snap options (--output is required;", result.Output);
+        Assert.Contains("--output <file>", result.Output);
+        Assert.Contains("(required)", result.Output);
+        Assert.DoesNotContain("no output option", result.Output, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -500,14 +529,23 @@ public class ProgramTests
     /// </summary>
     /// <param name="arguments">The command-line arguments.</param>
     /// <returns>The captured output, error output, and exit code.</returns>
-    private static CommandResult RunWithOwnInstance(params string[] arguments)
+    private static CommandResult RunWithOwnInstance(params string[] arguments) =>
+        RunWithOwnInstance(Program.Run, arguments);
+
+    /// <summary>
+    ///     Runs a program action for a command line with a unique daemon instance of its own, and captures the output.
+    /// </summary>
+    /// <param name="run">The action that runs the program logic with the context.</param>
+    /// <param name="arguments">The command-line arguments.</param>
+    /// <returns>The captured output, error output, and exit code.</returns>
+    private static CommandResult RunWithOwnInstance(Action<Context> run, params string[] arguments)
     {
         var variable = DaemonEndpoint.InstanceVariableName;
         var original = Environment.GetEnvironmentVariable(variable);
         try
         {
             Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
-            return CommandCapture.Run(Program.Run, arguments);
+            return CommandCapture.Run(run, arguments);
         }
         finally
         {

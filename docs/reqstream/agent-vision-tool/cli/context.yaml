@@ -67,18 +67,10 @@ sections:
                 title: >-
                   The Context class shall reject a `snap` command without `--camera` or `--output`, a `snap` option
                   (including every output option) without the `snap` command, the `snap` and `cameras` commands
-                  together, a repeated `snap` command, a crop that is not four integers with a non-negative position
-                  and a positive size, a capture size or warm-up that is not an integer in range, a frame rate that is
-                  not a number above zero, an option without its value, and the former `--width` and `--height`
-                  options as unsupported arguments, and shall add the hint to quote the value when a crop or region
-                  is a single number.
+                  together, and a repeated `snap` command, except when help was asked for.
                 justification: |
-                  A wrong value must fail at once with a message that names the option, before a camera is
-                  switched on. Help may be asked for without the required options, so that `snap --help` works. The
-                  former size options are gone, because they named the size of the picture while they chose the
-                  format of the capture, and a script that still uses them must fail and not be misread. PowerShell
-                  splits an unquoted comma list into separate arguments, so the value then is a single number, and
-                  the hint tells how to write it.
+                  A wrong command line must fail at once with a message that names the option, before a camera is
+                  switched on. Help may be asked for without the required options, so that `snap --help` works.
                 tests:
                   - Context_Create_SnapWithHelp_DoesNotRequireOptions
                   - Context_Create_SnapWithoutCamera_ThrowsArgumentException
@@ -87,35 +79,85 @@ sections:
                   - Context_Create_GridWithoutSnap_ThrowsArgumentException
                   - Context_Create_SnapAndCameras_ThrowsArgumentException
                   - Context_Create_RepeatedSnapCommand_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-SnapValueValidation
+                title: >-
+                  The Context class shall reject, with a message that names the option, a crop that is not four
+                  integers with a non-negative position and a positive size, a capture width or capture height below 1,
+                  a warm-up outside 0 to 60000 milliseconds, a frame rate that is not a finite number above 0, and an
+                  option without its value, which is the case when the arguments end or the next token is itself an
+                  option (it starts with `--`, or is `-?`, `-h`, or `-v`), and shall accept a value that starts with a
+                  single dash.
+                justification: |
+                  A wrong value must fail at once with a message that names the option, before a camera is switched
+                  on. A missing value must not be filled by the next option, or `--camera --output f.png` would look up
+                  a camera named `--output` and fail far from the mistake.
+                tests:
                   - Context_Create_SnapCropInvalid_ThrowsArgumentException
-                  - Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue
-                  - Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint
                   - Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException
                   - Context_Create_SnapFpsInvalid_ThrowsArgumentException
                   - Context_Create_SnapOptionWithoutValue_ThrowsArgumentException
+                  - Context_Create_OptionFollowedByOption_ThrowsArgumentExceptionNamingTheOption
+                  - Context_Create_ValueWithSingleDash_IsAccepted
+
+              - id: AgentVisionTool-Context-SnapQuoteHint
+                title: >-
+                  The Context class shall add the hint to quote the value to the error of a `--crop` or `--region`
+                  that is a single number, and shall add no hint to any other error of those options.
+                justification: |
+                  PowerShell splits an unquoted comma list into separate arguments, so the value then is a single
+                  number, and the hint tells how to write it.
+                tests:
+                  - Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue
+                  - Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint
+
+              - id: AgentVisionTool-Context-RemovedSizeOptions
+                title: >-
+                  The Context class shall reject the former `--width` and `--height` options as unsupported arguments.
+                justification: |
+                  The former size options are gone, because they named the size of the picture while they chose the
+                  format of the capture, and a script that still uses them must fail and not be misread.
+                tests:
                   - Context_Create_RemovedWidthAndHeightOptions_AreUnsupportedArguments
 
               - id: AgentVisionTool-Context-SnapOutputValidation
                 title: >-
                   The Context class shall reject two of `--crop`, `--region`, and `--cell`, both `--max-size` and
-                  `--scale`, a `--grid-size` without `--grid` or `--cell`, a region that is not four fractions inside
-                  the frame, a cell that is not one cell or two corner cells, a maximum size that is not an integer
-                  from 1 to 8192, a scale that is not a number above zero and at most one, and a grid size that is not
-                  columns and rows from 1 to 26, with a message that names the options, and shall read fractions and
-                  the scale with the invariant culture.
+                  `--scale`, and a `--grid-size` without `--grid` or `--cell`, with a message that names the options.
                 justification: |
                   A picture has one region and one scale, and a grid size that nothing draws or names is a mistake,
-                  so each is refused at once, in words that name the options, before a camera is switched on. The
-                  rules of the values belong to the library, so the tool and the daemon accept and refuse the same
-                  values. Numbers must mean the same on every machine, whatever its language setting.
+                  so each is refused at once, in words that name the options, before a camera is switched on.
                 tests:
                   - Context_Create_SnapExclusiveOptions_ThrowsArgumentException
                   - Context_Create_SnapGridSizeWithoutGridOrCell_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-SnapOutputValueValidation
+                title: >-
+                  The Context class shall reject a region that is not four fractions inside the frame, a cell that is
+                  not one cell or two corner cells, a maximum size that is not an integer from 1 to 8192, a scale that
+                  is not a number above zero and at most one, and a grid size that is not columns and rows from 1 to 26,
+                  with a message that names the option.
+                justification: |
+                  The rules of the values belong to the library, so the tool and the daemon accept and refuse the same
+                  values; the tool only reports them in words that name the option.
+                tests:
                   - Context_Create_SnapRegionInvalid_ThrowsArgumentException
                   - Context_Create_SnapCellInvalid_ThrowsArgumentException
                   - Context_Create_SnapMaxSizeInvalid_ThrowsArgumentException
                   - Context_Create_SnapScaleInvalid_ThrowsArgumentException
                   - Context_Create_SnapGridSizeInvalid_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-InvariantCulture
+                title: >-
+                  The Context class shall read the fractions of `--region`, the factor of `--scale`, and the frame
+                  rate of `--fps` with the invariant culture, so that a dot is the decimal separator whatever the
+                  language setting of the machine.
+                justification: |
+                  Numbers must mean the same on every machine, so that a command line works the same in a script on
+                  any machine.
+                tests:
+                  - Context_Create_SnapFpsWithDecimalPoint_UsesInvariantCulture
+                  - Context_Create_SnapRegionAndScaleWithDecimalPoint_UsesInvariantCulture
 
               - id: AgentVisionTool-Context-CommandValidation
                 title: The Context class shall reject a command that is given more than once, and any unknown command.

@@ -126,9 +126,11 @@ calling `OpenLogFile` if `--log` was present. Throws `ArgumentException` for unk
 #### Error Handling
 
 `Create` throws `ArgumentException` ("Unsupported argument '{arg}'") for any unrecognized flag or command, or missing
-required value, and ("The '{command}' command can be given only once") when a command is repeated. It also throws
-`ArgumentException` for an invalid option value (a `--crop` that is not four integers `x,y,width,height` with `x` and
-`y` not negative and `width` and `height` positive; a `--region` that is not four finite fractions inside the frame
+required value, and ("The '{command}' command can be given only once") when a command is repeated. A value is missing
+when the arguments end or when the next token is itself an option (it starts with `--`, or is `-?`, `-h`, or `-v`), so
+`--camera --output f.png` reports that `--camera` requires a value instead of taking `--output` as the camera. It also
+throws `ArgumentException` for an invalid option value (a `--crop` that is not four integers `x,y,width,height` with `x`
+and `y` not negative and `width` and `height` positive; a `--region` that is not four finite fractions inside the frame
 (both messages end with the hint "Quote the value, because PowerShell splits an unquoted comma list into separate
 arguments, as in --crop "x,y,w,h"" when the value is a single number, which is what an unquoted PowerShell list
 delivers; other wrong values get no hint); a `--cell` that is not one cell or two corner cells; a `--max-size` outside 1
@@ -145,10 +147,10 @@ requires --output <file>", "The 'open' command requires --camera <index|id|name>
 hidden `--daemon` argument with a command or a command option. It throws `InvalidOperationException` ("Failed to open
 log file '{path}': {detail}") when the `--log` file cannot be opened. Both exceptions propagate to `Program.Main`.
 
-`WriteLine`, `WriteWarning`, and `WriteError` do not throw; they write to whichever output channels are
-available.
-
-`Dispose` does not throw; any disposal errors are silently ignored.
+`WriteLine`, `WriteWarning`, and `WriteError` do not catch output failures: they write to the console unless `Silent`
+and to the log file when one is open, and an `IOException` of either channel (a closed pipe, a full disk)
+propagates to `Program.Main`, which writes it to stderr as an unexpected error and rethrows it. The same holds for
+`Dispose`, which disposes the log writer, flushes it, and does not suppress an `IOException`.
 
 #### Dependencies
 

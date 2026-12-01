@@ -174,10 +174,9 @@ temporary file paths.
   subsystem uses its `DaemonServer`, `DaemonClient`, and `DaemonEndpoint` to host, reach, and find the daemon. The tool
   package bundles the library, and through it FlashCap (see
   *FlashCap Integration Design*) and CanvasNet (see *CanvasNet Integration Design*), which only the library uses.
-- **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
-  accumulating self-validation results.
-- **DemaConsulting.TestResults.IO**: provides `TrxSerializer` and `JUnitSerializer` for writing
-  results files.
+- **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, `TestOutcome`, `TrxSerializer`, and
+  `JUnitSerializer` for accumulating the self-validation results and writing the results files (see *TestResults*, the
+  OTS integration design).
 - **DemaConsulting.HelpCards**: loads, validates, and serves the built-in help cards for the
   `help` command (see *HelpCards*, the OTS integration design).
 
@@ -219,5 +218,8 @@ N/A - not a safety-classified software item.
   read-only thereafter.
 - Resource lifecycle: `Context` implements `IDisposable`; callers must dispose it to flush and
   close any open log file handle.
-- Path safety: all caller-supplied path components are validated by `PathHelpers.SafePathCombine`
-  before file-system use.
+- Path safety: the temporary file paths that `Validation` builds are combined with `PathHelpers.SafePathCombine`. The
+  paths that the user supplies (`--output`, `--log`, and `--results`) are not validated by the tool: they are used as
+  given and resolved against the working directory, and a path that cannot be written is reported as an error (the
+  log file as an `InvalidOperationException`, the picture file and the results file as an `Error: ...` message). The
+  AgentVisionCore library checks the output extension and folder of a picture.

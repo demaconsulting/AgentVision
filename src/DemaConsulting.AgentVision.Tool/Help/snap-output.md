@@ -80,8 +80,8 @@ examples:
 **What size do I get?** A large frame costs time and tokens that a first look does not need, so know what a command
 returns:
 
-- With **no output option**, the picture is the whole capture frame at full resolution, such as 3840x2160 on a 4K
-  camera.
+- `--output` is always required: it names the file to write. With no region, scale, or grid option, the
+  picture is the whole capture frame at full resolution, such as 3840x2160 on a 4K camera.
 - `--cell`, `--region`, and `--crop` **without `--max-size` or `--scale`** return **full-resolution pixels** of that
   part of the frame.
 - Cells follow the **full-frame grid**, not the picture. With the default 8x6 grid on a 3840x2160 frame every cell is

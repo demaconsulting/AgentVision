@@ -10,8 +10,12 @@ report a failure of its device. The tests use a real `Context` and capture the c
 the log file. The AgentVisionCore library is a documented dependency of the unit (see the design), so the real
 `CameraSnapper` is used, and the saved files are read back through the library to check their size.
 
-The dispatch through `Program` and the real camera source are covered by the `Program`, `Cli`, and integration tests,
-which use a camera that no machine has (index 99), so that their results do not depend on the machine.
+The overload `SnapCommand.Run(Context)` is one line: it calls the three-argument overload with a `CameraSnapper` over
+the cameras of the host and the default endpoint, so it cannot be given a fake camera. Its behavior is therefore
+verified through the other overloads, and the dispatch of the command through `Program` is verified by the `Program` and
+`Cli` tests, which give `Program.Run` a fake camera source, and by the integration tests of the built tool, which ask
+for a camera that no machine has (index 99), so that their results do not depend on the machine. No test takes a picture
+through `Run(Context)` with a real camera outside the opt-in hardware tests.
 
 ### Test Environment
 
@@ -23,8 +27,10 @@ with a camera.
 - All unit tests pass with zero failures.
 - A picture of the fake camera is saved with the size of the chosen format, and the command reports the file, size,
   camera name, the size of the frame, and the region of the frame with exit code 0.
-- The region, scale, grid, capture size, frame rate, and warm-up options reach the library: the small format is opened,
-  the file holds only the selected region at the requested size, and the line names the region in full-frame pixels.
+- The region, scale, and grid options reach the library: the file holds only the selected region at the requested size,
+  and the line names the region in full-frame pixels. The capture size and frame rate reach the library: the small
+  format is opened. The warm-up reaches the options of opening a camera in milliseconds, and is the library default when
+  it is not given; the effect of the warm-up on the pixels belongs to the library and is not observed here.
 - When the daemon holds the camera open in another format than the capture options select, the picture is saved, the
   result line is unchanged, a warning on the error channel names the open format and the way to change it, and the exit
   code is 0; `--silent` hides the warning and `--log` keeps it. No other case warns.
@@ -69,8 +75,21 @@ one device that was opened was disposed. This scenario is tested by
 `SnapCommand_Run_CameraByName_SavesFileAndClosesCamera`.
 
 **SnapCommand_Run_WithCropAndFormat_PassesOptions**: A capture width, capture height, and frame rate of the small format
-and a crop are given; the source opened the small format, the BMP file holds only the 8x6 region, and the output says
-so. This scenario is tested by `SnapCommand_Run_WithCropAndFormat_PassesOptions`.
+and a crop are given, with a warm-up of 20 milliseconds; the source opened the small format, the BMP file holds only the
+8x6 region, and the output says so. The warm-up is given so that the line is accepted, but its effect is not observed
+here; see the next scenario. This scenario is tested by `SnapCommand_Run_WithCropAndFormat_PassesOptions`.
+
+**SnapCommand_BuildOpenOptions_Warmup_IsForwardedOrLeftToTheLibraryDefault**: The options of opening a camera are built
+from a context with `--warmup 20` and from one without; the first has a warm-up of 20 milliseconds, and the second the
+default of the library. This scenario is tested by
+`SnapCommand_BuildOpenOptions_Warmup_IsForwardedOrLeftToTheLibraryDefault`.
+
+**SnapCommand_QuoteArgument_Value_QuotesOnlyWhenNeeded** and
+**SnapCommand_Run_DaemonConflictWithSpaceInCameraName_SuggestsQuotedCommands**: The argument of a suggested command is
+quoted when it is empty or has white space or a quote (`Desk Camera` becomes `"Desk Camera"`, an embedded quote is
+escaped) and is left alone otherwise; the warning about a capture format conflict, for a camera that was named
+`Desk Camera`, suggests `agentvision close --camera "Desk Camera"` and `agentvision open --camera "Desk Camera"
+--capture-width 32`. Each scenario is tested by the test of the same name.
 
 **SnapCommand_Run_CameraNotFound_WritesErrorAndExitCodeOne**: Camera 99 is requested; the error output names the
 camera and lists the available one, the exit code is 1, no device was opened, and no file exists. This scenario is
