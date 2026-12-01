@@ -31,7 +31,7 @@ selects another one; see [[daemon]].
 AgentVision daemon is running.
   Instance:  default
   Process:   1234
-  Protocol:  1
+  Protocol:  3
   Started:   2026-01-15 09:30:00 (up 00:12:34)
 Open cameras: 1
 
