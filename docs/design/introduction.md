@@ -22,7 +22,8 @@ Local items:
   logic. It holds four subsystems: **Cameras** (camera enumeration and streaming; the **CameraEnumerator**,
   **FlashCapCameraSource**, and **FlashCapCameraDevice** units), **Capture** (hot cameras and one-shot snapshots; the
   **CameraSelector**, **CameraOpener**, **CameraSession**, and **CameraSnapper** units), **Imaging** (decoding,
-  cropping, and saving pictures; the **FrameDecoder** and **CameraImage** units), and **Daemon** (the background daemon
+  cropping, scaling, grid overlay, and saving pictures; the **FrameDecoder**, **CameraImage**, **ImageGrid**,
+  **ImageOutput**, and **GridOverlay** units), and **Daemon** (the background daemon
   that keeps cameras open for other processes, with its protocol and client; the **DaemonEndpoint**,
   **DaemonProtocol**, **CameraRegistry**, **DaemonRequestHandler**, **DaemonServer**, and **DaemonClient** units).
   Further subsystems and units are added together with the capabilities they provide.
@@ -103,7 +104,7 @@ design, and verification, and the tool only gains the command-line options and o
   - **DemaConsulting.AgentVision.Core/** - library source
     - **Cameras/** - camera enumeration and streaming subsystem
     - **Capture/** - hot camera capture subsystem
-    - **Imaging/** - picture decoding, cropping, and saving subsystem
+    - **Imaging/** - picture decoding, cropping, scaling, grid overlay, and saving subsystem
     - **Daemon/** - background daemon subsystem (endpoint, protocol, registry, request handler, server, and client)
   - **DemaConsulting.AgentVision.Tool/** - command-line tool source
     - **Cli/** - command-line interface subsystem, including `HelpCommand.cs` for the built-in help

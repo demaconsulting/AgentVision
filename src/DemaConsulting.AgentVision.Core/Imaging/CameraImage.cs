@@ -25,14 +25,15 @@ using DemaConsulting.CanvasNet.Codecs;
 namespace DemaConsulting.AgentVision.Core.Imaging;
 
 /// <summary>
-///     A decoded picture from a camera: its pixels can be cropped and saved as PNG, JPEG, or BMP.
+///     A decoded picture from a camera: its pixels can be cropped, scaled, given a labeled grid, and saved as PNG,
+///     JPEG, or BMP.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The type is the library's own image type: it hides the imaging library behind it, so no type of that
 ///         library appears in the public API. An image owns its pixels, so it must be disposed when it is no
-///         longer needed; cropping returns a new image that owns its own copy of the region and that is
-///         independent of the source image.
+///         longer needed; cropping, scaling, and drawing a grid return a new image that owns its own pixels and
+///         that is independent of the source image.
 ///     </para>
 ///     <para>
 ///         An image is not thread-safe: do not use one instance from several threads at once. Different
@@ -157,6 +158,108 @@ public sealed class CameraImage : IDisposable
         }
 
         return new CameraImage(surface.Crop(area.X, area.Y, area.Width, area.Height));
+    }
+
+    /// <summary>
+    ///     Shrinks the picture to a size, resampling it, into a new image.
+    /// </summary>
+    /// <param name="width">The width of the result in pixels, from 1 to 8192.</param>
+    /// <param name="height">The height of the result in pixels, from 1 to 8192.</param>
+    /// <returns>A new image of the requested size. The caller must dispose it.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when the width or the height is below 1 or above the largest picture size that the imaging library
+    ///     supports (8192); the message names the requested size.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when this image has been disposed.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         A side that shrinks is averaged over the pixels it covers (so thin features fade instead of
+    ///         disappearing), and a side that grows is interpolated smoothly. The result owns its own pixels; when
+    ///         the size is unchanged it is an exact copy. The aspect ratio is not preserved by this method: callers
+    ///         choose the size, normally with <see cref="ImageScale"/>.
+    ///     </para>
+    /// </remarks>
+    public CameraImage Scale(int width, int height)
+    {
+        var surface = GetSurface();
+
+        // Check the size first so that the message names the request, which the imaging library's own message does not
+        if (width < 1 || height < 1 || width > Surface.MaxDimension || height > Surface.MaxDimension)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(width),
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The size {0}x{1} is not valid: width and height must be from 1 to {2} pixels.",
+                    width,
+                    height,
+                    Surface.MaxDimension));
+        }
+
+        return new CameraImage(surface.Resize(width, height, ResamplingMode.Auto));
+    }
+
+    /// <summary>
+    ///     Draws the labeled grid over a copy of the picture.
+    /// </summary>
+    /// <param name="grid">The grid, which is defined over the full frame.</param>
+    /// <param name="visibleRegion">
+    ///     The part of the full frame that this picture shows, in full-frame pixels: the whole frame
+    ///     (<c>0,0,frameWidth,frameHeight</c>) when the picture is the whole frame, whatever its scale.
+    /// </param>
+    /// <param name="frameWidth">The width of the full frame in pixels.</param>
+    /// <param name="frameHeight">The height of the full frame in pixels.</param>
+    /// <returns>
+    ///     A new image of the same size as this picture, with the grid lines and the cell names drawn over it. The
+    ///     caller must dispose it.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when the visible region is not inside the frame, the frame size is not positive, or the frame is
+    ///     smaller than the grid.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">Thrown when the grid is the invalid default value.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when this image has been disposed.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         Lines and names are those of the full frame, mapped to the picture through the visible region, so
+    ///         the names do not change with the region or the scale; only the boundaries strictly inside the
+    ///         picture are drawn. This picture is not changed.
+    ///     </para>
+    /// </remarks>
+    public CameraImage DrawGrid(ImageGrid grid, CropRectangle visibleRegion, int frameWidth, int frameHeight)
+    {
+        var surface = GetSurface();
+
+        // The region must lie inside the frame, and the frame must have a pixel for every cell
+        if (frameWidth < 1 || frameHeight < 1 || visibleRegion.X < 0 || visibleRegion.Y < 0
+            || visibleRegion.Width <= 0 || visibleRegion.Height <= 0
+            || (long)visibleRegion.X + visibleRegion.Width > frameWidth
+            || (long)visibleRegion.Y + visibleRegion.Height > frameHeight)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(visibleRegion),
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The visible region {0} (x,y,width,height) does not fit inside the {1}x{2} frame.",
+                    visibleRegion,
+                    frameWidth,
+                    frameHeight));
+        }
+
+        grid.CheckFrame(frameWidth, frameHeight);
+
+        // Draw on a copy, so that this picture stays what it was; release the copy if drawing fails
+        var copy = surface.Clone();
+        try
+        {
+            GridOverlay.Draw(copy, grid, visibleRegion, frameWidth, frameHeight);
+            return new CameraImage(copy);
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

@@ -1,0 +1,58 @@
+---
+# GridOverlay Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the GridOverlay unit of the Imaging subsystem
+# - The unit draws the labeled grid over a picture: lines at the cell boundaries of the full frame that lie inside the
+#   visible region, and the full-frame name of each cell in outlined text; it is internal and is reached through
+#   CameraImage.DrawGrid and the output options
+# - The CanvasNet requirement it depends on is linked as a child, so the evidence for the runtime OTS item traces to
+#   the requirement of the unit that uses it
+# - Unit requirements are validated by GridOverlayTests.cs, which uses synthetic pictures, so no camera hardware
+#   is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Imaging Subsystem Requirements
+        sections:
+          - title: GridOverlay Unit Requirements
+            requirements:
+              - id: AgentVisionCore-GridOverlay-Lines
+                title: >-
+                  The GridOverlay shall draw a line at every cell boundary of the full-frame grid that lies strictly
+                  inside the visible region, at the position that the boundary has in the scaled picture, in a form
+                  that is visible on light and on dark pictures, shall draw no line on the border of the picture, and
+                  shall leave the pixels inside the cells unchanged and the size of the picture as it was.
+                justification: |
+                  The lines are what lets an agent read cell boundaries off the picture. They must be where the cell
+                  edges really are, whatever the region and the scale, or the cell names would select the wrong
+                  pixels; they must be visible on any scene; and they must not hide the picture, so only the lines
+                  and the labels may change it.
+                children:
+                  - AgentVision-OTS-CanvasNet-Draw
+                tests:
+                  - GridOverlay_Draw_WholeFrame_KeepsDimensions
+                  - GridOverlay_Draw_GridLines_ChangePixelsOnTheLinesOnly
+                  - GridOverlay_Draw_PictureBorder_HasNoLine
+                  - GridOverlay_Draw_Region_DrawsOnlyInnerLinesAtMappedPositions
+                  - GridOverlay_Draw_ScaledRegion_MapsLinesToTheScaledPicture
+                  - GridOverlay_Draw_SingleCellGrid_HasNoLines
+                  - GridOverlay_Draw_SmallFrame_DoesNotCoverThePicture
+
+              - id: AgentVisionCore-GridOverlay-Labels
+                title: >-
+                  The GridOverlay shall write the full-frame name of each visible cell at the top-left of the visible
+                  part of the cell, in a light fill with a dark outline so that it can be read on any background, and
+                  shall leave out a label that does not fit the visible part of its cell while keeping the lines.
+                justification: |
+                  A line without a name is not useful to an agent that has to say which cell it wants. The name must
+                  be the cell's name in the full frame, so that a close-up of one cell still says which cell it is,
+                  and it must be legible whatever the scene is. A label that would overflow a tiny cell hides more of
+                  the picture than it helps.
+                children:
+                  - AgentVision-OTS-CanvasNet-Draw
+                tests:
+                  - GridOverlay_Draw_CellLabel_IsOutlinedText
+                  - GridOverlay_Draw_RegionOfOneCell_LabelsWithTheFullFrameName
+                  - GridOverlay_Draw_TinyCells_OmitLabelsButKeepLines

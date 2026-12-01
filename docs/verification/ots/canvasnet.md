@@ -5,10 +5,13 @@ defined in the CanvasNet OTS Software Requirements document.
 
 ### Required Functionality
 
-CanvasNet (`AgentVision-OTS-CanvasNet-DecodeFrames`, `AgentVision-OTS-CanvasNet-Crop`, and
-`AgentVision-OTS-CanvasNet-Encode`) shall decode JPEG, PNG, and BMP images and report damaged data with an invalid-data
-exception, shall copy a region of a picture into an independent picture and reject a region that does not fit, and shall
-write PNG, JPEG, and BMP files that can be read back with the same size.
+CanvasNet (`AgentVision-OTS-CanvasNet-DecodeFrames`, `AgentVision-OTS-CanvasNet-Crop`,
+`AgentVision-OTS-CanvasNet-Encode`, `AgentVision-OTS-CanvasNet-Resize`, and `AgentVision-OTS-CanvasNet-Draw`) shall
+decode JPEG, PNG, and BMP images and report damaged data with an invalid-data exception, shall copy a region of a
+picture into an independent picture and reject a region that does not fit, shall write PNG, JPEG, and BMP files that can
+be read back with the same size, shall resample a picture to a size by averaging when it shrinks and copy it exactly
+when the size is unchanged, and shall stroke lines and outline and fill text onto a picture, changing the pixels along
+them and no pixel elsewhere.
 
 ### Verification Approach
 
@@ -17,8 +20,9 @@ verified by integration test evidence from the AgentVisionCore test suite, which
 
 - **Real CanvasNet tests** (names containing `RealCanvasNet`) generate pictures with CanvasNet (solid colors and a
   gradient in which every position is different), and BMP files by hand in the layouts that cameras produce, run them
-  through the library's decoding, cropping, and saving, and check the result: sizes, exact pixels for the lossless
-  formats, the signature of each file type, and that every written file loads again. They need no camera and no network
+  through the library's decoding, cropping, scaling, grid drawing, and saving, and check the result: sizes, exact pixels
+  for the lossless formats, which pixels a drawing changed, the signature of each file type, and that every written file
+  loads again. They need no camera and no network
   access, so they run on every build, on Windows and on Linux, which is the platform evidence.
 - One test calls CanvasNet's crop directly to show that CanvasNet itself rejects a region outside the picture, as the
   library relies on.
@@ -46,3 +50,13 @@ without area. This scenario is tested by `CameraImage_Crop_RealCanvasNet_CopiesR
 and writes the signature of each type. This scenario is tested by `CameraImage_Save_Path_RealCanvasNet_RoundTrips`,
 `CameraImage_Save_Png_RealCanvasNet_KeepsExactPixels`, and
 `CameraImage_Save_Stream_RealCanvasNet_WritesFormatSignature`.
+
+**Resizing**: CanvasNet shrinks a picture of alternating black and white columns to the requested size with every pixel
+the average of the columns it covers, and a resize to the picture's own size changes no pixel. This scenario is tested
+by `CameraImage_Scale_RealCanvasNet_DownscalesToRequestedSize` and
+`CameraImage_Scale_RealCanvasNet_KeepsSizeWhenUnchanged`.
+
+**Drawing**: CanvasNet strokes the grid lines of a gray picture so that pixels on the lines change and pixels inside the
+cells, away from the labels, do not, and strokes and fills the text of a cell label so that the label region contains a
+nearly white fill and a nearly black outline. This scenario is tested by
+`CameraImage_DrawGrid_RealCanvasNet_ChangesOnlyLinePixels` and `CameraImage_DrawGrid_RealCanvasNet_DrawsOutlinedLabel`.

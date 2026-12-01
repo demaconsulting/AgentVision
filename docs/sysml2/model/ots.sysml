@@ -24,7 +24,7 @@ package OtsDependencies {
     }
 
     part def CanvasNet {
-        doc /* OTS: DemaConsulting.CanvasNet, the imaging library that decodes camera frames, crops them, and saves them as PNG, JPEG, or BMP files. */
+        doc /* OTS: DemaConsulting.CanvasNet, the imaging library that decodes camera frames, crops and resizes them, draws the labeled grid on them, and saves them as PNG, JPEG, or BMP files. */
 
         metadata info : SoftwareInfo {
             designFiles = ("docs/design/ots/canvasnet.md");

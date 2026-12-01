@@ -5,7 +5,8 @@
 `CameraImage` is verified with unit tests defined in `CameraImageTests.cs`. The unit wraps CanvasNet, which is the thing
 it uses, so the tests run the real CanvasNet on synthetic pictures, save to streams and to a temporary folder, and read
 the result back with CanvasNet's own codecs. Tests whose names contain `RealCanvasNet` are also the evidence for the
-crop and encode functions of the CanvasNet OTS item (see *CanvasNet Verification*). No camera hardware is involved.
+crop, encode, resize, and draw functions of the CanvasNet OTS item (see *CanvasNet Verification*). No camera hardware is
+involved.
 
 #### Test Environment
 
@@ -18,6 +19,10 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - A region that is outside the picture, has no area, or has a negative position is rejected, and the message names the
   region and the size.
 - A crop is independent of its source.
+- A picture scaled to a size has that size, with each pixel the average of the pixels it covers when it shrinks, and an
+  unchanged size gives an exact copy; a size below 1 or above 8192 is rejected with a message that names it.
+- The grid is drawn on a copy: the source is unchanged, lines are drawn on the cell boundaries, a label has a light fill
+  and a dark outline, and a visible region outside the frame or a frame smaller than the grid is rejected.
 - Each supported extension (in any letter case) writes a file that loads again with the same size; PNG keeps exact
   pixels; each stream format writes its signature.
 - An unsupported extension is rejected with a message that lists the supported ones, and nothing is written.
@@ -47,6 +52,28 @@ source can no longer be used. This scenario is tested by `CameraImage_Crop_Resul
 
 **CameraImage_Crop_RealCanvasNet_RejectsOutside**: CanvasNet itself rejects a region past the edge and a region without
 area. This scenario is tested by `CameraImage_Crop_RealCanvasNet_RejectsOutside`.
+
+**CameraImage_Scale_RealCanvasNet_DownscalesToRequestedSize**: A picture of alternating black and white columns is
+scaled to 4x2; the size is the requested one and a pixel is the average of the columns it covers. This scenario is
+tested by `CameraImage_Scale_RealCanvasNet_DownscalesToRequestedSize`.
+
+**CameraImage_Scale_RealCanvasNet_KeepsSizeWhenUnchanged**: A picture scaled to its own size has every pixel unchanged.
+This scenario is tested by `CameraImage_Scale_RealCanvasNet_KeepsSizeWhenUnchanged`.
+
+**CameraImage_Scale_Result_IsIndependentOfSource** and **CameraImage_Scale_InvalidSize_ThrowsWithMessage**: After the
+source is disposed the scaled picture is complete and the source can no longer be scaled; sizes of zero, a negative
+size, and 8193 are rejected with the size in the message. Each scenario is tested by the test of the same name.
+
+**CameraImage_DrawGrid_ReturnsIndependentCopy**, **CameraImage_DrawGrid_RegionOutsideFrame_ThrowsWithMessage**, and
+**CameraImage_DrawGrid_InvalidInput_Throws**: The source is not changed by drawing and the result outlives it; regions
+that are negative, empty, or past the frame are rejected with the region and the frame in the message; a frame smaller
+than the grid, a disposed image, and the invalid default grid are rejected. Each scenario is tested by the test of the
+same name.
+
+**CameraImage_DrawGrid_RealCanvasNet_ChangesOnlyLinePixels** and
+**CameraImage_DrawGrid_RealCanvasNet_DrawsOutlinedLabel**: On a gray 100x100 picture with a 2x2 grid, pixels on the two
+lines change and pixels inside the cells (away from the labels) do not, and the label of the first cell has a nearly
+white fill and a nearly black outline. Each scenario is tested by the test of the same name.
 
 **CameraImage_Save_Path_RealCanvasNet_RoundTrips**: Files named `.png`, `.jpg`, `.jpeg`, `.bmp`, `.PNG`, and `.JpG` are
 written and load again with the same size. This scenario is tested by `CameraImage_Save_Path_RealCanvasNet_RoundTrips`.

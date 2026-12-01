@@ -2,15 +2,16 @@
 # CanvasNet OTS Software Requirements
 #
 # Requirements for CanvasNet (the DemaConsulting.CanvasNet package), the .NET imaging library that
-# AgentVisionCore uses at run time to decode the frames of a camera, crop them, and write them as PNG, JPEG, or
-# BMP files. It ships as a package dependency of the library. (The CanvasNet command-line tool that renders the
-# diagrams of the documentation is a different, build-time use and is not covered here.)
+# AgentVisionCore uses at run time to decode the frames of a camera, crop and shrink them, draw a labeled grid over
+# them, and write them as PNG, JPEG, or BMP files. It ships as a package dependency of the library. (The CanvasNet
+# command-line tool that renders the diagrams of the documentation is a different, build-time use and is not covered
+# here.)
 #
 # EVIDENCE: there is no dedicated OTS test project. The evidence is the Core test suite, which calls the real
 # CanvasNet (the tests named RealCanvasNet) with pictures that the tests generate, so no camera is needed.
 #
-# Each requirement is a child of the requirement of the unit that uses CanvasNet (AgentVisionCore-FrameDecoder-*
-# and AgentVisionCore-CameraImage-*), not of a root requirement.
+# Each requirement is a child of the requirement of the unit that uses CanvasNet (AgentVisionCore-FrameDecoder-*,
+# AgentVisionCore-CameraImage-*, and AgentVisionCore-GridOverlay-*), not of a root requirement.
 
 sections:
   - title: OTS Software Requirements
@@ -59,3 +60,32 @@ sections:
               - CameraImage_Save_Path_RealCanvasNet_RoundTrips
               - CameraImage_Save_Png_RealCanvasNet_KeepsExactPixels
               - CameraImage_Save_Stream_RealCanvasNet_WritesFormatSignature
+
+          - id: AgentVision-OTS-CanvasNet-Resize
+            title: >-
+              CanvasNet shall resample a surface to a requested size into a new surface, averaging the source pixels
+              that each result pixel covers when a side shrinks, and returning an exact copy when the size is
+              unchanged.
+            justification: |
+              Shrinking a camera frame is how the library gives a quick, small first look at a large picture. Thin
+              features of the scene (text, a gauge needle) must fade instead of vanishing, which is what area
+              averaging gives and point sampling does not, and an unchanged size must not alter a single pixel.
+            tags: [ots]
+            tests:
+              - CameraImage_Scale_RealCanvasNet_DownscalesToRequestedSize
+              - CameraImage_Scale_RealCanvasNet_KeepsSizeWhenUnchanged
+
+          - id: AgentVision-OTS-CanvasNet-Draw
+            title: >-
+              CanvasNet shall stroke straight lines with a given width and color, and shall fill and stroke the
+              outline of text set in a bundled font, onto a surface, changing the pixels along the lines and the
+              letters and no pixel elsewhere.
+            justification: |
+              The grid overlay is drawn with these functions: lines at the cell boundaries, and cell names whose
+              white fill and black outline keep them readable on any scene. The bundled font removes the dependence
+              on the fonts of the machine, and the guarantee that nothing else changes is what keeps the picture
+              itself intact.
+            tags: [ots]
+            tests:
+              - CameraImage_DrawGrid_RealCanvasNet_ChangesOnlyLinePixels
+              - CameraImage_DrawGrid_RealCanvasNet_DrawsOutlinedLabel

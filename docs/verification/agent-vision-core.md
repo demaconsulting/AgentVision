@@ -144,6 +144,11 @@ by the test of the same name.
 as a PNG and a JPEG file. This scenario is tested by
 `AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg`.
 
+**AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture**: A captured 640x480 frame is cut to the cells
+`C3:D4`, scaled to a maximum of 100 pixels, given the grid, and saved as a PNG; the picture is 100x100, and the reported
+region and frame size are the full-frame rectangle `160,160,160,160` and 640x480. This scenario is tested by
+`AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture`.
+
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested
 by `AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`.

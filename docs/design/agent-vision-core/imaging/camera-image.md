@@ -5,9 +5,11 @@
 #### Purpose
 
 `CameraImage` is the library's picture. It hides the imaging library behind a small type that applications can use
-without knowing it: it reports its size, crops a region into a new image, and saves as PNG, JPEG, or BMP by the file
-extension. It owns its pixels, so it is disposable. The unit also owns two small public types: `CropRectangle` (a
-region: position and size in pixels) and `ImageFileFormat` (`Png`, `Jpeg`, `Bmp`).
+without knowing it: it reports its size, crops a region into a new image, scales it into a new image of another size,
+draws the labeled grid over a copy, and saves as PNG, JPEG, or BMP by the file extension. It owns its pixels, so it is
+disposable. The unit also owns two small public types: `CropRectangle` (a region: position and size in pixels) and
+`ImageFileFormat` (`Png`, `Jpeg`, `Bmp`). What to crop, scale, and draw is decided by the `ImageOutput` unit, which
+calls the operations of this unit; the drawing itself is done by `GridOverlay`.
 
 #### Data Model
 
@@ -31,6 +33,20 @@ not matter); false for anything else, including a null, empty, or extension-less
 - *Preconditions*: the region has a position that is not negative, a size that is positive, and lies inside the picture.
 - *Postconditions*: the result owns its own pixels; disposing either image does not affect the other.
 
+**Scale**: Resamples the picture to a size into a new image.
+
+- *Preconditions*: width and height from 1 to 8192 (the largest picture that CanvasNet supports).
+- *Postconditions*: the result owns its own pixels; a side that shrinks is averaged over the pixels it covers, a side
+  that grows is interpolated smoothly, and the same size gives an exact copy. The aspect ratio is the caller's choice;
+  the `ImageScale` type computes sizes that keep it and never enlarge.
+
+**DrawGrid**: Draws the labeled grid of the full frame over a copy of the picture.
+
+- *Preconditions*: the visible region (the part of the full frame that this picture shows, in full-frame pixels) lies
+  inside the frame, and the frame has a pixel for every cell of the grid.
+- *Postconditions*: the result is a new image of the same size with lines and cell names drawn by `GridOverlay`; this
+  picture is not changed.
+
 **Save (path)**: Writes a file in the format of the extension; the folder must exist and an existing file is
 overwritten. The extension is checked before the file is created.
 
@@ -43,17 +59,23 @@ opaque, so nothing is lost and the files are smaller.
 
 #### Error Handling
 
-An invalid region gives `ArgumentOutOfRangeException` whose message names the region and the size of the picture. An
-unsupported extension gives `ArgumentException` that lists the supported extensions, and an undefined format value
-gives `ArgumentOutOfRangeException`; neither writes anything. A null path or stream gives `ArgumentNullException`.
+An invalid region gives `ArgumentOutOfRangeException` whose message names the region and the size of the picture. A size
+for `Scale` outside 1 to 8192, and a visible region or frame that does not fit for `DrawGrid`, give
+`ArgumentOutOfRangeException` whose message names the values; the invalid default `ImageGrid` gives
+`InvalidOperationException`. An unsupported extension gives `ArgumentException` that lists the supported extensions, and
+an undefined format value gives `ArgumentOutOfRangeException`; neither writes anything. A null path or stream gives
+`ArgumentNullException`.
 File system failures (`DirectoryNotFoundException`, other `IOException`, `UnauthorizedAccessException`) propagate
-unchanged. `InvalidDataException` comes from `Decode`.
+unchanged. `InvalidDataException` comes from `Decode`. A disposed image gives `ObjectDisposedException` from every
+member except `Dispose`.
 
 #### Dependencies
 
-- **FrameDecoder** (decoding) and **CanvasNet** (OTS): the surface, its crop, and the PNG, JPEG, and BMP encoders. See
-  *CanvasNet Integration Design*.
+- **FrameDecoder** (decoding) and **CanvasNet** (OTS): the surface, its crop, resize, and clone, and the PNG, JPEG, and
+  BMP encoders. See *CanvasNet Integration Design*.
+- **ImageGrid** (the grid and its edge arithmetic) and **GridOverlay** (the drawing) for `DrawGrid`.
 
 #### Callers
 
-`CameraFrame.ToImage` and `CameraSnapper` of the Capture subsystem, and any application that references the library.
+`CameraFrame.ToImage` and `CameraSnapper` of the Capture subsystem, `ImageOutputOptions.Apply` of the `ImageOutput`
+unit, and any application that references the library.

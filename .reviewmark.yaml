@@ -370,6 +370,53 @@ reviews:
       - "src/DemaConsulting.AgentVision.Core/Imaging/ImageFileFormat.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/CameraImageTests.cs"
 
+  - id: AgentVisionCore-Imaging-ImageGrid
+    title: Review that AgentVisionCore Imaging ImageGrid Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/image-grid.yaml"
+      - "docs/design/agent-vision-core/imaging/image-grid.md"
+      - "docs/verification/agent-vision-core/imaging/image-grid.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageGrid.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/GridCell.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/GridCellRange.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/ImageGridTests.cs"
+
+  - id: AgentVisionCore-Imaging-ImageOutput
+    title: Review that AgentVisionCore Imaging ImageOutput Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/image-output.yaml"
+      - "docs/design/agent-vision-core/imaging/image-output.md"
+      - "docs/verification/agent-vision-core/imaging/image-output.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageRegion.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageScale.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageOutputOptions.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/RenderedImage.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/ImageOutputTests.cs"
+
+  - id: AgentVisionCore-Imaging-GridOverlay
+    title: Review that AgentVisionCore Imaging GridOverlay Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/grid-overlay.yaml"
+      - "docs/design/agent-vision-core/imaging/grid-overlay.md"
+      - "docs/verification/agent-vision-core/imaging/grid-overlay.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/GridOverlay.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/GridOverlayTests.cs"
+
   # AgentVisionCore - Test support
   - id: AgentVisionCore-TestSupport
     title: Review that AgentVisionCore Test Support Doubles are Correct

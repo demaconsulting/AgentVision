@@ -29,6 +29,9 @@ includes:
   - docs/reqstream/agent-vision-core/imaging.yaml
   - docs/reqstream/agent-vision-core/imaging/camera-image.yaml
   - docs/reqstream/agent-vision-core/imaging/frame-decoder.yaml
+  - docs/reqstream/agent-vision-core/imaging/image-grid.yaml
+  - docs/reqstream/agent-vision-core/imaging/image-output.yaml
+  - docs/reqstream/agent-vision-core/imaging/grid-overlay.yaml
   - docs/reqstream/agent-vision-tool.yaml
   - docs/reqstream/agent-vision-tool/program.yaml
   - docs/reqstream/agent-vision-tool/cameras-command.yaml

@@ -456,6 +456,37 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a captured frame can be cut to grid cells, scaled down, given the labeled grid, and saved.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture()
+    {
+        // Arrange: a captured frame, the glance-then-focus options (cells C3:D4 at a maximum of 100 pixels with the
+        // grid), and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(640, 480, 128, 1));
+        var options = new ImageOutputOptions
+        {
+            Region = ImageRegion.FromCells("C3:D4"),
+            Scale = ImageScale.FromMaxSize(100),
+            ShowGrid = true
+        };
+
+        // Act: decode the snapshot, apply the options, and save the picture
+        using var image = session.Snapshot().ToImage();
+        using var rendered = options.Apply(image);
+        rendered.Image.Save(folder.File("focus.png"));
+
+        // Assert: the file exists, the picture is the scaled region, and the full-frame region and size are reported
+        Assert.True(new FileInfo(folder.File("focus.png")).Length > 0);
+        Assert.Equal((100, 100), (rendered.Image.Width, rendered.Image.Height));
+        Assert.Equal(new CropRectangle(160, 160, 160, 160), rendered.Region);
+        Assert.Equal((640, 480), (rendered.SourceWidth, rendered.SourceHeight));
+    }
+
+    /// <summary>
     ///     Test that one call opens a camera, saves one cropped picture, and closes the camera, with the
     ///     real image libraries on every platform.
     /// </summary>

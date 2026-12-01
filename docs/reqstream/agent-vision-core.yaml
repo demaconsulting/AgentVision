@@ -209,19 +209,26 @@ sections:
 
       - id: AgentVisionCore-System-ImageOperations
         title: >-
-          The library shall turn a captured frame into an image, crop a region of it, and save it as a PNG, JPEG,
-          or BMP file chosen by the file extension.
+          The library shall turn a captured frame into an image, crop a region of it (given in pixels, in fractions of
+          the frame, or as cells of a named grid), scale it down without ever enlarging it, draw the labeled grid of
+          the full frame over it, and save it as a PNG, JPEG, or BMP file chosen by the file extension.
         tags: [system]
         justification: |
           A frame is only useful once it can be looked at: an agent usually needs one region of the picture (a
-          gauge, a screen) and a file in a format that every tool reads. These operations belong in the library so
-          that every consumer, and not only the command-line tool, gets them.
+          gauge, a screen) and a file in a format that every tool reads. A small picture with a labeled grid is a
+          cheap first look, and the cell names let the agent ask for a closer look at the part that matters. These
+          operations belong in the library so that every consumer, and not only the command-line tool, gets them.
         children:
           - AgentVisionCore-Imaging-Decode
           - AgentVisionCore-Imaging-Crop
           - AgentVisionCore-Imaging-Save
+          - AgentVisionCore-Imaging-Region
+          - AgentVisionCore-Imaging-Scale
+          - AgentVisionCore-Imaging-GridOverlay
+          - AgentVisionCore-Imaging-OutputPipeline
         tests:
           - AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg
+          - AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture
 
       - id: AgentVisionCore-System-Snapshot
         title: >-

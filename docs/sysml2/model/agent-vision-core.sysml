@@ -13,7 +13,7 @@ package AgentVisionCore {
      * command-line tool (a thin front-end) and by any other .NET application, and never depends
      * on the tool. The library enumerates cameras and streams them (the Cameras subsystem), keeps
      * cameras open so that frames can be read with almost no delay (the Capture subsystem),
-     * decodes, crops, and saves pictures (the Imaging subsystem), and runs the background daemon
+     * decodes, crops, scales, grids, and saves pictures (the Imaging subsystem), and runs the background daemon
      * that keeps cameras open for other processes, with its protocol and client (the Daemon
      * subsystem); further camera capabilities are added as subsystems and units with their own
      * requirements, design, and verification.

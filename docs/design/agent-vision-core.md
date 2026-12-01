@@ -18,9 +18,11 @@ The library consists of four subsystems:
   Design*). **CameraSelector** decides which camera and format a request means, **CameraOpener** opens a camera,
   **CameraSession** is the open camera that holds the newest frame and serves snapshots from any thread, and
   **CameraSnapper** takes one picture with one call.
-- **Imaging** turns a frame into a picture that can be cropped and saved as PNG, JPEG, or BMP (see *Imaging Design*).
-  **FrameDecoder** decodes the frame and repairs the defects of camera frames, and **CameraImage** is the picture.
-  These are the only units that talk to the CanvasNet OTS library.
+- **Imaging** turns a frame into a picture that can be cropped, scaled, given a labeled grid, and saved as PNG, JPEG,
+  or BMP (see *Imaging Design*). **FrameDecoder** decodes the frame and repairs the defects of camera frames,
+  **CameraImage** is the picture, **ImageGrid** names the cells of a grid over the full frame, **ImageOutput** describes
+  the region, scale, and grid of a picture and applies them in order, and **GridOverlay** draws the grid. Only
+  *FrameDecoder*, *CameraImage*, and *GridOverlay* talk to the CanvasNet OTS library.
 - **Daemon** keeps cameras open for other processes (see *Daemon Design*). **DaemonEndpoint** names the pipe, lock, and
   log of one daemon per user, **DaemonProtocol** is the versioned JSON-line protocol, **CameraRegistry** holds the open
   cameras, **DaemonRequestHandler** turns one request into one response, **DaemonServer** is the transport and the
@@ -59,8 +61,10 @@ to carry camera logic of its own.
   and `OpenedAt`, `FramesReceived`, and `LastFrameAge` report its statistics), `CameraOpenOptions` carries the requested
   format, the warm-up, and the timeouts, `CameraSnapper` takes one picture (`SnapRequest` and `SnapResult`), and
   `CameraException` with its four derived types reports failures.
-  `DemaConsulting.AgentVision.Core.Imaging`: `CameraImage` (decode, crop, and save), `CropRectangle`, and
-  `ImageFileFormat`. `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer` runs a daemon over an `ICameraSource`,
+  `DemaConsulting.AgentVision.Core.Imaging`: `CameraImage` (decode, crop, scale, grid, and save), `CropRectangle`, and
+  `ImageFileFormat`, and the output description `ImageOutputOptions` with `ImageRegion`, `ImageScale`, `ImageGrid`,
+  `GridCell`, `GridCellRange`, and the result `RenderedImage`. `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer`
+  runs a daemon over an `ICameraSource`,
   `DaemonClient` asks one, `DaemonEndpoint` names where a daemon lives, `DaemonProtocol` with its request, response, and
   error records defines the wire protocol, and `DaemonException` with its three derived types reports failures.
 - *Constraints*: The assembly never references the tool assembly, and no FlashCap or CanvasNet type appears in any
@@ -80,8 +84,8 @@ to carry camera logic of its own.
 
 - **Runtime**: FlashCap, the runtime OTS item that discovers and drives the video capture devices (see *FlashCap
   Integration Design*); only the *FlashCapCameraSource* and *FlashCapCameraDevice* units reference it. CanvasNet, the
-  runtime OTS item that decodes, crops, and saves pictures (see *CanvasNet Integration Design*); only the
-  *FrameDecoder* and *CameraImage* units reference it.
+  runtime OTS item that decodes, crops, resizes, draws on, and saves pictures (see *CanvasNet Integration Design*); only
+  the *FrameDecoder*, *CameraImage*, and *GridOverlay* units reference it.
 - **Build time**: SourceLink and the SBOM targets package (both private to the build), and the .NET and Sonar
   analyzers (private to the build). None of these flows to consumers of the package.
 - **Test time**: xUnit for the test project (see *OTS Software Integration Design*).

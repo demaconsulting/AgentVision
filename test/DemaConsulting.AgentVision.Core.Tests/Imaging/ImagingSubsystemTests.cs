@@ -109,4 +109,85 @@ public class ImagingSubsystemTests
         Assert.Equal((20, 10), (png.Width, png.Height));
         Assert.Equal((20, 10), (jpeg.Width, jpeg.Height));
     }
+
+    /// <summary>
+    ///     Test that a decoded frame is scaled down by a maximum size and by a factor, and never enlarged.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Scale_MaxSizeAndFactor_ShrinkButNeverEnlarge()
+    {
+        // Arrange: a decoded 640x480 frame
+        using var frame = CameraImage.Decode(SyntheticFrames.SolidJpeg(640, 480, 100));
+
+        // Act: apply a maximum size, a factor, and a maximum that is larger than the frame
+        using var byMax = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(320) }.Apply(frame);
+        using var byFactor = new ImageOutputOptions { Scale = ImageScale.FromFactor(0.25) }.Apply(frame);
+        using var larger = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(1000) }.Apply(frame);
+
+        // Assert: the aspect ratio is kept, and a picture that is small enough keeps its size
+        Assert.Equal((320, 240), (byMax.Image.Width, byMax.Image.Height));
+        Assert.Equal((160, 120), (byFactor.Image.Width, byFactor.Image.Height));
+        Assert.Equal((640, 480), (larger.Image.Width, larger.Image.Height));
+    }
+
+    /// <summary>
+    ///     Test that a region selected by pixels, by fractions, and by cells is cut from the decoded frame, and that the
+    ///     region of the full frame is reported.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Region_PixelsFractionsAndCells_SelectTheSameArea()
+    {
+        // Arrange: a decoded 640x480 frame, and the same area (160,160,160,160) named three ways
+        using var frame = CameraImage.Decode(SyntheticFrames.SolidJpeg(640, 480, 100));
+        ImageRegion[] regions =
+        [
+            ImageRegion.FromPixels(new CropRectangle(160, 160, 160, 160)),
+            ImageRegion.FromFractions(0.25, 1.0 / 3.0, 0.25, 1.0 / 3.0),
+            ImageRegion.FromCells("C3:D4")
+        ];
+
+        // Act: select each region
+        var rendered = regions.Select(region => new ImageOutputOptions { Region = region }.Apply(frame)).ToList();
+
+        // Assert: every picture is 160x160 and reports the same full-frame area and frame size
+        try
+        {
+            Assert.All(rendered, picture => Assert.Equal((160, 160), (picture.Image.Width, picture.Image.Height)));
+            Assert.All(rendered, picture => Assert.Equal(new CropRectangle(160, 160, 160, 160), picture.Region));
+            Assert.All(rendered, picture => Assert.Equal((640, 480), (picture.SourceWidth, picture.SourceHeight)));
+        }
+        finally
+        {
+            rendered.ForEach(picture => picture.Dispose());
+        }
+    }
+
+    /// <summary>
+    ///     Test that a grid over the full frame is drawn after the region and the scale, and that the result can be saved.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Grid_RegionScaleAndOverlay_ProducesSavedPicture()
+    {
+        // Arrange: a decoded frame, the cells C3:D4 at a maximum size of 100 with the grid, and a folder
+        using var folder = new TempDirectory();
+        using var frame = CameraImage.Decode(SyntheticFrames.SolidJpeg(640, 480, 128));
+        var options = new ImageOutputOptions
+        {
+            Region = ImageRegion.FromCells("C3:D4"),
+            Scale = ImageScale.FromMaxSize(100),
+            ShowGrid = true
+        };
+
+        // Act: apply the options, save the picture, and load the file
+        using var rendered = options.Apply(frame);
+        rendered.Image.Save(folder.File("focus.png"));
+        using var saved = PngCodec.Load(folder.File("focus.png"));
+        using var plain = new ImageOutputOptions { Region = options.Region, Scale = options.Scale }.Apply(frame);
+        using var plainPixels = ImagePixels.Read(plain.Image);
+
+        // Assert: the file holds the scaled region, the grid changed some of its pixels, and the region is reported
+        Assert.Equal((100, 100), (saved.Width, saved.Height));
+        Assert.Equal(new CropRectangle(160, 160, 160, 160), rendered.Region);
+        Assert.NotEmpty(ImagePixels.Differences(plainPixels, saved));
+    }
 }
