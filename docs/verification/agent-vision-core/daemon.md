@@ -44,6 +44,10 @@ test and the manual checks need a machine with a camera that no other program ho
 - All integration tests pass with zero failures, on Windows and on Linux.
 - A camera is opened once and then serves every snap from memory; a snap of a closed camera opens it and keeps it hot;
   closing one camera leaves the other hot.
+- A camera that two backends report is one hot camera: the index and the name reach the open session, and the identifier
+  of the other backend entry is refused without a second open.
+- When the preferred backend does not open, the other backend of the camera is the hot one, once, and the status names
+  it.
 - The pictures are cropped and saved in the format of the extension, with the size of the crop.
 - A picture that is taken through the daemon, with any region, scale, and grid, is the picture of the one-shot snapshot,
   byte for byte, with the same frame size and region.
@@ -81,6 +85,17 @@ scenario is tested by `DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnap
 **DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap**: Two cameras are open; one is
 closed, the other still serves a hot snap, and a snap of the closed one opens it again, so three devices were opened in
 all. This scenario is tested by `DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap`.
+
+**DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera**: A daemon over one camera that Media
+Foundation and DirectShow both report opens it by index; opening it by name finds it already open, opening the
+DirectShow entry by its identifier is refused with a message that names Media Foundation and says to use the index or
+the name, one device was opened, and the status shows one camera. This scenario is tested by
+`DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera`.
+
+**DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot**: A daemon over one camera that
+two backends report, where Media Foundation fails to open, opens the camera by index and finds it open by name; one
+DirectShow device runs and the status shows the DirectShow entry. This scenario is tested by
+`DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot`.
 
 **DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine**: A hand-written status line gets one line of JSON that starts
 with the version and the success flag and carries a status payload. This scenario is tested by
@@ -128,13 +143,13 @@ protocol-version error for status, an answer for ping, and an answer for shutdow
 scenario is tested by `DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown`.
 
 **DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe**: A daemon over a camera
-with a large and a small format has the large one open. A hand-written version 2 snap line with `captureWidth` 32 and
+with a large and a small format has the large one open. A hand-written version 3 snap line with `captureWidth` 32 and
 `captureHeight` 24 gets a success answer whose camera is the large format and whose `requestedFormat` is the small one;
 a hand-written version 1 snap line with the former `width` and `height` members is refused as another protocol version;
 only one device was opened. This scenario is tested by
 `DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe`.
 
-**DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe**: A hand-written version 2 snap line over the real
+**DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe**: A hand-written version 3 snap line over the real
 pipe to a daemon whose camera sees almost nothing gets a success answer that contains the member `meanBrightness`, whose
 value is very dark, and the file exists. This scenario is tested by
 `DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe`.
@@ -151,3 +166,11 @@ are available:
 3. Unplugging an open camera makes the next snap fail with the disconnected error or, after plugging it in again, work
    again, and the daemon keeps running.
 4. The second snap of a camera is much faster than the first, which opened it.
+5. With two cameras open, `snap --camera all --output room.png` composes both into one labeled picture; with none open
+   it fails with the hint, and `snap` with several `--output` files takes the same files as without the daemon.
+
+**DaemonSubsystem_Snap_SeveralOutputs_IdenticalToOneShotSnapshotWithOneFrame**: A glance and a focus are taken through a
+daemon and by the one-shot snapshot; the sizes, the regions, and the bytes are equal, and each route reports one frame.
+**DaemonSubsystem_Snap_AllCameras_UsesOpenCamerasAndReportsNoneOpen**: A snap of all with no camera open fails with the
+kind `noCameraOpen` and the hint; after both cameras are opened it composes both without opening one. Each scenario is
+tested by the test of the same name.

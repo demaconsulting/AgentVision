@@ -110,6 +110,48 @@ public class SnapCommandTests
     }
 
     /// <summary>
+    ///     Test that the result lines of a text snap come before its warnings, so that a reader sees what was saved
+    ///     before what to check.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DarkPictureSeveralOutputs_ResultLinesComeBeforeWarnings()
+    {
+        // Arrange: a camera that sees nothing, two outputs, and one writer behind both console channels so that their order shows
+        var folder = CreateFolder();
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        try
+        {
+            using var combined = new StringWriter();
+            var shared = TextWriter.Synchronized(combined);
+            Console.SetOut(shared);
+            Console.SetError(shared);
+            using var context = Context.Create(
+            [
+                "snap", "--camera", "0", "--warmup", "0",
+                "--output", Path.Combine(folder, "a.png"), "--output", Path.Combine(folder, "b.png")
+            ]);
+
+            // Act: take the pictures
+            SnapCommand.Run(context, new CameraSnapper(new FakeCameraSource([DeskCamera]) { SolidLevel = 5 }));
+
+            // Assert: both result lines precede the first warning
+            var lines = combined.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.Equal(4, lines.Length);
+            Assert.StartsWith("Saved ", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("Saved ", lines[1], StringComparison.Ordinal);
+            Assert.StartsWith("Warning: The saved picture ", lines[2], StringComparison.Ordinal);
+            Assert.StartsWith("Warning: The saved picture ", lines[3], StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that the command saves a picture of the fake camera and reports it.
     /// </summary>
     [Fact]
@@ -126,7 +168,7 @@ public class SnapCommandTests
 
             // Assert: the file has the size of the best format, the message reports it, and nothing failed
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", result.Output.TrimEnd());
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48; camera opened for this snap", result.Output.TrimEnd());
             Assert.Equal(string.Empty, result.Error);
             Assert.Equal((64, 48), ReadSize(path));
         }
@@ -171,7 +213,7 @@ public class SnapCommandTests
             // Assert: the file and the line agree on the size, and the line names the frame and the region
             Assert.Equal(0, result.ExitCode);
             Assert.Equal(
-                $"Saved {path} ({width}x{height}) from Desk Camera; frame 64x48, region {region}",
+                $"Saved {path} ({width}x{height}) from Desk Camera; frame 64x48, region {region}; camera opened for this snap",
                 result.Output.TrimEnd());
             Assert.Equal((width, height), ReadSize(path));
         }
@@ -621,7 +663,7 @@ public class SnapCommandTests
             Assert.Equal(0, viaDaemon.ExitCode);
             Assert.Equal(0, inProcess.ExitCode);
             Assert.Equal(inProcess.Output, viaDaemon.Output);
-            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", viaDaemon.Output.TrimEnd());
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48; camera opened for this snap", viaDaemon.Output.TrimEnd());
         }
         finally
         {
@@ -896,7 +938,7 @@ public class SnapCommandTests
                                    "Check the lighting, a privacy shutter, or the lens cover, then snap again.";
             Assert.Equal(0, viaDaemon.ExitCode);
             Assert.Equal(0, inProcess.ExitCode);
-            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", viaDaemon.Output.TrimEnd());
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48; camera opened for this snap", viaDaemon.Output.TrimEnd());
             Assert.Equal(inProcess.Output, viaDaemon.Output);
             Assert.Equal(warning, viaDaemon.Error.TrimEnd());
             Assert.Equal(warning, inProcess.Error.TrimEnd());
@@ -1091,16 +1133,15 @@ public class SnapCommandTests
         var endpoint = folder.NewEndpoint();
         var answer = WireJson.Success(
             "snap",
-            new DaemonSnapResult(
-                "unused",
-                10,
-                8,
-                20,
-                16,
-                new CropRectangle(2, 4, 10, 8),
-                0.5,
-                new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
-                false));
+            new SnapResult(
+                [new SavedImageInfo("unused", 10, 8, 0.5, new CropRectangle(2, 4, 10, 8), 20, 16)],
+                [new SnapFrame(
+                    new SnapCameraInfo(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
+                    20,
+                    16,
+                    1,
+                    DateTimeOffset.UnixEpoch,
+                    false)]));
         string? received = null;
         using var scripted = new ScriptedDaemon(endpoint, answer, line => received = line);
 

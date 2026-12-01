@@ -51,14 +51,41 @@ argument array; the output contains the tool name, the copyright notice, and the
 command was given, and exit code is 0. This scenario is tested by
 `Program_Run_NoArguments_DisplaysDefaultBehavior`.
 
+**Program_Run_CamerasAllBackends_ListsBackendEntries**: `Program.Run` is called with a context from `["cameras"]` and
+from `["cameras", "--all-backends"]` over a fake source with the DirectShow, Media Foundation, and Video for Windows
+entries of one device; the first output has `Cameras found: 1`, the second `Backend entries found: 3` with the legacy
+entry, and both exit with code 0. This scenario is tested by `Program_Run_CamerasAllBackends_ListsBackendEntries`.
+
 **Program_Run_CamerasCommand_ListsCamerasOfSource** and **Program_Run_CamerasCommandWithoutCameras_ReportsNone**:
 `Program.Run` is called with a context from `["cameras"]` and a fake camera source with one camera, and with a fake
-source without cameras; the output contains the banner and either `Cameras found: 1` with `Camera 0: Desk Camera` or
+source without cameras; the output contains either `Cameras found: 1` with `Camera 0: Desk Camera` or
 `No cameras found.`, and exit code is 0. Each scenario is tested by the test of the same name.
+
+**Program_Run_CamerasCommand_PrintsNoBanner**: `Program.Run` is called with `["cameras"]` and a fake source with one
+camera, and with a fake source without cameras; neither output contains the banner or "Copyright", and each starts with
+the answer (`Cameras found: 1` or `No cameras found.`). This scenario is tested by
+`Program_Run_CamerasCommand_PrintsNoBanner`.
+
+**Program_Run_SnapCommand_PrintsNoBanner**: `Program.Run` is called with a fake source with one camera and
+`["snap", "--camera", "99", "--output", "<tmp>.png"]`, under a unique daemon instance; neither channel contains the
+banner or "Copyright", the standard error starts with `Error:`, exit code is 1, and no file exists. This scenario is
+tested by `Program_Run_SnapCommand_PrintsNoBanner`.
+
+**Program_Run_DaemonControlCommands_PrintNoBanner**: `Program.Run` is called with `["status"]`, `["stop"]`,
+`["open", "--camera", "0"]`, and `["close", "--all"]`, each under a unique daemon instance that nobody serves; no
+output of either channel contains the banner or "Copyright". The `start` command is not run here, because it would
+start a daemon process; its output carries no banner for the same reason (the dispatch has no banner call), and the
+process scenarios of the *AgentVisionTool* verification design cover the built tool. This scenario is tested by
+`Program_Run_DaemonControlCommands_PrintNoBanner`.
+
+**Program_Run_HelpValidateNoArguments_PrintBanner**: `Program.Run` is called with `["--help"]`, with `["--validate"]`
+over a fake source without cameras, and with no arguments; each output starts with the line
+`AgentVision Tool version <version>` followed by the copyright line, contains the banner exactly once, and exit code is
+0. This scenario is tested by `Program_Run_HelpValidateNoArguments_PrintBanner`.
 
 **Program_Run_SnapCommand_RunsSnap**: `Program.Run` is called with a fake camera source with one camera and a context
 from `["snap", "--camera", "99", "--output", "<tmp>.png"]`, under a unique daemon instance; the standard output
-contains the banner, the standard error contains `Error: Camera '99' was not found`, exit code is 1, no file exists, and
+contains no banner, the standard error contains `Error: Camera '99' was not found`, exit code is 1, no file exists, and
 the fake source opened no device. This scenario is tested by `Program_Run_SnapCommand_RunsSnap`.
 
 **Program_Run_Help_StatesThatOutputIsRequired**: `Program.Run` is called with `["--help"]`; the snap options heading
@@ -73,13 +100,16 @@ contains the `snap` command and the options `--camera`, `--output`, `--crop`, `-
 `Program_Run_Help_ListsSnapAndOptions`.
 
 **Program_Run_Help_QuickStartComesFirstAndFitsOneScreen**: `Program.Run` is called with `["--help"]`; the word
-`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, `open --camera <n>`, the
-overview `snap` with `--max-size 640 --grid`, the detail `snap` with `--cell C3:D4`, `stop`, and the `snap` without a
+`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, the
+overview `snap` with `--max-size 640 --grid` and the detail `--cell C3:D4` in one command (repeated `--output`), the
+`snap --camera all`, the `--json` line, `stop`, and the `snap` without a
 daemon follow in that order; the text states that the first snap opens a camera in several seconds and that `open`
-pre-warms it, that a name on several backends picks the first (DirectShow), that the default resolution gives full zoom
-detail but slower overviews, `full resolution`, and `quote it`, names the topics `getting-started`, `snap-output`,
-`daemon`, and `cameras` after the options, ends with the help footer, and has at most 50 lines after the three banner
-lines. This scenario is tested by `Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
+pre-warms it, that several `--output` make several pictures of one frame, that `--camera all` takes no region or grid,
+that a camera is listed once whatever its backends and that two cameras with one name need the number,
+that the default resolution gives full zoom detail but slower overviews, `full resolution`, and `quote it`, names the
+topics `getting-started`, `snap-output`, `daemon`, and `cameras` after the options, ends with the help footer, and has
+at most 50 lines after the three banner lines. This scenario is tested by
+`Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
 
 **Program_Run_NoCommand_DisplaysGuidance**: `Program.Run` is called with an empty argument array;
 the output names the usage text (`agentvision --help`) and the help topics (`agentvision help`),
@@ -128,3 +158,7 @@ Each scenario is tested by the test of the same name.
 **Hidden daemon argument**: The dispatch of `--daemon` would block the test process until the daemon stops, so it is
 verified through a real process by `AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly`, described
 in the *AgentVisionTool* verification design.
+
+**Program_Main_JsonWithInvalidArguments_WritesErrorObjectOnStdout**: `Main` with `snap --json --camera 0` (no output)
+writes one error object with the kind `invalidArguments` and the command `snap` on stdout, nothing on stderr, and
+returns 1. This scenario is tested by the test of the same name.

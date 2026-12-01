@@ -70,6 +70,8 @@ sections:
                   camera starts, so they fail at once and not after the warm-up.
                 tests:
                   - CameraSnapper_Snap_CropOutsideFormat_ThrowsBeforeOpen
+                  - CameraSnapper_Snap_CropFitsOnlyAlternativeBackend_UsesAlternative
+                  - CameraSnapper_Snap_CropFitsNoBackend_ThrowsBeforeOpen
                   - CameraSnapper_Snap_CellOutsideGrid_ThrowsBeforeOpen
 
               - id: AgentVisionCore-CameraSnapper-Brightness
@@ -109,9 +111,9 @@ sections:
 
               - id: AgentVisionCore-CameraSnapper-SharedSteps
                 title: >-
-                  The CameraSnapper shall offer its request validation, its pixel crop check against a format, and its
-                  decode, apply-output-options, and save step to other units of the library, with the same rules and
-                  the same output as its own snapshot.
+                  The CameraSnapper shall offer its request validation and its pixel crop check against a format to
+                  other units of the library, and shall save its picture with the frame-save step of the CameraFrame, so
+                  that a picture has the same rules and the same output whoever takes it.
                 justification: |
                   The background daemon takes pictures from cameras that are already open and must produce exactly the
                   files that the one-shot snapshot produces. Reusing the very steps of the snapshot makes that identity
@@ -119,4 +121,44 @@ sections:
                 tests:
                   - CameraSnapper_ValidateRequest_GoodAndBadRequests_AcceptedAndRejected
                   - CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_AcceptedAndRejected
-                  - CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize
+                  - CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid
+
+              - id: AgentVisionCore-CameraSnapper-BackendFallback
+                title: >-
+                  The CameraSnapper shall take the picture of a camera that several backends report through the first
+                  backend that opens and delivers a frame, also when an earlier backend offers no usable format, and
+                  shall report that backend as the camera of the result.
+                justification: |
+                  A one-shot snapshot pays the whole start-up, so a driver that opens but never delivers a frame must
+                  not end the request while another backend of the same webcam works. The result names the backend that
+                  was used, so that a person can tell why a picture came through DirectShow instead of Media Foundation.
+                tests:
+                  - CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt
+                  - CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth
+                  - CameraSnapper_Snap_PreferredBackendHasNoUsableFormat_UsesAlternativeWithoutOpeningPreferred
+
+              - id: AgentVisionCore-CameraSnapper-SeveralOutputs
+                title: >-
+                  The CameraSnapper shall save every file of a request, at most 16 with different paths, each with its
+                  own options, from one frame that is decoded once, shall report that one frame, and shall refuse a bad
+                  list or a bad output before a camera is opened and before any file is written.
+                justification: |
+                  Pictures that are made one after another from separate frames show different moments, and each extra
+                  open costs seconds. One frame guarantees that an overview and a detail agree, and checking every
+                  output first means that a mistake in the last one does not leave the first files behind.
+                tests:
+                  - CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame
+                  - CameraSnapper_Snap_BadOutputLists_AreRefusedBeforeOpen
+                  - CameraSnapper_Snap_OneBadOutput_WritesNoFile
+
+              - id: AgentVisionCore-CameraSnapper-AllCameras
+                title: >-
+                  The CameraSnapper shall, for the camera all, open every camera in turn, take one frame of each,
+                  compose the frames into one labeled picture for every file, apply the scale of the file to the whole
+                  picture, close every camera, and refuse a region or a grid.
+                justification: |
+                  One picture of every camera is what lets an agent look at a whole room at once. A region or a grid
+                  has no meaning for several cameras, so refusing it is clearer than guessing what it should apply to.
+                tests:
+                  - CameraSnapper_Snap_AllCameras_ComposesEveryCameraIntoOnePicture
+                  - CameraSnapper_Snap_AllCamerasWithRegionOrWithoutCameras_IsRefused

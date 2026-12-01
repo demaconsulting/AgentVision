@@ -281,32 +281,43 @@ public sealed class DaemonClient
     ///     with a relative path resolves it against its own directory first. The file is written by the daemon, with
     ///     the rights of the same user. A camera that is not open is opened and stays open. The capture options of the
     ///     request apply only to a camera that is opened by this call; when the camera is already open in another
-    ///     format, the picture is taken anyway and <see cref="DaemonSnapResult.RequestedFormat"/> names the format that
-    ///     the request would have selected.
+    ///     format, the picture is taken anyway and <see cref="SnapResult.RequestedFormat"/> names the format that
+    ///     the request would have selected. With the camera <c>all</c> the daemon composes the cameras that are open
+    ///     in it into one picture and reports a <see cref="DaemonErrorKind.NoCameraOpen"/> failure when there is none.
     /// </remarks>
-    public DaemonSnapResult Snap(SnapRequest request)
+    public SnapResult Snap(SnapRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Camera);
-        ArgumentNullException.ThrowIfNull(request.OutputPath);
+        ArgumentNullException.ThrowIfNull(request.Outputs);
         ArgumentNullException.ThrowIfNull(request.Options);
-        if (string.IsNullOrWhiteSpace(request.OutputPath) || !Path.IsPathFullyQualified(request.OutputPath))
+        if (request.Outputs.Count == 0)
         {
-            throw new ArgumentException(
-                $"The output path '{request.OutputPath}' must be an absolute path, because the daemon runs in another directory.",
-                nameof(request));
+            throw new ArgumentException("Give at least one output file.", nameof(request));
         }
 
-        var daemonRequest = WithOutput(
-            WithOptions(
-                new DaemonRequest
-                {
-                    Command = DaemonProtocol.SnapCommand,
-                    Camera = request.Camera,
-                    Output = request.OutputPath
-                },
-                request.Options),
-            request.Output);
+        foreach (var output in request.Outputs)
+        {
+            ArgumentNullException.ThrowIfNull(output);
+            ArgumentNullException.ThrowIfNull(output.Path);
+            if (string.IsNullOrWhiteSpace(output.Path) || !Path.IsPathFullyQualified(output.Path))
+            {
+                throw new ArgumentException(
+                    $"The output path '{output.Path}' must be an absolute path, because the daemon runs in another directory.",
+                    nameof(request));
+            }
+        }
+
+        var daemonRequest = WithOptions(
+            new DaemonRequest
+            {
+                Command = DaemonProtocol.SnapCommand,
+                Camera = request.Camera,
+                Outputs = request.Outputs
+                    .Select(output => WithOutput(new DaemonOutputRequest { Path = output.Path }, output.Options ?? ImageOutputOptions.None))
+                    .ToList()
+            },
+            request.Options);
         var response = Send(daemonRequest, _options.LongResponseTimeout);
         return response.Snap ?? throw MissingPayload(DaemonProtocol.SnapCommand);
     }
@@ -339,6 +350,8 @@ public sealed class DaemonClient
     /// <remarks>
     ///     Only the options that the protocol carries are sent; the timeouts of the daemon's sessions are the
     ///     daemon's own. The options are validated by the daemon, which reports an invalid one as a failed request.
+    ///     The warm-up travels as whole milliseconds, rounded up, so that a positive warm-up never silently becomes
+    ///     zero (the precision of the protocol is one millisecond).
     /// </remarks>
     private static DaemonRequest WithOptions(DaemonRequest request, CameraOpenOptions? options)
     {
@@ -352,7 +365,7 @@ public sealed class DaemonClient
             CaptureWidth = options.Width,
             CaptureHeight = options.Height,
             FramesPerSecond = options.FramesPerSecond,
-            WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Round(options.WarmUp.TotalMilliseconds))
+            WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Ceiling(options.WarmUp.TotalMilliseconds))
         };
     }
 
@@ -373,7 +386,7 @@ public sealed class DaemonClient
     ///     values are validated by the daemon with the same factories, which reports an invalid one as a failed
     ///     request.
     /// </remarks>
-    private static DaemonRequest WithOutput(DaemonRequest request, ImageOutputOptions output)
+    private static DaemonOutputRequest WithOutput(DaemonOutputRequest request, ImageOutputOptions output)
     {
         // The daemon refuses a grid size that nothing uses, so it is sent only when a grid is drawn or cells name it
         var gridUsed = output.ShowGrid || (output.Region is { } named && named.TryGetCells(out _));
@@ -466,6 +479,14 @@ public sealed class DaemonClient
         catch (IOException exception)
         {
             throw new DaemonException($"The AgentVision daemon could not be reached: {exception.Message}", exception);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            // The pipe exists but its access control refuses this user (the daemon of another user)
+            throw new DaemonException(
+                "The AgentVision daemon refused the connection: its pipe belongs to another user or is not accessible " +
+                $"to this one ({exception.Message}). Stop that daemon, or run both as the same user.",
+                exception);
         }
 
         // Step 3: one line out, one line in, both within the limit

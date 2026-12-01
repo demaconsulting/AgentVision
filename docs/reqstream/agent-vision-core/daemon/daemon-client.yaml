@@ -20,7 +20,8 @@ sections:
                   The DaemonClient shall offer a typed call for every command of the daemon (ping, status, open, close,
                   close all, snap, and shutdown), send the options that the caller gives, including the region, scale,
                   and grid of a snap as the members of the protocol that belong to them, and refuse a snap whose output
-                  path is not absolute.
+                  path is not absolute. The warm-up of an open travels as whole milliseconds rounded up, so a positive
+                  warm-up is never sent as zero.
                 justification: |
                   Every consumer of the daemon, and not only the command-line tool, should get the same behavior without
                   writing the protocol. A relative output path would be resolved against the directory of the daemon,
@@ -30,6 +31,7 @@ sections:
                   - DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat
                   - DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers
                   - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException
+                  - DaemonClient_Open_WarmUpPrecision_SentAsWholeMillisecondsRoundedUp
 
               - id: AgentVisionCore-DaemonClient-ProtocolVersion
                 title: >-
@@ -56,12 +58,15 @@ sections:
               - id: AgentVisionCore-DaemonClient-ConnectTimeout
                 title: >-
                   The DaemonClient shall give up with an error that names the remedy when the daemon does not accept the
-                  connection within the connect timeout.
+                  connection within the connect timeout, and shall report a connection that the pipe refuses because
+                  it belongs to another user as a daemon error that says so.
                 justification: |
                   A daemon that holds the lock but does not listen is starting or stuck. The caller must get an answer
-                  in bounded time instead of hanging.
+                  in bounded time instead of hanging, and an access failure of the operating system must not escape as
+                  an exception that the documented errors of the client do not include.
                 tests:
                   - DaemonClient_Ping_LockHeldButNobodyAccepts_ThrowsDaemonExceptionAfterConnectTimeout
+                  - DaemonClient_Ping_PipeRefusesThisUser_ThrowsDaemonExceptionWithExplanation
 
               - id: AgentVisionCore-DaemonClient-BoundedTimeouts
                 title: >-
@@ -132,3 +137,15 @@ sections:
                 tests:
                   - DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException
                   - DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException
+
+              - id: AgentVisionCore-DaemonClient-SeveralOutputs
+                title: >-
+                  The DaemonClient shall send the files of a snap, each with its own options, as one request, shall
+                  require absolute paths for all of them, and shall return the result in the type of the one-shot
+                  snapshot.
+                justification: |
+                  A caller should not need to know which route took the picture, so both give the same result type,
+                  and the daemon cannot resolve a relative path against the working directory of its caller.
+                tests:
+                  - DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers
+                  - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException

@@ -180,3 +180,14 @@ sections:
                   failure.
                 tests:
                   - DaemonControlCommands_Status_SilentWithLog_WritesNothingToConsoleAndLogsOutput
+
+              - id: AgentVisionTool-DaemonControlCommands-Json
+                title: >-
+                  The DaemonControlCommands shall write with `--json` the result of status (running or not, and the open
+                  cameras), open, close, and stop as one object, with the same exit codes as the text.
+                justification: |
+                  A program that manages the daemon needs to read its state, and that a daemon that is not running is a
+                  state and not an error.
+                tests:
+                  - DaemonControlCommands_Run_JsonWithoutDaemon_ReportsNotRunning
+                  - DaemonControlCommands_Run_JsonOpenAndClose_ReportTheCamera

@@ -97,9 +97,25 @@ public sealed class CameraSession : IDisposable
     private volatile bool _streaming;
 
     /// <summary>
-    ///     Zero while the session is open, one after disposal. Changed only with an interlocked operation.
+    ///     Zero while the session is open, one after disposal began. Changed only under <see cref="_publishGate"/>.
     /// </summary>
     private int _disposed;
+
+    /// <summary>
+    ///     Makes the publication of a frame and the start of disposal one ordered step: a frame is counted and published
+    ///     only while the session is open, and none is published after <see cref="Dispose"/> has begun.
+    /// </summary>
+    private readonly object _publishGate = new();
+
+    /// <summary>
+    ///     Serializes disposers: the first one does the work while concurrent ones wait for it to finish.
+    /// </summary>
+    private readonly object _disposeGate = new();
+
+    /// <summary>
+    ///     Whether the disposal has finished. Read and written only under <see cref="_disposeGate"/>.
+    /// </summary>
+    private bool _disposeDone;
 
     /// <summary>
     ///     The number of frames the device has delivered to the session, warm-up frames included. Changed only
@@ -257,17 +273,29 @@ public sealed class CameraSession : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        // Only the first call does the work, whichever thread it is
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        // One disposer at a time: a concurrent caller waits here until the first one has finished, so every
+        // caller returns only when the device has stopped
+        lock (_disposeGate)
         {
-            return;
-        }
+            if (_disposeDone)
+            {
+                return;
+            }
 
-        // Wake the waiting snapshots first so that they do not wait for the device to finish stopping, then
-        // stop the device and drop the held frame
-        _wakeUp.Set();
-        _device?.Dispose();
-        Interlocked.Exchange(ref _latest, null);
+            // Close the session under the publish gate: a frame being published finishes first, and no frame is
+            // published afterwards
+            lock (_publishGate)
+            {
+                Volatile.Write(ref _disposed, 1);
+                Interlocked.Exchange(ref _latest, null);
+            }
+
+            // Wake the waiting snapshots first so that they do not wait for the device to finish stopping, then
+            // stop the device (outside the publish gate: the device waits for its running callback)
+            _wakeUp.Set();
+            _device?.Dispose();
+            _disposeDone = true;
+        }
     }
 
     /// <summary>
@@ -299,32 +327,38 @@ public sealed class CameraSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        // Frames of a closed session are neither counted nor served
-        if (IsClosed)
+        // Frames before streaming is known to have started are not served; the check and the publication below
+        // are one step under the publish gate, so that a frame never counts or publishes after disposal began
+        lock (_publishGate)
         {
-            return;
+            // Frames of a closed session are neither counted nor served
+            if (IsClosed)
+            {
+                return;
+            }
+
+            // Every frame of an open session counts as received, whether or not it is served, so the count shows
+            // that the camera is alive
+            Interlocked.Increment(ref _framesReceived);
+
+            if (!_streaming)
+            {
+                return;
+            }
+
+            // Frames inside the warm-up are discarded: they are the dark and unfocused ones
+            if (_time.GetElapsedTime(_streamStartTimestamp) < _options.WarmUp)
+            {
+                return;
+            }
+
+            // Publish the frame as the latest one
+            Interlocked.Exchange(
+                ref _latest,
+                new CameraFrame(frame.FrameIndex, frame.Data, _time.GetTimestamp(), _time.GetUtcNow(), _time));
         }
 
-        // Every frame of an open session counts as received, whether or not it is served, so the count shows
-        // that the camera is alive
-        Interlocked.Increment(ref _framesReceived);
-
-        // Frames before streaming is known to have started are not served
-        if (!_streaming)
-        {
-            return;
-        }
-
-        // Frames inside the warm-up are discarded: they are the dark and unfocused ones
-        if (_time.GetElapsedTime(_streamStartTimestamp) < _options.WarmUp)
-        {
-            return;
-        }
-
-        // Publish the frame as the latest one and wake a snapshot that waits for the first frame
-        Interlocked.Exchange(
-            ref _latest,
-            new CameraFrame(frame.FrameIndex, frame.Data, _time.GetTimestamp(), _time.GetUtcNow(), _time));
+        // Wake a snapshot that waits for the first frame
         _wakeUp.Set();
     }
 

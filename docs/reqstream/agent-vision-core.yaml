@@ -71,8 +71,10 @@ sections:
           really offers.
         children:
           - AgentVisionCore-Cameras-Enumeration
+          - AgentVisionCore-Cameras-ReadableText
         tests:
           - AgentVisionCore_Cameras_CustomSource_Enumerated_ReportsCameras
+          - AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats
 
       - id: AgentVisionCore-System-NoCameras
         title: The library shall report an empty list, and not an error, when no camera is available.
@@ -131,6 +133,32 @@ sections:
           - AgentVisionCore-Capture-Selection
         tests:
           - AgentVisionCore_Capture_FakeCamera_OpenByIndexIdAndName_OpensSameCamera
+
+      - id: AgentVisionCore-System-PhysicalCameras
+        title: >-
+          The library shall list one camera for each physical camera, however many capture backends report it, with
+          the preferred backend first and the other backends of that camera kept, shall list every backend entry on
+          request, shall let a caller select a camera by its index, its name, or the identifier of one of its backend
+          entries, shall keep one open session for each physical camera, and shall open a camera through the next
+          backend when its preferred backend does not work.
+        tags: [system]
+        justification: |
+          A person or an AI agent chooses cameras, not backends. Windows reports one webcam through several capture
+          backends, so a list with one entry for each backend shows the same camera several times, shifts the index of
+          every later camera, and invites opening one device twice. One entry for each physical camera, chosen by index
+          or name, is what the caller means; the identifier of a backend entry is the explicit way to ask for one
+          backend, and the list of every entry shows why a camera is listed as it is. Because the caller chose the
+          camera and not the backend, a backend that fails to open or to deliver a frame is replaced by the next one
+          instead of ending the request.
+        children:
+          - AgentVisionCore-Cameras-PhysicalCameras
+          - AgentVisionCore-Capture-PhysicalCameraSelection
+          - AgentVisionCore-Daemon-OnePhysicalCamera
+          - AgentVisionCore-Capture-BackendFallback
+          - AgentVisionCore-Daemon-BackendFallback
+        tests:
+          - AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId
+          - AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther
 
       - id: AgentVisionCore-System-FormatRequest
         title: >-
@@ -275,9 +303,11 @@ sections:
         children:
           - AgentVisionCore-Imaging-Save
           - AgentVisionCore-Imaging-SaveUnsupported
+          - AgentVisionCore-Capture-FrameSave
         tests:
           - AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg
           - AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension
+          - AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions
 
       - id: AgentVisionCore-System-Snapshot
         title: >-
@@ -341,7 +371,7 @@ sections:
 
       - id: AgentVisionCore-System-DaemonProtocol
         title: >-
-          The library shall let a client and the daemon talk through a versioned protocol (currently version 2) of one
+          The library shall let a client and the daemon talk through a versioned protocol (currently version 3) of one
           JSON line per request and per response, and shall refuse requests of another protocol version while still
           letting any version recognize and stop the daemon.
         tags: [system]
@@ -356,6 +386,39 @@ sections:
         tests:
           - AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion
           - AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon
+
+      - id: AgentVisionCore-System-SeveralOutputs
+        title: >-
+          The library shall make several picture files from one captured frame, each with its own region, scale, and
+          grid, in one call, with the same files whether the camera is opened by the call or is already open in the
+          daemon.
+        tags: [system]
+        justification: |
+          An agent that looks at a whole room and then at one shelf needs both pictures to show the same moment, and
+          pays the capture and decode of a frame once. One request that lists the files, with their own options,
+          guarantees the same frame by construction, and the daemon route must give the same files as the one-shot
+          route.
+        children:
+          - AgentVisionCore-Capture-SeveralOutputs
+          - AgentVisionCore-Daemon-SeveralOutputs
+        tests:
+          - AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon
+
+      - id: AgentVisionCore-System-AllCamerasPicture
+        title: >-
+          The library shall compose the latest frame of every camera into one labeled picture, arranged in a grid and
+          scaled as a whole, in one call and through the daemon, which uses the cameras that are open in it.
+        tags: [system]
+        justification: |
+          An agent that wants to see the whole room, through several cameras, should get one picture and one image
+          to look at, with each camera named by the number that selects it. The label must be readable on light and on
+          dark scenes, and the scale shapes the whole picture so that its size is predictable.
+        children:
+          - AgentVisionCore-Imaging-Montage
+          - AgentVisionCore-Capture-AllCameras
+          - AgentVisionCore-Daemon-AllCameras
+        tests:
+          - AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon
 
       - id: AgentVisionCore-System-DaemonSecurity
         title: >-
@@ -418,17 +481,6 @@ sections:
           - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing
           - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoFlashCapTypes
           - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoCanvasNetTypes
-
-      - id: AgentVisionCore-System-PublicApiNamespaces
-        title: >-
-          The library shall group its public types in namespaces so that the Capture namespace, the natural entry
-          point, declares the most of them.
-        tags: [system]
-        justification: |
-          The generated API reference starts at the namespace that opens, keeps, and reads cameras, and the answers
-          that a client returns live in their own namespace so that they do not bury the entry point.
-        tests:
-          - AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes
 
       - id: AgentVisionCore-System-ApiDocumentation
         title: >-

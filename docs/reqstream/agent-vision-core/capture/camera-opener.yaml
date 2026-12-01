@@ -57,3 +57,39 @@ sections:
                   - CameraOpener_Open_SourceThrows_ThrowsCameraOpenWithInner
                   - CameraOpener_Open_SourceThrowsCameraException_PassesItOn
                   - CameraOpener_Open_NoUsableFormat_ThrowsOpenExceptionAndOpensNothing
+
+              - id: AgentVisionCore-CameraOpener-BackendFallback
+                title: >-
+                  The CameraOpener shall try the backend entries of a camera in preference order and open the first
+                  one that works, namely one that opens and, when a first frame is required, also delivers a frame,
+                  shall release the device of every entry that did not work, shall report the entry that opened as the
+                  camera of the session, and shall not fall back when the identifier of one backend entry selected the
+                  camera or the camera has no other backend entry.
+                justification: |
+                  A webcam that two backends report is listed once, through the backend that usually works best, but a
+                  driver can still fail to open through that backend, or open and then never deliver a frame. The caller
+                  chose a camera, not a backend, so the next backend is tried instead of failing. A caller that names a
+                  backend by its identifier asked for exactly that backend and must get its failure, not another
+                  backend's picture.
+                tests:
+                  - CameraOpener_Open_PreferredBackendFailsToOpen_OpensTheAlternative
+                  - CameraOpener_Open_PreferredBackendThrowsPlainException_OpensTheAlternative
+                  - CameraOpener_Open_PreferredBackendHasNoUsableFormat_OpensTheAlternative
+                  - CameraOpener_Open_ExactBackendEntry_DoesNotFallBack
+                  - CameraOpener_OpenWithFirstFrame_PreferredDeliversNoFrame_FallsBackToTheAlternative
+                  - CameraOpener_OpenWithFirstFrame_PreferredFailsWhileStarting_FallsBackToTheAlternative
+                  - CameraOpener_OpenWithFirstFrame_NoAlternative_DoesNotWaitForAFrame
+
+              - id: AgentVisionCore-CameraOpener-FallbackFailureMessage
+                title: >-
+                  The CameraOpener shall, when every backend entry of a camera failed, throw one open exception that
+                  names the camera, every backend that was tried, and the reason of each, and that carries every
+                  failure.
+                justification: |
+                  When no backend works, the person or agent needs to see what each one said, for example that Media
+                  Foundation timed out while DirectShow reported a busy device, to decide whether to close another
+                  application or to choose a smaller format. One message with all of it avoids a hunt through several
+                  errors, and the attached failures keep the causes for diagnosis.
+                tests:
+                  - CameraOpener_Open_AllBackendsFail_ThrowsOneExceptionNamingEveryBackend
+                  - CameraOpener_OpenWithFirstFrame_EveryBackendSilent_ThrowsOneExceptionNamingEveryBackend

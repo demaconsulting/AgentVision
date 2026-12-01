@@ -2,7 +2,7 @@ package AgentVisionCore_CameraSession {
     private import SoftwareItemMetadata::*;
 
     part def CameraSession {
-        doc /* An open ("hot") camera: receives the frames of the device, discards the warm-up, publishes the newest frame, serves snapshots from any thread without waiting, reports statistics (open time, frames received, age of the latest frame), and stops the device when disposed. Also owns the frame, the open options, and the exception types of the Capture subsystem. */
+        doc /* An open ("hot") camera: receives the frames of the device, discards the warm-up, publishes the newest frame, serves snapshots from any thread without waiting, reports statistics (open time, frames received, age of the latest frame), and stops the device when disposed. Also owns the frame (which decodes on demand and saves itself as a picture file in one call, applying the output options), the open options, and the exception types of the Capture subsystem. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -20,4 +20,7 @@ package AgentVisionCore_CameraSession {
 
     // A frame decodes on demand into a picture of the Imaging subsystem.
     dependency CameraSessionUsesCameraImage from CameraSession to AgentVisionCore_CameraImage::CameraImage;
+
+    // A frame saves itself by applying the output options and reporting the saved picture.
+    dependency CameraSessionUsesImageOutput from CameraSession to AgentVisionCore_ImageOutput::ImageOutput;
 }

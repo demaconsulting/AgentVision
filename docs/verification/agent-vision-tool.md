@@ -10,7 +10,8 @@ each scenario:
   output. `Runner.RunSeparate` captures standard output and standard error separately, so the scenarios whose
   requirements name a channel (errors on standard error, nothing on either channel under `--silent`) assert each
   channel on its own; `Runner.Run` merges the two and is used only where the channel does not matter.
-- **In-process scenarios** (the capture-format conflict, the dark picture, and glance-then-focus) call
+- **In-process scenarios** (the capture-format conflict, the dark picture, glance-then-focus, and the one entry for each
+  physical camera, which runs `Program.Run` over fake backend entries) call
   `SnapCommand.Run` in the test process, against a real `DaemonServer` of the library over a fake camera source, through
   the real client and pipe, with the console of the test captured separately for standard output and standard error.
   They are not black-box tests of the executable: they exist because the build machines have no camera, and they
@@ -48,6 +49,8 @@ combinations. Temporary files and directories are created and cleaned up within 
 - Exit code non-zero is returned for all invalid argument combinations.
 - Results files are created at the specified paths when `--results` is used with `--validate`.
 - Silent mode (`--silent`) produces empty standard output and empty standard error.
+- The `cameras` command lists one camera for each physical device that several backends report, and `--all-backends` is
+  accepted and lists the backend entries.
 - Errors are written to standard error and not to standard output.
 - The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
   topic.
@@ -121,12 +124,34 @@ arguments; the combined output contains the tool name, the copyright notice, and
 that no command was given, and the exit code is 0. This scenario is tested by
 `AgentVisionTool_NoArguments_Invoked_DisplaysBanner`.
 
+**AgentVisionTool_Banner_CommandsPrintNoBanner**: The `cameras` command, and the `status` command under a unique
+`AGENTVISION_INSTANCE` that nobody serves, are each run as a process; the tool exits with code 0, prints an answer, and
+neither standard output nor standard error contains `AgentVision Tool version` or `Copyright`. The scenario gives the
+same result on machines with and without cameras. This scenario is tested by
+`AgentVisionTool_Banner_CommandsPrintNoBanner`.
+
+**AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner**: The tool is run as a process with `--help`, with
+`--validate`, and with no arguments; each run exits with code 0, starts its output with
+`AgentVision Tool version`, and contains the copyright line. This scenario is tested by
+`AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner`.
+
 **AgentVisionTool_Cameras_CamerasCommand_ExitsSuccessfully**: The `cameras` command is passed
 as the sole argument; the combined output contains either `No cameras found.` or
 `Cameras found:`, and the tool exits with code 0. The scenario passes on a machine with cameras
 and on a machine without any, because the result depends on the machine and finding no camera
 is not an error. This scenario is tested by
 `AgentVisionTool_Cameras_CamerasCommand_ExitsSuccessfully`.
+
+**AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice**: `Program.Run` is called in process with
+the `cameras` command over fake entries of two physical cameras of one model, each reported by DirectShow and Media
+Foundation, and a Video for Windows entry; the output has `Cameras found: 2`, `Camera 0` and `Camera 1`, the line
+`MediaFoundation (preferred), DirectShow` for each, and no legacy entry, and the exit code is 0. This scenario is tested
+by `AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice`.
+
+**AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully**: The built tool is run with `cameras --all-backends`; the
+combined output contains either `No backend entries found.` or `Backend entries found:`, and the tool exits with code 0
+on a machine with or without cameras. This scenario is tested by
+`AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully`.
 
 **AgentVisionTool_Snap_UnknownCamera_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--camera 99`
 and an output file in the temporary folder; no machine has 99 cameras, so no camera is opened. Standard error
@@ -200,6 +225,11 @@ path and the tool exits with code 0. This scenario is tested by
 flag is combined with `--results <path>.bad` (unsupported extension); the tool exits with a
 non-zero code and no file is created at the specified path. This scenario is tested by
 `AgentVisionTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero`.
+
+**AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero**: The `--validate` flag is combined with
+`--results <path>.trx` in a folder that does not exist; the tool exits with a non-zero code, says that the results file
+could not be written, and creates no folder. This scenario is tested by
+`AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero`.
 
 **AgentVisionTool_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
 sole argument; the combined output lists every root topic with its command, contains no banner, and
@@ -293,3 +323,12 @@ installed tool (`dotnet tool install`) and with `dotnet <dll>`:
    `open --camera 1 --capture-width 640 --capture-height 480` the next snap is 640x480. Opening two cameras with the
    default format on one hub may fail for the second one; the error then hints at the smaller capture format, and the
    smaller format opens both.
+
+**AgentVisionTool_Snap_SeveralOutputsAndAllCameras_ThroughTheProgram**: Over two fake cameras, `snap` with two outputs
+prints two lines and writes both files, and `snap --camera all` prints one line that names both cameras.
+**AgentVisionTool_SeveralOutputs_MisplacedAndCombinedOptions_AreRefused**: Run as a process, a cell before the first
+`--output`, and a cell with `--camera all`, exit 1 with the reason on stderr.
+**AgentVisionTool_Json_CommandsAndErrors_WriteOneObjectOnStdout**: Run as a process, `cameras --json` and
+`status --json` write one object each with `ok` true and the command, and `snap --json` without an output writes an
+error object of the kind `invalidArguments` on stdout; stderr is empty and the exit code is 0 or 1 as in text mode.
+Each scenario is tested by the test of the same name.

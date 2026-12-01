@@ -21,4 +21,5 @@ package AgentVisionTool_SnapCommand {
     dependency SnapCommandUsesDaemonEndpoint from SnapCommand to AgentVisionCore_DaemonEndpoint::DaemonEndpoint;
     dependency SnapCommandUsesCameraImage from SnapCommand to AgentVisionCore_CameraImage::CameraImage;
     dependency SnapCommandUsesContext from SnapCommand to AgentVisionTool_Context::Context;
+    dependency SnapCommandUsesJsonOutput from SnapCommand to AgentVisionTool_JsonOutput::JsonOutput;
 }

@@ -27,10 +27,17 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 /// <remarks>
 ///     <para>
 ///         <b>When to use it.</b> Use this namespace to find out which cameras exist and what they can stream, so
-///         that a program or an agent can choose one. <see cref="CameraEnumerator"/> returns every camera in a
-///         deterministic order, each as a <see cref="CameraInfo"/> with its <see cref="CameraFormat"/> list. The
-///         position of a camera in that list is its index, and the index, the <see cref="CameraInfo.Id"/>, or the
-///         <see cref="CameraInfo.Name"/> is what the <c>Capture</c> namespace accepts to open the camera.
+///         that a program or an agent can choose one. <see cref="CameraEnumerator"/> returns one
+///         <see cref="CameraInfo"/> for each physical camera in a deterministic order, each with its
+///         <see cref="CameraFormat"/> list. Windows reports one camera through several backends; they are merged
+///         into one camera that carries the preferred backend (Media Foundation, then DirectShow) and lists the others
+///         in <see cref="CameraInfo.Alternatives"/>, and the legacy Video for Windows entries, which cannot be opened,
+///         are hidden. <see cref="CameraEnumerator.EnumerateBackends"/> shows every raw entry, and
+///         <see cref="CameraEnumerator.EnumerateAll"/> returns both views from one read of the source, and
+///         <see cref="CameraEnumerator.Find(string)"/> resolves an index, a name, or the identifier of a backend entry
+///         to a camera. The position of a camera in the list is its index, and the index, the
+///         <see cref="CameraInfo.Name"/>, or the <see cref="CameraInfo.Id"/> of a backend entry is what the
+///         <c>Capture</c> namespace accepts to open the camera.
 ///         Enumerating never opens or holds a camera, so it is cheap and can be repeated whenever cameras may have
 ///         been attached or removed. Opening is a separate step: <see cref="ICameraSource.Open"/> returns a handle
 ///         that streams until it is disposed, which the <c>Capture</c> namespace manages for you.
@@ -51,26 +58,26 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///     </para>
 /// </remarks>
 /// <example>
-///     List the cameras and choose the first one that can be captured:
+///     List the cameras, then choose one by its index and see what it can stream:
 ///     <code language="csharp"><![CDATA[
 /// using DemaConsulting.AgentVision.Core.Cameras;
 ///
-/// var cameras = new CameraEnumerator().Enumerate();
-/// var choice = -1;
+/// var enumerator = new CameraEnumerator();
+/// var cameras = enumerator.Enumerate();
 /// for (var index = 0; index < cameras.Count; index++)
 /// {
-///     // The formats of a camera are ordered from the largest frame size down, so the first one is the largest.
-///     var camera = cameras[index];
-///     var best = camera.Formats.Count > 0 ? camera.Formats[0] : null;
-///     Console.WriteLine($"{index}: {camera.Name} ({camera.Backend}) {best?.Width}x{best?.Height} {best?.PixelFormat}");
-///     if (choice < 0 && best is not null)
-///     {
-///         choice = index;
-///     }
+///     // ToString shows the name, the backends that report the camera, and the number of formats.
+///     Console.WriteLine($"{index}: {cameras[index]}");
 /// }
 ///
-/// // Choose a camera by its index, its Id, or its Name when it is opened (see the Capture namespace).
-/// Console.WriteLine(choice < 0 ? "No camera can be captured." : $"Open camera {choice}.");
+/// if (cameras.Count > 0)
+/// {
+///     // Find accepts what the Capture namespace accepts: an index, a name, or the Id of a backend entry.
+///     var camera = enumerator.Find("0");
+///
+///     // The formats of a camera are ordered from the largest frame size down, so the first one is the largest.
+///     Console.WriteLine(camera.Formats.Count > 0 ? $"Camera 0 streams {camera.Formats[0]}." : "Camera 0 offers no format.");
+/// }
 /// ]]></code>
 /// </example>
 internal static class NamespaceDoc

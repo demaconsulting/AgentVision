@@ -157,6 +157,19 @@ sections:
             tests:
               - CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras
 
+          - id: AgentVisionTool-Cli-AllBackends
+            title: >-
+              The Cli subsystem shall support the `--all-backends` option of the `cameras` command to signal that every
+              backend entry is to be listed, and shall reject it with any other command.
+            justification: |
+              The listing of one entry for each physical camera hides what each capture backend reports. A user who
+              doubts the grouping asks for the raw entries with an option of the command that lists cameras, and an
+              option that does nothing with another command is a mistake that the parser must report.
+            children:
+              - AgentVisionTool-Context-AllBackendsOption
+            tests:
+              - CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries
+
           - id: AgentVisionTool-Cli-Snap
             title: The Cli subsystem shall support the `snap` command and its options.
             justification: |
@@ -220,3 +233,31 @@ sections:
               - AgentVisionTool-HelpCommand-LineWidth
             tests:
               - CliSubsystem_HelpCommand_TopicRequested_PrintsTopic
+
+          - id: AgentVisionTool-Cli-SeveralOutputs
+            title: >-
+              The Cli subsystem shall read several `--output` files with the options that follow each, the camera `all`,
+              and the camera and capture options once for the whole command.
+            justification: |
+              The argument grammar decides what a command line means, so it is checked together with the dispatch that
+              runs the snap with each output's options.
+            children:
+              - AgentVisionTool-Context-SeveralOutputs
+              - AgentVisionTool-Context-AllCameras
+            tests:
+              - CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs
+
+          - id: AgentVisionTool-Cli-Json
+            title: >-
+              The Cli subsystem shall read `--json` for the commands that take it, write the result and the failures of
+              a command as one JSON object on standard output, and report even a mistake in the arguments that way.
+            justification: |
+              The object is the interface of a program that drives the tool, so it must be written the same way by
+              every command and also when the arguments cannot be read.
+            children:
+              - AgentVisionTool-Context-Json
+              - AgentVisionTool-JsonOutput-Schema
+              - AgentVisionTool-Program-JsonErrors
+            tests:
+              - CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs
+              - CliSubsystem_JsonCamerasAndParseError_ContextAndProgram_WriteOneObjectEach

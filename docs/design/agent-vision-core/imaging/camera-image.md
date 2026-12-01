@@ -15,7 +15,8 @@ calls the operations of this unit; the drawing itself is done by `GridOverlay`.
 #### Data Model
 
 - **surface** (private): CanvasNet's pixel surface; null after disposal.
-- **Width** and **Height** (read-only): the size, read when the image is created.
+- **Width** and **Height** (read-only): the size, read when the image is created. They are metadata and stay readable
+  after the image is disposed.
 - **CropRectangle** (readonly record struct): `X`, `Y`, `Width`, `Height`; not validated on construction, because
   validity depends on the picture it is applied to; its text form is `x,y,width,height`.
 - **ImageFileFormat** (enum): the three file formats.
@@ -73,7 +74,8 @@ overwritten. The extension is checked before the file is created.
 Encoding choices: PNG without alpha channel, JPEG at quality 90, BMP with 24 bits per pixel; camera pictures are
 opaque, so nothing is lost and the files are smaller.
 
-**Dispose**: Releases the pixels; repeated calls do nothing; any other member then throws `ObjectDisposedException`.
+**Dispose**: Releases the pixels; repeated calls do nothing; any other operation on the pixels then throws
+`ObjectDisposedException` (`Width` and `Height` remain readable).
 
 #### Error Handling
 
@@ -85,7 +87,7 @@ an undefined format value gives `ArgumentOutOfRangeException`; neither writes an
 `ArgumentNullException`.
 File system failures (`DirectoryNotFoundException`, other `IOException`, `UnauthorizedAccessException`) propagate
 unchanged. `InvalidDataException` comes from `Decode`. A disposed image gives `ObjectDisposedException` from every
-member except `Dispose`.
+operation on the pixels (everything except `Dispose`, `Width`, and `Height`).
 
 #### Dependencies
 

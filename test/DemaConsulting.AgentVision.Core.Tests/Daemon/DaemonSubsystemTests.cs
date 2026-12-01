@@ -60,9 +60,9 @@ public class DaemonSubsystemTests
 
         // Assert: the camera was opened by the open only, the cold snap opened the other, and both are hot
         Assert.False(opened.AlreadyOpen);
-        Assert.All(snaps, snap => Assert.False(snap.OpenedNow));
-        Assert.All(snaps, snap => Assert.Equal((64, 48), (snap.Width, snap.Height)));
-        Assert.True(cold.OpenedNow);
+        Assert.All(snaps, snap => Assert.False(snap.Frames[0].OpenedNow));
+        Assert.All(snaps, snap => Assert.Equal((64, 48), (snap.Outputs[0].Width, snap.Outputs[0].Height)));
+        Assert.True(cold.Frames[0].OpenedNow);
         Assert.Equal(2, daemon.Source.Devices.Count);
         Assert.Equal(2, status.Cameras.Count);
         Assert.Equal(6, Directory.GetFiles(folder.Path).Length);
@@ -99,8 +99,8 @@ public class DaemonSubsystemTests
         var hotPath = folder.File("hot" + extension);
 
         // Act: take the picture both ways
-        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Output = output, Options = TestCameras.QuickOptions() });
-        var hot = daemon.Client.Snap(new SnapRequest("0", hotPath) { Output = output, Options = TestCameras.QuickOptions() });
+        var cold = snapper.Snap(new SnapRequest("0", coldPath, output) { Options = TestCameras.QuickOptions() }).Outputs[0];
+        var hot = daemon.Client.Snap(new SnapRequest("0", hotPath, output) { Options = TestCameras.QuickOptions() }).Outputs[0];
 
         // Assert: same picture size, same frame size, same region, and the same bytes
         Assert.Equal((cold.Width, cold.Height), (hot.Width, hot.Height));
@@ -124,12 +124,12 @@ public class DaemonSubsystemTests
         var crop = new CropRectangle(8, 4, 20, 16);
 
         // Act: snap the same crop as PNG and JPEG
-        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png")) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() });
-        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg")) { Output = TestCameras.CropOutput(crop) });
+        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png"), TestCameras.CropOutput(crop)) { Options = TestCameras.QuickOptions() });
+        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg"), TestCameras.CropOutput(crop)));
 
         // Assert: both files have the size of the crop
-        using var savedPng = PngCodec.Load(png.OutputPath);
-        using var savedJpeg = JpegCodec.Load(jpeg.OutputPath);
+        using var savedPng = PngCodec.Load(png.Outputs[0].Path);
+        using var savedJpeg = JpegCodec.Load(jpeg.Outputs[0].Path);
         Assert.Equal((20, 16), (savedPng.Width, savedPng.Height));
         Assert.Equal((20, 16), (savedJpeg.Width, savedJpeg.Height));
     }
@@ -155,9 +155,75 @@ public class DaemonSubsystemTests
 
         // Assert: only Beta was hot, Beta did not reopen, Alpha did, and three devices were opened in all
         Assert.Equal("Fake:b", Assert.Single(statusAfterClose.Cameras).Camera.Id);
-        Assert.False(beta.OpenedNow);
-        Assert.True(alpha.OpenedNow);
+        Assert.False(beta.Frames[0].OpenedNow);
+        Assert.True(alpha.Frames[0].OpenedNow);
         Assert.Equal(3, daemon.Source.Devices.Count);
+    }
+
+    /// <summary>
+    ///     Test that a camera that two backends report is one hot camera: the index and the name reach it, and a request
+    ///     for the other backend entry is refused without a second open.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera()
+    {
+        // Arrange: a daemon over one camera that Media Foundation and DirectShow both report
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        CameraFormat[] formats = [new(TestCameras.FrameWidth, TestCameras.FrameHeight, "JPEG", 30)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+        await using var daemon = TestDaemon.Start(source);
+
+        // Act: open the camera by index, ask for it by name, and ask for the other backend entry
+        var byIndex = daemon.Client.Open("0", TestCameras.QuickOptions());
+        var byName = daemon.Client.Open("desk webcam", TestCameras.QuickOptions());
+        var refused = Assert.Throws<DaemonRequestException>(
+            () => daemon.Client.Open("DirectShow:desk", TestCameras.QuickOptions()));
+        var status = daemon.Client.GetStatus();
+
+        // Assert: one device runs through the preferred backend, the name reached it, and the other entry was refused
+        Assert.False(byIndex.AlreadyOpen);
+        Assert.True(byName.AlreadyOpen);
+        Assert.Single(source.Devices);
+        Assert.Equal("MediaFoundation:desk", Assert.Single(status.Cameras).Camera.Id);
+        Assert.Contains("MediaFoundation", refused.Message);
+        Assert.Contains("index or name", refused.Message);
+    }
+
+    /// <summary>
+    ///     Test that a daemon keeps the other backend of a camera hot when the preferred backend does not open, and that
+    ///     the status shows the backend that runs.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot()
+    {
+        // Arrange: a daemon over one camera that two backends report, where Media Foundation fails to open
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        await using var daemon = TestDaemon.Start(source);
+
+        // Act: open the camera by index, ask for it by name, and read the status
+        var byIndex = daemon.Client.Open("0", TestCameras.QuickOptions());
+        var byName = daemon.Client.Open("desk webcam", TestCameras.QuickOptions());
+        var status = daemon.Client.GetStatus();
+
+        // Assert: one DirectShow device is hot, the name reached it, and the status names the backend that runs
+        Assert.False(byIndex.AlreadyOpen);
+        Assert.True(byName.AlreadyOpen);
+        Assert.Single(source.Devices);
+        Assert.Equal("DirectShow:desk", Assert.Single(status.Cameras).Camera.Id);
     }
 
     /// <summary>
@@ -171,12 +237,12 @@ public class DaemonSubsystemTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
 
         // Act: send a hand-written status request
-        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"status\"}");
+        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":3,\"cmd\":\"status\"}");
 
         // Assert: one line of JSON, with the envelope and a status payload
         Assert.NotNull(answer);
         Assert.DoesNotContain('\n', answer);
-        Assert.StartsWith("{\"v\":2,\"ok\":true,", answer, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":3,\"ok\":true,", answer, StringComparison.Ordinal);
         Assert.Contains("\"status\":{", answer, StringComparison.Ordinal);
         Assert.Contains("\"cameras\":[]", answer, StringComparison.Ordinal);
     }
@@ -195,7 +261,7 @@ public class DaemonSubsystemTests
         // Act: send text that is not JSON, JSON that is not a request, an object without a command, and the long line
         var notJson = await RawPipe.ExchangeAsync(daemon.Endpoint, "this is not json");
         var notRequest = await RawPipe.ExchangeAsync(daemon.Endpoint, "[1,2,3]");
-        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2}");
+        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":3}");
         var tooLong = await RawPipe.ExchangeBytesAsync(daemon.Endpoint, oversize);
 
         // Assert: each answer is one line with the envelope and an invalid-request error, and the daemon still answers
@@ -203,7 +269,7 @@ public class DaemonSubsystemTests
         {
             Assert.NotNull(answer);
             Assert.DoesNotContain('\n', answer);
-            Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"invalidRequest\"", answer, StringComparison.Ordinal);
+            Assert.StartsWith("{\"v\":3,\"ok\":false,\"error\":{\"kind\":\"invalidRequest\"", answer, StringComparison.Ordinal);
         }
 
         Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
@@ -285,9 +351,8 @@ public class DaemonSubsystemTests
                 () =>
                 {
                     start.Wait(Patience);
-                    return daemon.Client.Snap(new SnapRequest(index % 2 == 0 ? "Alpha" : "Beta", folder.File($"s{index}.jpg"))
+                    return daemon.Client.Snap(new SnapRequest(index % 2 == 0 ? "Alpha" : "Beta", folder.File($"s{index}.jpg"), TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)))
                     {
-                        Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)),
                         Options = TestCameras.QuickOptions()
                     });
                 },
@@ -301,7 +366,7 @@ public class DaemonSubsystemTests
         var results = await Task.WhenAll(snaps).WaitAsync(Patience, TestContext.Current.CancellationToken);
 
         // Assert: every snap produced a 32x24 picture, each camera was opened once, and the two opens overlapped
-        Assert.All(results, result => Assert.Equal((32, 24), (result.Width, result.Height)));
+        Assert.All(results, result => Assert.Equal((32, 24), (result.Outputs[0].Width, result.Outputs[0].Height)));
         Assert.Equal(24, Directory.GetFiles(folder.Path).Length);
         Assert.Equal(2, daemon.Source.Devices.Count);
         Assert.Equal(2, overlaps.Count);
@@ -327,10 +392,10 @@ public class DaemonSubsystemTests
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("7", folder.File("a.png")))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", Path.Combine(folder.Path, "no", "a.png")))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.gif")))),
-            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Output = TestCameras.CropOutput(new CropRectangle(50, 40, 30, 30)) })),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png"), TestCameras.CropOutput(new CropRectangle(50, 40, 30, 30))))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Close("Fake Camera 2"))
         };
-        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"dance\"}");
+        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":3,\"cmd\":\"dance\"}");
         var statusAfter = daemon.Client.GetStatus();
 
         // Assert: each failure has its kind, the daemon answers, and the camera is still hot
@@ -466,18 +531,18 @@ public class DaemonSubsystemTests
         daemon.Client.Open("0", TestCameras.QuickOptions());
         var output = folder.File("a.png").Replace("\\", "\\\\", StringComparison.Ordinal);
 
-        // Act: snap with the captureWidth and captureHeight members of protocol version 2, and with the width and
+        // Act: snap with the captureWidth and captureHeight members of protocol version 3, and with the width and
         // height members of version 1 (which the daemon refuses as another version)
         var conflict = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(
             daemon.Endpoint,
-            $"{{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\",\"captureWidth\":32,\"captureHeight\":24}}"))!);
+            $"{{\"v\":3,\"cmd\":\"snap\",\"camera\":\"0\",\"outputs\":[{{\"path\":\"{output}\"}}],\"captureWidth\":32,\"captureHeight\":24}}"))!);
         var old = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(
             daemon.Endpoint,
             $"{{\"v\":1,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\",\"width\":32,\"height\":24}}"))!);
 
-        // Assert: the version 2 snap succeeds with both formats named; the version 1 snap is refused
+        // Assert: the version 3 snap succeeds with both formats named; the version 1 snap is refused
         Assert.True(conflict.Ok);
-        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflict.Snap!.Camera.Format);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflict.Snap!.Frames[0].Camera.Format);
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), conflict.Snap.RequestedFormat);
         Assert.Equal(DaemonErrorKind.ProtocolVersion, old.Error!.ErrorKind);
         Assert.Single(daemon.Source.Devices);
@@ -499,13 +564,13 @@ public class DaemonSubsystemTests
         // Act: snap with a hand-written line
         var line = (await RawPipe.ExchangeAsync(
             daemon.Endpoint,
-            $"{{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\"}}"))!;
+            $"{{\"v\":3,\"cmd\":\"snap\",\"camera\":\"0\",\"outputs\":[{{\"path\":\"{output}\"}}]}}"))!;
         var answer = DaemonProtocol.ParseResponse(line);
 
         // Assert: the member is on the wire, and the picture is very dark
         Assert.Contains("\"meanBrightness\":", line, StringComparison.Ordinal);
         Assert.True(answer.Ok);
-        Assert.True(CameraImage.IsDark(answer.Snap!.MeanBrightness));
+        Assert.True(CameraImage.IsDark(answer.Snap!.Outputs[0].MeanBrightness));
         Assert.True(File.Exists(folder.File("dark.png")));
     }
 }

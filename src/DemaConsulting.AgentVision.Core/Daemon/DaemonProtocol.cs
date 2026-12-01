@@ -23,6 +23,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 
@@ -57,60 +58,16 @@ internal sealed record DaemonRequest
     public string? Camera { get; init; }
 
     /// <summary>
-    ///     Gets the absolute path of the picture file for <c>snap</c>.
+    ///     Gets the files to write for <c>snap</c>, each with its own region, scale, and grid, all made from one frame.
     /// </summary>
-    public string? Output { get; init; }
-
-    /// <summary>
-    ///     Gets the region of the picture to keep, in pixels, for <c>snap</c>, or <see langword="null"/> for none.
-    /// </summary>
-    /// <remarks>
-    ///     <see cref="Crop"/>, <see cref="Region"/>, and <see cref="Cells"/> are alternative ways to name the region:
-    ///     at most one may be given.
-    /// </remarks>
-    public CropRectangle? Crop { get; init; }
-
-    /// <summary>
-    ///     Gets the region of the picture to keep, as fractions of the frame, for <c>snap</c>, or
-    ///     <see langword="null"/> for none.
-    /// </summary>
-    public DaemonFractionRegion? Region { get; init; }
-
-    /// <summary>
-    ///     Gets the region of the picture to keep, as grid cells such as <c>C3</c> or <c>C3:D4</c>, for <c>snap</c>,
-    ///     or <see langword="null"/> for none.
-    /// </summary>
-    public string? Cells { get; init; }
-
-    /// <summary>
-    ///     Gets the longest side in pixels that the picture is scaled down to for <c>snap</c>, or
-    ///     <see langword="null"/> for no limit. Exclusive with <see cref="Scale"/>.
-    /// </summary>
-    public int? MaxSize { get; init; }
-
-    /// <summary>
-    ///     Gets the factor, above 0 and at most 1, by which the picture is scaled for <c>snap</c>, or
-    ///     <see langword="null"/> for none. Exclusive with <see cref="MaxSize"/>.
-    /// </summary>
-    public double? Scale { get; init; }
-
-    /// <summary>
-    ///     Gets a value that says that <c>snap</c> draws the grid and the cell names over the picture.
-    /// </summary>
-    public bool? Grid { get; init; }
-
-    /// <summary>
-    ///     Gets the size of the grid as <c>CxR</c> text such as <c>8x6</c> for <c>snap</c>, or
-    ///     <see langword="null"/> for the default grid.
-    /// </summary>
-    public string? GridSize { get; init; }
+    public IReadOnlyList<DaemonOutputRequest>? Outputs { get; init; }
 
     /// <summary>
     ///     Gets the requested capture width for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
     /// </summary>
     /// <remarks>
     ///     The capture format is decided when the camera is opened; the request has no effect on a camera that is
-    ///     already open (a <c>snap</c> then reports the conflict in <see cref="DaemonSnapResult.RequestedFormat"/>).
+    ///     already open (a <c>snap</c> then reports the conflict in <see cref="SnapResult.RequestedFormat"/>).
     /// </remarks>
     public int? CaptureWidth { get; init; }
 
@@ -135,6 +92,40 @@ internal sealed record DaemonRequest
     ///     Gets a value that says that <c>close</c> applies to every open camera.
     /// </summary>
     public bool? All { get; init; }
+}
+
+/// <summary>
+///     One file of a <c>snap</c> request: the absolute path and the options for this file.
+/// </summary>
+/// <remarks>
+///     <see cref="Crop"/>, <see cref="Region"/>, and <see cref="Cells"/> are alternative ways to name the region (at
+///     most one); <see cref="MaxSize"/> and <see cref="Scale"/> are alternative ways to scale (at most one).
+/// </remarks>
+internal sealed record DaemonOutputRequest
+{
+    /// <summary>Gets the absolute path of the picture file.</summary>
+    public string? Path { get; init; }
+
+    /// <summary>Gets the region to keep, in pixels, or <see langword="null"/> for none.</summary>
+    public CropRectangle? Crop { get; init; }
+
+    /// <summary>Gets the region to keep, as fractions of the frame, or <see langword="null"/> for none.</summary>
+    public DaemonFractionRegion? Region { get; init; }
+
+    /// <summary>Gets the region to keep, as grid cells such as <c>C3</c> or <c>C3:D4</c>, or <see langword="null"/> for none.</summary>
+    public string? Cells { get; init; }
+
+    /// <summary>Gets the longest side in pixels that the picture is scaled down to, or <see langword="null"/> for no limit.</summary>
+    public int? MaxSize { get; init; }
+
+    /// <summary>Gets the factor, above 0 and at most 1, by which the picture is scaled, or <see langword="null"/> for none.</summary>
+    public double? Scale { get; init; }
+
+    /// <summary>Gets a value that says that the grid and the cell names are drawn over the picture.</summary>
+    public bool? Grid { get; init; }
+
+    /// <summary>Gets the size of the grid as <c>CxR</c> text such as <c>8x6</c>, or <see langword="null"/> for the default grid.</summary>
+    public string? GridSize { get; init; }
 }
 
 /// <summary>
@@ -230,7 +221,7 @@ internal sealed record DaemonResponse
     public DaemonCloseResult? Close { get; init; }
 
     /// <summary>Gets the answer to <c>snap</c>.</summary>
-    public DaemonSnapResult? Snap { get; init; }
+    public SnapResult? Snap { get; init; }
 
     /// <summary>
     ///     Creates a failure response.
@@ -268,15 +259,18 @@ internal static class DaemonProtocol
     ///     The version of the protocol that this library speaks.
     /// </summary>
     /// <remarks>
-    ///     Version 2 renamed the request members <c>width</c> and <c>height</c> to <c>captureWidth</c> and
-    ///     <c>captureHeight</c> (the capture format is an open-time decision), added the output members <c>region</c>,
-    ///     <c>cells</c>, <c>maxSize</c>, <c>scale</c>, <c>grid</c>, and <c>gridSize</c> next to <c>crop</c> to the
-    ///     request of <c>snap</c>, and added <c>sourceWidth</c>, <c>sourceHeight</c>, <c>region</c>,
-    ///     <c>meanBrightness</c> (0 to 1, the brightness of the saved picture), and
-    ///     <c>requestedFormat</c> to its answer. A daemon and a client of different versions refuse each other with a
-    ///     message that says to stop and start the daemon.
+    ///     Version 3 replaced the single output of <c>snap</c> (the request members <c>output</c>, <c>crop</c>,
+    ///     <c>region</c>, <c>cells</c>, <c>maxSize</c>, <c>scale</c>, <c>grid</c>, and <c>gridSize</c>) by a list
+    ///     <c>outputs</c> of files that carry those members each, all made from one frame, allowed the camera
+    ///     <c>all</c> (one composed picture of every open camera), and changed the answer to <c>outputs</c>
+    ///     (<c>path</c>, <c>width</c>, <c>height</c>, <c>meanBrightness</c>, and for one frame <c>region</c>,
+    ///     <c>sourceWidth</c>, and <c>sourceHeight</c>), <c>frames</c> (camera, size, <c>sequence</c>,
+    ///     <c>capturedAt</c>, <c>openedNow</c>), and <c>requestedFormat</c>. Version 2 renamed the request members
+    ///     <c>width</c> and <c>height</c> to <c>captureWidth</c> and
+    ///     <c>captureHeight</c> (the capture format is an open-time decision). A daemon and a client of different
+    ///     versions refuse each other with a message that says to stop and start the daemon.
     /// </remarks>
-    public const int ProtocolVersion = 2;
+    public const int ProtocolVersion = 3;
 
     /// <summary>
     ///     The longest line, in bytes without the line feed, that is read or written.
@@ -384,14 +378,14 @@ internal static class DaemonProtocol
                 throw new DaemonProtocolException("The request must be a JSON object.");
             }
 
-            if (!root.TryGetProperty("v", out var versionElement)
+            if (!TryGetMember(root, "v", out var versionElement)
                 || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out var version))
             {
                 throw new DaemonProtocolException("The request has no numeric protocol version 'v'.");
             }
 
-            if (!root.TryGetProperty("cmd", out var commandElement)
+            if (!TryGetMember(root, "cmd", out var commandElement)
                 || commandElement.ValueKind != JsonValueKind.String
                 || string.IsNullOrEmpty(commandElement.GetString()))
             {
@@ -441,14 +435,14 @@ internal static class DaemonProtocol
                 throw new DaemonProtocolException("The daemon sent a response that is not a JSON object.");
             }
 
-            if (!root.TryGetProperty("v", out var versionElement)
+            if (!TryGetMember(root, "v", out var versionElement)
                 || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out _))
             {
                 throw new DaemonProtocolException("The daemon sent a response without a numeric protocol version 'v'.");
             }
 
-            if (!root.TryGetProperty("ok", out var okElement)
+            if (!TryGetMember(root, "ok", out var okElement)
                 || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
                 throw new DaemonProtocolException("The daemon sent a response without the boolean 'ok'.");
@@ -496,10 +490,10 @@ internal static class DaemonProtocol
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("v", out var versionElement)
+                || !TryGetMember(root, "v", out var versionElement)
                 || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out version)
-                || !root.TryGetProperty("ok", out var okElement)
+                || !TryGetMember(root, "ok", out var okElement)
                 || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
                 return false;
@@ -512,6 +506,33 @@ internal static class DaemonProtocol
         {
             return false;
         }
+    }
+
+    /// <summary>
+    ///     Finds a member of an envelope object by name, ignoring letter case like the serializer does.
+    /// </summary>
+    /// <param name="root">The JSON object.</param>
+    /// <param name="name">The wire name of the member (lower case).</param>
+    /// <param name="value">The value of the member, when found.</param>
+    /// <returns><see langword="true"/> when the object has the member in any letter case.</returns>
+    /// <remarks>
+    ///     The envelope is inspected by hand (it must be readable for any version), while the payload is read by the
+    ///     serializer, whose options ignore the case of names. Both use the same rule, so a line is never accepted by
+    ///     one and refused by the other. An exact match wins over a match in another case.
+    /// </remarks>
+    private static bool TryGetMember(JsonElement root, string name, out JsonElement value)
+    {
+        if (root.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        var match = root.EnumerateObject()
+            .Where(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            .Select(property => (JsonElement?)property.Value)
+            .FirstOrDefault();
+        value = match ?? default;
+        return match != null;
     }
 
     /// <summary>

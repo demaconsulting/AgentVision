@@ -114,10 +114,10 @@ public sealed class DaemonHardwareSmokeTests : IDisposable
             var closed = client.CloseAll();
 
             // Assert: both pictures exist, the first opened the camera, the second did not, and the second was faster
-            Assert.True(new FileInfo(first.OutputPath).Length > 0);
-            Assert.True(new FileInfo(second.OutputPath).Length > 0);
-            Assert.True(first.OpenedNow);
-            Assert.False(second.OpenedNow);
+            Assert.True(new FileInfo(first.Outputs[0].Path).Length > 0);
+            Assert.True(new FileInfo(second.Outputs[0].Path).Length > 0);
+            Assert.True(first.Frames[0].OpenedNow);
+            Assert.False(second.Frames[0].OpenedNow);
             Assert.Single(closed.Closed);
             Assert.True(
                 secondTime < firstTime,

@@ -113,39 +113,28 @@ internal static class SnapCommand
         try
         {
             // Route to the daemon when one runs; otherwise take the picture in this process
+            SnapResult result;
             if (endpoint != null && endpoint.IsDaemonLockHeld())
             {
-                var absolute = request with { OutputPath = Path.GetFullPath(request.OutputPath) };
-                var daemonResult = new DaemonClient(endpoint).Snap(absolute);
-                context.WriteLine(DescribeSaved(
-                    request.OutputPath,
-                    daemonResult.Width,
-                    daemonResult.Height,
-                    daemonResult.Camera.Name,
-                    daemonResult.SourceWidth,
-                    daemonResult.SourceHeight,
-                    daemonResult.Region));
-
-                // The camera was hot in another format than the request names: the picture is taken, but say so
-                if (daemonResult.RequestedFormat is { } wanted)
+                // The daemon runs in another directory: it gets absolute paths, and the result keeps the typed ones
+                var absolute = new SnapRequest(
+                    request.Camera,
+                    request.Outputs.Select(output => output with { Path = Path.GetFullPath(output.Path) }).ToList())
                 {
-                    context.WriteWarning(DescribeConflict(context, request.Camera, daemonResult, wanted));
-                }
-
-                WarnWhenDark(context, daemonResult.MeanBrightness);
-                return;
+                    Options = request.Options
+                };
+                var daemonResult = new DaemonClient(endpoint).Snap(absolute);
+                result = daemonResult with
+                {
+                    Outputs = daemonResult.Outputs.Select((saved, index) => saved with { Path = request.Outputs[index].Path }).ToList()
+                };
+            }
+            else
+            {
+                result = snapper.Snap(request);
             }
 
-            var result = snapper.Snap(request);
-            context.WriteLine(DescribeSaved(
-                result.OutputPath,
-                result.Width,
-                result.Height,
-                result.Camera.Name,
-                result.SourceWidth,
-                result.SourceHeight,
-                result.Region));
-            WarnWhenDark(context, result.MeanBrightness);
+            Report(context, request, result);
         }
         catch (Exception ex) when (ex is CameraException
                                        or DaemonException
@@ -154,58 +143,121 @@ internal static class SnapCommand
                                        or UnauthorizedAccessException
                                        or InvalidDataException)
         {
-            context.WriteError($"Error: {WithOpenHint(context, ex, Describe(ex))}");
+            context.ReportError(JsonOutput.ErrorKind(ex), WithOpenHint(context, ex, Describe(ex)));
         }
     }
 
     /// <summary>
-    ///     Writes the one result line of a snap, which is the same for both routes.
+    ///     Reports the result of a snap: one line per output, or one JSON object, and the warnings.
     /// </summary>
-    /// <param name="path">The output path as the user typed it.</param>
-    /// <param name="width">The width of the saved picture in pixels.</param>
-    /// <param name="height">The height of the saved picture in pixels.</param>
-    /// <param name="camera">The name of the camera.</param>
-    /// <param name="sourceWidth">The width of the full frame in pixels.</param>
-    /// <param name="sourceHeight">The height of the full frame in pixels.</param>
-    /// <param name="region">The region of the full frame that the picture shows, in full-frame pixels.</param>
-    /// <returns>
-    ///     For example <c>Saved f.png (640x360) from Webcam; frame 1920x1080, region 0,0,1920,1080</c>. The region is
-    ///     written the way <c>--crop</c> takes it, so that it can be fed back to reproduce the picture.
-    /// </returns>
-    private static string DescribeSaved(
-        string path,
-        int width,
-        int height,
-        string camera,
-        int sourceWidth,
-        int sourceHeight,
-        CropRectangle region) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"Saved {path} ({width}x{height}) from {camera}; frame {sourceWidth}x{sourceHeight}, region {region}");
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="request">The request, for the camera as the user named it.</param>
+    /// <param name="result">The result of either route.</param>
+    private static void Report(Context context, SnapRequest request, SnapResult result)
+    {
+        if (context.Json)
+        {
+            // The warnings travel inside the JSON object, which is written last
+            AddWarnings(context, request, result);
+            var cameras = new System.Text.Json.Nodes.JsonArray();
+            foreach (var frame in result.Frames)
+            {
+                cameras.Add(JsonOutput.SnapCamera(frame));
+            }
+
+            var outputs = new System.Text.Json.Nodes.JsonArray();
+            foreach (var saved in result.Outputs)
+            {
+                outputs.Add(JsonOutput.SnapOutput(saved));
+            }
+
+            context.WriteJsonResult(new System.Text.Json.Nodes.JsonObject { ["cameras"] = cameras, ["outputs"] = outputs });
+            return;
+        }
+
+        // The result lines come first and the warnings after them, so that a reader sees what was saved before what to check
+        foreach (var saved in result.Outputs)
+        {
+            context.WriteLine(DescribeSaved(saved, result.Frames));
+        }
+
+        AddWarnings(context, request, result);
+    }
 
     /// <summary>
-    ///     Writes the warning about a very dark picture, for both routes of <c>snap</c>.
+    ///     Reports the warnings of a snap: a capture format conflict and every very dark picture.
+    /// </summary>
+    /// <param name="context">The context that receives the warnings.</param>
+    /// <param name="request">The request, for the camera as the user named it.</param>
+    /// <param name="result">The result of either route.</param>
+    private static void AddWarnings(Context context, SnapRequest request, SnapResult result)
+    {
+        // The camera was hot in another format than the request names: the picture is taken, but say so
+        if (result.RequestedFormat is { } wanted)
+        {
+            context.AddWarning("captureFormatConflict", DescribeConflict(context, request.Camera, result.Frames[0].Camera.Format, wanted));
+        }
+
+        // A very dark picture is saved all the same, and each one says so
+        foreach (var saved in result.Outputs)
+        {
+            WarnWhenDark(context, saved, result.Outputs.Count > 1);
+        }
+    }
+
+    /// <summary>
+    ///     Writes the one result line of an output, which is the same for both routes.
+    /// </summary>
+    /// <param name="saved">The saved file, with the path as the user typed it.</param>
+    /// <param name="frames">The frames that the files were made from.</param>
+    /// <returns>
+    ///     For example <c>Saved f.png (640x360) from Webcam; frame 1920x1080, region 0,0,1920,1080</c>. The region is
+    ///     written the way <c>--crop</c> takes it, so that it can be fed back to reproduce the picture. A picture
+    ///     that composes several cameras names them: <c>Saved room.png (1280x720) from 2 cameras (0: A, 1: B)</c>. When
+    ///     the snap had to open a camera (so it was slow), the line ends with <c>; camera opened for this snap</c>.
+    /// </returns>
+    private static string DescribeSaved(SavedImageInfo saved, IReadOnlyList<SnapFrame> frames)
+    {
+        var opened = frames.Any(frame => frame.OpenedNow) ? "; camera opened for this snap" : string.Empty;
+        if (saved.Region is not { } region)
+        {
+            var names = string.Join(", ", frames.Select(frame => $"{frame.Camera.Index?.ToString(CultureInfo.InvariantCulture) ?? "?"}: {frame.Camera.Name}"));
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {frames.Count} {(frames.Count == 1 ? "camera" : "cameras")} ({names}){opened}");
+        }
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {frames[0].Camera.Name}; frame {saved.SourceWidth}x{saved.SourceHeight}, region {region}{opened}");
+    }
+
+    /// <summary>
+    ///     Reports the warning about a very dark picture, for both routes of <c>snap</c>.
     /// </summary>
     /// <param name="context">The context that receives the warning.</param>
-    /// <param name="meanBrightness">The mean brightness of the saved picture from 0 to 1, as the library measured it.</param>
+    /// <param name="saved">The saved file, whose mean brightness from 0 to 1 the library measured.</param>
+    /// <param name="named">Whether the message names the file, which it does when several files were written.</param>
     /// <remarks>
     ///     The library decides what is very dark (<see cref="CameraImage.IsDark(double)"/>); this unit only words the
     ///     warning. The picture was saved, so the exit code stays 0. The text reads, for example,
     ///     <c>Warning: The saved picture is very dark (mean brightness 2% of full scale). Check the lighting, a
     ///     privacy shutter, or the lens cover, then snap again.</c>
     /// </remarks>
-    private static void WarnWhenDark(Context context, double meanBrightness)
+    private static void WarnWhenDark(Context context, SavedImageInfo saved, bool named)
     {
-        if (!CameraImage.IsDark(meanBrightness))
+        if (!saved.IsDark)
         {
             return;
         }
 
-        var percent = (meanBrightness * 100).ToString("0.#", CultureInfo.InvariantCulture);
-        context.WriteWarning(
-            $"The saved picture is very dark (mean brightness {percent}% of full scale). " +
-            "Check the lighting, a privacy shutter, or the lens cover, then snap again.");
+        var percent = (saved.MeanBrightness * 100).ToString("0.#", CultureInfo.InvariantCulture);
+        var picture = named ? $"The saved picture {saved.Path}" : "The saved picture";
+        context.AddWarning(
+            "darkPicture",
+            $"{picture} is very dark (mean brightness {percent}% of full scale). " +
+            "Check the lighting, a privacy shutter, or the lens cover, then snap again.",
+            saved.Path);
     }
 
     /// <summary>
@@ -241,15 +293,14 @@ internal static class SnapCommand
     /// </summary>
     /// <param name="context">The context with the capture options as the user gave them.</param>
     /// <param name="camera">The camera as the user named it.</param>
-    /// <param name="result">The answer of the daemon, whose camera carries the open format.</param>
+    /// <param name="open">The format that the camera is open in.</param>
     /// <param name="wanted">The format that the capture options would have selected.</param>
     /// <returns>The warning text, which names the open format and how to change it.</returns>
-    private static string DescribeConflict(Context context, string camera, DaemonSnapResult result, CameraFormat wanted)
+    private static string DescribeConflict(Context context, string camera, CameraFormat open, CameraFormat wanted)
     {
-        var open = DescribeFormat(result.Camera.Format);
         var typed = QuoteArgument(camera);
         return $"Camera {camera} is already open in {open}, so the capture options of this snap were ignored " +
-               $"(they select {DescribeFormat(wanted)}); the picture was taken in the open format. The capture format " +
+               $"(they select {wanted}); the picture was taken in the open format. The capture format " +
                $"is decided when a camera is opened: run 'agentvision close --camera {typed}', then " +
                $"'agentvision open --camera {typed}{DescribeCaptureOptions(context)}'.";
     }
@@ -297,17 +348,6 @@ internal static class SnapCommand
     }
 
     /// <summary>
-    ///     Describes a capture format for a message.
-    /// </summary>
-    /// <param name="format">The format.</param>
-    /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
-    internal static string DescribeFormat(CameraFormat format)
-    {
-        var rate = format.FramesPerSecond.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"{format.Width}x{format.Height} {format.PixelFormat} {rate} fps";
-    }
-
-    /// <summary>
     ///     Maps the options of the context to a request of the library.
     /// </summary>
     /// <param name="context">The context with the options.</param>
@@ -317,10 +357,12 @@ internal static class SnapCommand
     {
         var camera = context.Camera
                      ?? throw new InvalidOperationException("The 'snap' command requires --camera <index|id|name>");
-        var output = context.OutputFile
-                     ?? throw new InvalidOperationException("The 'snap' command requires --output <file>");
+        if (context.Outputs.Count == 0)
+        {
+            throw new InvalidOperationException("The 'snap' command requires --output <file>");
+        }
 
-        return new SnapRequest(camera, output) { Output = context.Output, Options = BuildOpenOptions(context) };
+        return new SnapRequest(camera, context.Outputs) { Options = BuildOpenOptions(context) };
     }
 
     /// <summary>

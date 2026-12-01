@@ -23,6 +23,7 @@ input-files:
   - docs/design/agent-vision-core.md
   - docs/design/agent-vision-core/cameras.md
   - docs/design/agent-vision-core/cameras/camera-enumerator.md
+  - docs/design/agent-vision-core/cameras/camera-grouper.md
   - docs/design/agent-vision-core/cameras/flash-cap-camera-source.md
   - docs/design/agent-vision-core/cameras/flash-cap-camera-device.md
   - docs/design/agent-vision-core/capture.md
@@ -43,6 +44,7 @@ input-files:
   - docs/design/agent-vision-core/imaging/image-grid.md
   - docs/design/agent-vision-core/imaging/image-output.md
   - docs/design/agent-vision-core/imaging/grid-overlay.md
+  - docs/design/agent-vision-core/imaging/image-montage.md
   - docs/design/agent-vision-tool.md
   - docs/design/agent-vision-tool/program.md
   - docs/design/agent-vision-tool/cameras-command.md
@@ -53,6 +55,7 @@ input-files:
   - docs/design/agent-vision-tool/daemon-commands/daemon-control-commands.md
   - docs/design/agent-vision-tool/cli.md
   - docs/design/agent-vision-tool/cli/context.md
+  - docs/design/agent-vision-tool/cli/json-output.md
   - docs/design/agent-vision-tool/cli/help-command.md
   - docs/design/agent-vision-tool/self-test.md
   - docs/design/agent-vision-tool/self-test/validation.md

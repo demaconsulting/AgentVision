@@ -1,10 +1,11 @@
 package AgentVisionTool_CliSubsystem {
     public import AgentVisionTool_Context::*;
     public import AgentVisionTool_HelpCommand::*;
+    public import AgentVisionTool_JsonOutput::*;
     private import SoftwareItemMetadata::*;
 
     part def CliSubsystem {
-        doc /* Command-line argument parsing, output-channel management, exit-code tracking, and the built-in help command. */
+        doc /* Command-line argument parsing, output-channel management, exit-code tracking, the JSON result schema, and the built-in help command. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.AgentVision.Tool.Tests/Cli/CliSubsystemTests.cs");
@@ -15,5 +16,6 @@ package AgentVisionTool_CliSubsystem {
 
         part context : Context;
         part helpCommand : HelpCommand;
+        part jsonOutput : JsonOutput;
     }
 }

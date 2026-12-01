@@ -18,8 +18,8 @@ N/A - standard test environment.
 - The shipped catalog passes validation with warnings treated as errors.
 - Every card prints in lines of at most 120 characters.
 - The `getting-started`, `snap-output`, and `daemon` topics hold the workflow, the size rules (and that `--output` is
-  required), and the instance sharing for bash and PowerShell; the `cameras` topic recommends the DirectShow entry on
-  Windows and says why.
+  required), and the instance sharing for bash and PowerShell; the `cameras` topic explains the one entry per
+  physical camera, the preferred backend, the hidden legacy entry, and `--all-backends`.
 
 #### Test Scenarios
 
@@ -53,18 +53,20 @@ printed with their line wrapping removed; each says that `--output` is always re
 having no region, scale, or grid option, and none says `no output option`. This scenario is tested by
 `HelpCommand_TryRun_SizeTopics_StateThatOutputIsRequired`, once for each topic.
 
-**HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy**: The `cameras` topic is printed with its line
-wrapping removed; it recommends the `DirectShow` entry on Windows, says that a plain name already picks it so that the
-same name means the same entry in every command and every process, says that the daemon does not merge the entries of
-one physical camera and that mixing a name and the index of another entry opens both and the second open usually fails,
-and says to name a camera the same way in `open`, `snap`, and `close`. This scenario is tested by
-`HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy`.
+**HelpCommand_TryRun_Cameras_ExplainsOneEntryPerCameraAndAllBackends**: The `cameras` topic is printed with its line
+wrapping removed; it says that a camera is listed once with its preferred backend (`MediaFoundation`, then `DirectShow`,
+then `AVFoundation`, then `V4L2`) and shows the `Backends:` line, that two cameras of one model stay two cameras, that
+an entry without a device identity joins a camera of its name only when that camera has no entry of its backend yet,
+that the legacy entry is never listed, that the command that lists every entry shows the raw entries, that the `Id` of
+an entry selects exactly that backend, and that the `Id` of another entry than the open one is an error that says to
+close the camera first or to use the number or the name. This scenario is tested by
+`HelpCommand_TryRun_Cameras_ExplainsOneEntryPerCameraAndAllBackends`.
 
 **HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting**: The `getting-started`, `snap-output`, `snap`,
 `cameras`, and `open` topics are printed with their line wrapping removed; they state that the first `snap` of a camera
 opens it in several seconds and that `open --camera <n>` pre-warms it, that a high capture resolution gives zoom detail
-but makes every snap decode the full frame while a lower one is faster at the cost of detail, that a name shared by
-backends picks the first (`DirectShow`) and opens only it, and that a very
+but makes every snap decode the full frame while a lower one is faster at the cost of detail, that a camera is listed
+once whichever backends report it and that a name two cameras share is an error, and that a very
 dark picture is saved with the warning that names the lighting, a privacy shutter, and the lens cover, and that a
 "camera off" placeholder comes from a privacy shutter or the privacy setting of the operating system. This scenario is
 tested by `HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting`.

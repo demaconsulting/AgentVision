@@ -19,6 +19,16 @@ examples:
     language: shell
     description: List the cameras and their formats. Exits 0, also when there is no camera.
     content: '{{tool}} cameras'
+  - name: formats
+    kind: command
+    language: shell
+    description: List every format of each camera, with its identifier and description.
+    content: '{{tool}} cameras --formats'
+  - name: all-backends
+    kind: command
+    language: shell
+    description: List every backend entry, also the ones the normal list hides, and the camera each belongs to.
+    content: '{{tool}} cameras --all-backends'
   - name: log
     kind: command
     language: shell
@@ -33,8 +43,8 @@ examples:
     expect: "The 'cameras' command can be given only once"
 ---
 `{{tool}} cameras` lists the video capture devices that this
-machine reports. The command that [[#list]] prints is all
-there is to it. The command only looks at the devices. It does not
+machine reports; the command that [[#list]] prints is all
+there is to it. It only looks at the devices: it does not
 start capturing from any of them, so it does not switch a
 camera on or disturb a program that is using it.
 
@@ -42,59 +52,50 @@ camera on or disturb a program that is using it.
 `No cameras found.` when the machine has none. Finding no camera
 is a normal answer, not an error, so the exit code is 0 either
 way. Each camera is numbered from 0 in the order of the list and
-shows:
-
-- `Id`, the stable identifier: the backend, a colon, and the
-  identity the backend gives the device. Use it, not the number,
-  to refer to a camera, because the number can change when
-  cameras are attached or removed.
-- `Backend`, the part of the operating system that reported the
-  camera.
-- `Description`, as the backend reports it.
-- `Formats`, one line for each way to capture video: the frame
-  size, the pixel format, and the frame rate in frames per
-  second. The largest and fastest formats come first. Formats
-  that cannot be captured are not listed.
+shows its `Backends` (the preferred one first and marked) and its
+`Best` format, the largest picture with its frame rate, and how many
+formats it offers:
 
 ```text
 Cameras found: 1
 
 Camera 0: Integrated Webcam
-  Id:          DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#...
-  Backend:     DirectShow
-  Description: Integrated Webcam (DirectShow)
-  Formats (2):
-    1920x1080  JPEG  30 fps
-    640x480    YUYV  30 fps
+  Backends:    MediaFoundation (preferred), DirectShow
+  Best:        1920x1080 JPEG 30 fps (2 formats)
+
+Add --formats to list every format of each camera.
 ```
 
-**Backends.** Windows can report one physical camera through
-several backends: DirectShow, Media Foundation, and Video for
-Windows. The same camera may then appear more than once, each
-time with its own `Backend` and `Id`. The Video for Windows entry
-(usually named `Default`) is a legacy backend that FlashCap, the capture
-library of the tool, cannot open; use the DirectShow or Media Foundation
-entry of the camera. Some integrated webcams send real frames for about the
-first second and then a "camera off" placeholder picture when the camera is
-turned off by a privacy switch or setting; see [[snap]].
-Linux reports cameras
-through V4L2, which lists each video device node.
+The command that [[#formats]] prints adds, for each camera, its `Id`
+(the backend, a colon, and the identity the backend gives the device; use it,
+not the number, to refer to a camera, because the number can change), its
+`Backend` and `Description`, and `Formats`: one line for each way to capture
+video (size, pixel format, and frames per second, the largest and fastest
+first; formats that cannot be captured are not listed). `--json` always
+lists every format; see [[json-output]].
 
-**Which entry does a name pick?** A number is an index and an `Id` names
-exactly one entry. A name that entries of *different* backends share, such as
-`Example Webcam` on both `DirectShow` and `MediaFoundation`, is not an
-error: it selects the first entry in list order (backends are listed
-`DirectShow`, `MediaFoundation`, `V4L2`, then `VideoForWindows`), and opens only
-that entry, without trying the others if it fails. Only several entries of the
-*same* backend with one name are an error, which asks for the index or the
-`Id`. **On Windows, prefer the `DirectShow` entry:** a plain name already picks
-it, so the same name means the same entry in every command and every process.
-The daemon keeps one hot camera per entry and does not merge entries, so name
-a physical camera the same way in `open`, `snap`, and `close`; if one command
-uses the name and another the index of the other entry, both entries are
-opened, and the second open usually fails because the device is busy. The
-`MediaFoundation` entry also opens; pick it by index or `Id` only when you need
-a format that it alone lists.
+**One entry per camera.** Windows can report one camera through several backends
+(Media Foundation, DirectShow, Video for Windows). The tool lists it once, with its
+preferred entry: `MediaFoundation`, then `DirectShow`, then `AVFoundation`, then
+`V4L2`. Entries with the same device identity in their `Id` (the device path before
+the interface class) are one camera, so two cameras of one model stay two cameras.
+An entry without one, such as a V4L2 node, joins a camera of the same name only
+when that camera has no entry of the same backend yet. The Video for Windows entry
+(usually named `Default`) cannot be opened, so it is never listed.
+
+**All backends.** The command that [[#all-backends]] prints lists every entry that
+each backend reports, also the hidden one, and the camera each belongs to. Refer
+to an entry by its `Id`, not by a number.
+
+**Which camera?** A number is the index in the list. A name (letter case does not
+matter) is the camera of that name; two cameras with one name are an error that
+lists their numbers and `Id`s. The `Id` of one entry selects exactly that backend
+and never falls back. A number or name opens the preferred entry and, when that
+backend fails to open or delivers no frame, the next one; `open` and `status`
+show the backend in use. The daemon keeps one hot camera for each physical
+camera, so the number, the name, and the `Id` of any entry all reach the same open
+camera; the `Id` of another entry than the open one is an error that says to
+close it first or to use the number or the name.
 
 **No camera found.** Check these in order:
 
@@ -103,10 +104,9 @@ a format that it alone lists.
 2. No other program holds the camera. Close video call and
    recording programs, and list again.
 3. On Linux, the device nodes `/dev/video*` exist, and your
-   account may read and write them. Add your account to the
-   `video` group and sign in again.
+   account may read and write them (the `video` group).
 4. A virtual machine or container needs the camera passed
-   through to it before the tool can see it.
+   through to it.
 
 **Troubleshooting pictures.** A camera that is listed can still deliver a
 picture that shows nothing useful.
@@ -117,18 +117,15 @@ picture that shows nothing useful.
   full scale). Check the lighting, a privacy shutter, or the lens cover, then
   snap again.` The result line is unchanged, and the warning is the same with
   and without the daemon. Light the room, open the shutter or lens cover, and
-  raise `--warmup` for a camera that settles slowly. A `--cell` of a dark part
-  of a lit scene can warn too.
+  raise `--warmup` for a camera that settles slowly.
 - *"Camera off" placeholder.* A privacy shutter or switch, or the camera
   privacy setting of the operating system, can make a camera send a placeholder
-  picture (for example a dark blue screen with a crossed camera icon) after the
-  first second. It is not dark, so there is no warning, and the tool does not
-  try to recognize it. Open the shutter, allow the camera in the privacy
-  settings, or use another camera.
+  picture (such as a dark blue screen with a crossed camera icon). It is not
+  dark, so there is no warning. Open the shutter, allow the camera in the
+  privacy settings, or use another camera.
 
 The listing follows `--silent` and `--log`; the command that
 [[#log]] prints keeps it in a file. Giving the command twice is
 an error; the command that [[#repeated]] prints shows the
-message. To save a picture of a camera that you found, use the
-index or the `Id` with the `snap` command; see [[snap]]. See
-[[command-line]] for the other errors.
+message. To save a picture, use the index or the `Id` with `snap`; see
+[[snap]]. See [[command-line]] for the other errors.

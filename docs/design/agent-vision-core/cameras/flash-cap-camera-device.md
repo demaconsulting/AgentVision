@@ -16,10 +16,14 @@ the bytes of a complete JPEG, PNG, or BMP file, the time the camera reports for 
 - **gate** (private object): serializes the frame callback with disposal.
 - **frameArrived**, **faulted** (private read-only delegates): the receivers of the frames and of the failures.
 - **device** (`CaptureDevice?`): the FlashCap device, set once before the object is handed out.
+- **disposeGate** (private object): serializes disposers; the first does the cleanup and the others wait on it.
 - **disposed** (bool, under the gate): whether disposal has started.
+- **cleanedUp** (bool, under the dispose gate): whether the cleanup has finished.
 - **OpenTimeout** (15 seconds) and **StopTimeout** (5 seconds): the bounds on opening and starting, and on each of the
   two steps of stopping.
-- **EncodedFrame** (sealed record): `Data` (bytes), `Timestamp`, and `FrameIndex`.
+- **EncodedFrame** (sealed record): `Data` (bytes), `Timestamp`, and `FrameIndex`. The constructor and the `Data`
+  initializer (so also a copy made with `with`) reject null data (`ArgumentNullException`) and empty data
+  (`ArgumentException`), because a frame is a complete image file.
 
 #### Key Methods
 
@@ -43,10 +47,11 @@ processing thread would end the stream of frames. The queue of one frame means t
 callback is busy are dropped (the newest frame waits and the older ones are lost), so the unit delivers the newest
 frames and not every frame.
 
-**Dispose**: Idempotent and never throws. Under the gate set the disposed flag (this waits for a callback that is
-running and shuts off later ones), then stop the device and dispose it, each step with a bounded wait whose failure is
-ignored; a device whose stop never finishes is left to FlashCap after the bound. It must not be called from inside a
-callback.
+**Dispose**: Idempotent and never throws. Under the dispose gate (one disposer at a time: a concurrent caller waits
+until the first has finished, so every caller returns only when the device is stopped), and under the gate, set the
+disposed flag (this waits for a callback that is running and shuts off later ones), then stop the device and dispose
+it, each step with a bounded wait whose failure is ignored; a device whose stop never finishes is left to FlashCap
+after the bound. It must not be called from inside a callback.
 
 **States**: a device is *Streaming* from the moment `Open` returns until `Dispose` sets the disposed flag; after that
 it is *Disposed*, and a frame that FlashCap still delivers is ignored by the flag.
@@ -57,8 +62,13 @@ Failures to open or start (an exception from FlashCap or a timeout) become `Came
 the message and the FlashCap exception as the inner exception. A timeout, or a task that FlashCap cancels because the
 backend never answers (whose own message, "A task was canceled.", says nothing), is reported as a backend that did not
 open (or start) the device within the open timeout. For the legacy VideoForWindows backend, which needs a window
-message pump that a console application does not have, the message adds that this backend is often unsupported and that
-the DirectShow or MediaFoundation entry of the same camera should be used. Cleanup failures are ignored on purpose: a
+message pump that a console application does not have, the message adds that this backend is often unsupported and is
+not listed, and that the camera should be selected by its index or name, which opens it through the Media Foundation or
+DirectShow backend. A camera that another application holds is not given its own exception type: FlashCap reports it
+through backend-specific failures (a Media Foundation or DirectShow error code on Windows, an errno text on Linux) that
+cannot be told apart from other open failures without real cameras to verify against, so the failure stays a
+`CameraOpenException` whose message names the camera and carries the FlashCap exception; callers that want to retry
+retry any `CameraOpenException`. Cleanup failures are ignored on purpose: a
 cleanup that
 throws would hide the failure that led to it, and the device is being abandoned. FlashCap gives no unplug event on every
 backend, so a camera that disappears is detected by the session as a silence of frames, not here.

@@ -67,6 +67,9 @@ sections:
               - AgentVisionTool-DaemonHostCommand-Signals
               - AgentVisionTool-DaemonHostCommand-SingleInstance
               - AgentVisionTool-DaemonHostCommand-StartupFailureLog
+            tests:
+              - DaemonCommands_Lifecycle_StartOpenStatusCloseStop_WorkTogether
+              - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
 
           - id: AgentVisionTool-DaemonCommands-Errors
             title: >-

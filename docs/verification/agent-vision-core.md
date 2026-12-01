@@ -19,6 +19,7 @@ System-level verification combines two kinds of evidence:
 The library has four subsystems, **Cameras**, **Capture**, **Imaging**, and **Daemon**, verified in their own documents
 (see *Cameras Verification*, *Capture Verification*, *Imaging Verification*, and *Daemon Verification*), and the system
 tests in `AgentVisionCoreTests.cs` exercise the public API end to end: they enumerate cameras from a custom source,
+group the backend entries of one physical camera into one camera that an index, a name, and a backend identifier select,
 confirm that no camera gives an empty list, enumerate with the default source (the real FlashCap) on the machine that
 runs the test, open cameras of a hand-written source and take snapshots (by index, identifier, and name, with a
 requested and a default format, with a warm-up, from several threads, with two cameras open, and with every documented
@@ -51,6 +52,9 @@ after another.
 - The library assembly does not reference the tool assembly.
 - A custom source is listed through the public API, an empty list is reported when no camera exists, and enumeration
   with the default source completes with or without a camera.
+- The entries that several backends report for one physical camera are listed once, and the index, the name, and the
+  identifier of a backend entry find it and open it through the intended backend; a preferred backend that does not open
+  is replaced by the next one, except when the identifier of that backend was named.
 - No FlashCap and no CanvasNet type appears in a public signature of the library.
 - The wire plumbing (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonFractionRegion`) and the
   implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, `ImageGrid.ColumnEdge` and
@@ -104,6 +108,24 @@ with one camera of two formats; the enumerator reports the camera with its ident
 order, using only the public API and no camera hardware. This scenario is tested by
 `AgentVisionCore_Cameras_CustomSource_Enumerated_ReportsCameras`.
 
+**AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats**: A source reports one webcam
+through Media Foundation and DirectShow with two formats; the listed camera reads
+`Desk Webcam (MediaFoundation + DirectShow, 2 formats)` and its formats read `1920x1080 JPEG 30 fps` and
+`640x480 YUYV 15 fps`. This scenario is tested by
+`AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats`.
+
+**AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId**: A source reports one webcam
+through Media Foundation and DirectShow and a legacy Video for Windows entry; one camera is listed, the index, the name,
+and the identifier of the Media Foundation entry find it, the identifier of the DirectShow entry finds that entry
+alone, and opening by index and by name uses the Media Foundation backend. This scenario is tested by
+`AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId`.
+
+**AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther**: A source reports one
+webcam through Media Foundation and DirectShow, and Media Foundation fails to open; a one-shot snapshot by index writes
+the picture through DirectShow, and a snapshot by the identifier of the Media Foundation entry fails with that backend's
+own reason and writes nothing. This scenario is tested by
+`AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther`.
+
 **AgentVisionCore_Cameras_NoneAttached_ReturnsEmptyList**: The supplied source reports no camera; the enumerator
 returns an empty list and does not throw. This scenario is tested by
 `AgentVisionCore_Cameras_NoneAttached_ReturnsEmptyList`.
@@ -128,9 +150,9 @@ not exported, the helper members `TryGetFormat`, `MaxDuration`, `ColumnEdge`, an
 `AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing`.
 
 **AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes**: The exported types are in exactly the five
-documented namespaces, and `Capture` has strictly more types than each of the others, which is the rule by which the
-API reference picks its start page. This scenario is tested by
-`AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes`.
+documented namespaces, and `Capture` has strictly more types than each of the others, which is the rule by which the API
+reference picks its start page. This is a check of the design (see *Public API* in the design), not of a requirement.
+This scenario is tested by `AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes`.
 
 **AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample**: The XML documentation file next to the assembly
 holds a `NamespaceDoc` entry for each of the five namespaces, and each has a summary, remarks, and example code with
@@ -223,6 +245,12 @@ with the size of the region; saving under `.tiff` is refused with a message that
 written. This scenario is tested by
 `AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension`.
 
+**AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions**: A captured 640x480 frame is
+saved with `CameraFrame.Save` as a PNG and a BMP without options and as a JPEG with a maximum size of 160 and the grid;
+the results and the files read back with 640x480 and 160x120, the result of the overview reports the whole frame as its
+region, and saving under `.tiff` is refused with a message that names the extension and writes nothing. This scenario is
+tested by `AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions`.
+
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested
 by `AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`.
@@ -252,7 +280,7 @@ no requested format; only one device was ever opened. This scenario is tested by
 `AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat`.
 
 **AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion**: Hand-written lines are sent to a daemon:
-a version 2 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
+a version 3 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
 status gets a protocol-version error in the same form. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion`.
 
@@ -262,7 +290,7 @@ did, the list is empty afterwards, and every device is disposed. This scenario i
 `AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork`.
 
 **AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon**: A daemon with an open camera
-is sent lines of version 7: ping is answered as the daemon with its own version 2, status is refused with a
+is sent lines of version 7: ping is answered as the daemon with its own version 3, status is refused with a
 protocol-version error, and shutdown is answered, after which the daemon stops with its camera disposed and the endpoint
 free. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon`.
@@ -282,3 +310,8 @@ still answers. This scenario is tested by
 stale lock file; a second daemon of the same endpoint steps aside and the first answers; after the first stops, a third
 daemon starts. This scenario is tested by
 `AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts`.
+
+**AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon**: Two views of one camera and
+the picture of all cameras are taken by the one-shot snapshot and through a daemon with both cameras open; each route
+reports one frame for the views, the detail files are the same bytes, and both cameras are labeled in the picture of
+both routes. This scenario is tested by the test of the same name.

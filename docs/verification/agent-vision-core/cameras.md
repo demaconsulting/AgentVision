@@ -17,8 +17,10 @@ N/A - standard test environment. No camera is required.
 ### Acceptance Criteria
 
 - All integration tests pass with zero failures.
-- Descriptors that FlashCap reports in any order are listed as cameras ordered by backend and identifier, with formats
-  ordered largest and fastest first and the formats that cannot be captured left out.
+- Descriptors that FlashCap reports in any order are listed as cameras ordered by name, with formats ordered largest
+  and fastest first and the formats that cannot be captured left out.
+- The descriptors of one device that two backends report are one camera of the preferred backend, and the legacy
+  backend entry is hidden.
 - A source that finds no device gives an empty list and no error.
 - A custom source replaces FlashCap completely.
 - A camera of the FlashCap source can be opened, delivers a frame as a picture of the right size, is stopped when its
@@ -30,9 +32,20 @@ N/A - standard test environment. No camera is required.
 
 **CamerasSubsystem_Enumeration_FlashCapDescriptorThroughEnumerator_ReportsOrderedCameras**: Two descriptors, a V4L2
 device listed first and a DirectShow device with an unknown-format characteristic listed second, pass through the
-FlashCap source and the enumerator; the DirectShow camera comes first, its identifier is the backend and the device
-identity, and its formats are the usable ones, largest first. This scenario is tested by
-`CamerasSubsystem_Enumeration_FlashCapDescriptorThroughEnumerator_ReportsOrderedCameras`.
+FlashCap source and the enumerator; the cameras are ordered by name, so the DirectShow camera comes first, its
+identifier is the backend and the device identity, and its formats are the usable ones, largest first. This scenario is
+tested by `CamerasSubsystem_Enumeration_FlashCapDescriptorThroughEnumerator_ReportsOrderedCameras`.
+
+**CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera**: The FlashCap descriptors of one
+webcam for Video for Windows, DirectShow, and Media Foundation, with the device paths that the backends really report,
+pass through the FlashCap source and the enumerator; one camera of the Media Foundation backend with the DirectShow
+entry as its alternative is listed, and the raw listing shows all three entries. This scenario is tested by
+`CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera`.
+
+**CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats**: The FlashCap descriptors of
+one webcam for DirectShow and Media Foundation pass through the FlashCap source and the enumerator; the camera reads
+`Integrated Webcam (MediaFoundation + DirectShow, 1 format)` and its format reads `1280x720 JPEG 30 fps`. This scenario
+is tested by `CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats`.
 
 **CamerasSubsystem_Enumeration_FlashCapReportsNone_ReturnsEmptyList**: The FlashCap source finds no descriptor; the
 enumerator returns an empty list. This scenario is tested by

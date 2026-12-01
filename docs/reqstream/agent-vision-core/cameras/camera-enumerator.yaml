@@ -3,8 +3,9 @@
 #
 # PURPOSE:
 # - Define requirements for the CameraEnumerator unit of the Cameras subsystem
-# - The unit turns what a camera source reports into one ordered, independent list, and owns the
-#   policy of that list (order, duplicates, empty answer)
+# - The unit turns what a camera source reports into one ordered, independent list of physical cameras, and owns the
+#   policy of that list (order, duplicates, empty answer), the raw listing of backend entries, and the lookup of one
+#   camera
 # - Unit requirements are validated by CameraEnumeratorTests.cs and use a hand-written source,
 #   so no camera hardware is needed
 
@@ -51,15 +52,76 @@ sections:
                   - CameraFormat_InvalidValues_Throw
                   - CameraInfo_InvalidValues_Throw
 
+              - id: AgentVisionCore-CameraInfo-ReadableText
+                title: >-
+                  The camera and format descriptions shall describe themselves in one readable line: a format by its
+                  size, pixel format, and frame rate (the rate left out when the camera reports none), and a camera by
+                  its name, the backends that report it with the preferred backend first, and the number of formats of
+                  its preferred entry, in a way that does not depend on the culture of the thread.
+                justification: |
+                  Listings, messages, and examples show cameras and formats everywhere. One description in the value
+                  itself keeps every front-end and every example short and identical, and a text that varied with the
+                  culture (a decimal comma in a frame rate) would break the programs and agents that read it.
+                tests:
+                  - CameraFormat_ToString_ShowsSizePixelFormatAndRate
+                  - CameraFormat_ToString_UnknownRate_OmitsTheRate
+                  - CameraInfo_ToString_ShowsNameBackendsAndFormatCount
+
               - id: AgentVisionCore-CameraEnumerator-Order
                 title: >-
-                  The CameraEnumerator shall order the cameras by backend and then identifier, comparing both as
-                  ordinal text.
+                  The CameraEnumerator shall order the cameras by name, ignoring letter case, and then by the key of
+                  the device, comparing the key as ordinal text, so that the order does not depend on which backend is
+                  preferred.
                 justification: |
                   The same cameras must give the same list on every machine and in every culture, so that a position in
-                  the list or a log of it means the same thing each time.
+                  the list or a log of it means the same thing each time. The name is what a person sees, and the key
+                  of the device breaks the tie between two cameras of one model.
                 tests:
-                  - CameraEnumerator_Enumerate_UnorderedSource_SortsByBackendThenId
+                  - CameraEnumerator_Enumerate_UnorderedSource_SortsByNameThenDeviceKey
+
+              - id: AgentVisionCore-CameraEnumerator-PhysicalCameras
+                title: >-
+                  The CameraEnumerator shall report the backend entries of one physical device that its source reports
+                  as one camera, with the preferred entry and the other entries as alternatives, each with its own
+                  formats.
+                justification: |
+                  The list that a person or an agent reads must show a webcam once. The other backends stay available as
+                  alternatives, and each keeps its own formats, because a format may be offered by one backend only.
+                tests:
+                  - CameraEnumerator_Enumerate_BackendEntriesOfOneDevice_ReportsOneCameraWithAlternatives
+
+              - id: AgentVisionCore-CameraEnumerator-AllBackends
+                title: >-
+                  The CameraEnumerator shall list, on request, every backend entry that its source reports, including
+                  the entries that the list of cameras hides, ordered by backend and then identifier as ordinal text.
+                justification: |
+                  A user who sees one camera where the machine has several backends, or a missing entry, needs the raw
+                  evidence to understand the grouping. The raw listing is also the only place where the hidden entries
+                  can be seen.
+                tests:
+                  - CameraEnumerator_EnumerateBackends_ReportsEveryEntryIncludingTheHiddenOne
+
+              - id: AgentVisionCore-CameraEnumerator-Snapshot
+                title: >-
+                  The CameraEnumerator shall, on request, return the list of cameras and the list of backend entries
+                  from one single read of its source.
+                justification: |
+                  A camera that is attached or removed between two reads would make the raw entries and the camera
+                  indexes of one listing disagree. One read keeps both views of one listing consistent.
+                tests:
+                  - CameraEnumerator_EnumerateAll_SourceChangesBetweenCalls_ReadsTheSourceOnce
+
+              - id: AgentVisionCore-CameraEnumerator-Find
+                title: >-
+                  The CameraEnumerator shall find the camera that an index, a name, or the identifier of a backend entry
+                  names, exactly as the camera list shows it, and shall report an unknown selector as not found.
+                justification: |
+                  An application that has listed the cameras wants to resolve what a person typed without repeating the
+                  rules of selection, and wants the same answer that the tool gives for its camera option.
+                tests:
+                  - CameraEnumerator_Find_IndexNameAndId_AgreeWithEnumerate
+                  - CameraEnumerator_Find_BackendId_SelectsThatEntryOnly
+                  - CameraEnumerator_Find_Unknown_ThrowsNotFound
 
               - id: AgentVisionCore-CameraEnumerator-FormatOrder
                 title: >-

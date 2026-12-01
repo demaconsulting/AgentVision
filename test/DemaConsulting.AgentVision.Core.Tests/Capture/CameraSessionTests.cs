@@ -19,13 +19,15 @@
 // SOFTWARE.
 
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
+using DemaConsulting.CanvasNet.Codecs;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Capture;
 
 /// <summary>
 ///     Unit tests for the CameraSession unit (and the CameraFrame it holds): holding the latest frame, the
-///     warm-up, thread safety, closing, and device failures.
+///     warm-up, thread safety, closing, device failures, and saving a frame as a picture.
 /// </summary>
 /// <remarks>
 ///     The tests drive a fake device by hand. Waits use events and generous bounds, and the tests of the warm-up and
@@ -273,6 +275,108 @@ public class CameraSessionTests
     }
 
     /// <summary>
+    ///     Test that a concurrent disposer returns only after the first disposer has stopped the device.
+    /// </summary>
+    [Fact]
+    public async Task CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop()
+    {
+        // Arrange: a session whose device holds its disposal until the test lets go
+        var source = TestCameras.Source();
+        var session = TestCameras.Open(source);
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        source.LastDevice.DisposeAction = () =>
+        {
+            entered.Set();
+            release.Wait(Patience);
+        };
+
+        // Act: the first disposer is inside the device's disposal, and a second one disposes meanwhile
+        var first = Task.Run(session.Dispose, TestContext.Current.CancellationToken);
+        Assert.True(entered.Wait(Patience, TestContext.Current.CancellationToken));
+        var second = Task.Run(session.Dispose, TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        // Assert: the second disposer has not returned while the device is still stopping, and both return after it
+        Assert.False(second.IsCompleted);
+        release.Set();
+        await Task.WhenAll(first, second).WaitAsync(Patience, TestContext.Current.CancellationToken);
+        Assert.Equal(1, source.LastDevice.DisposeCount);
+        Assert.True(session.IsClosed);
+    }
+
+    /// <summary>
+    ///     Test that a frame that is being published when disposal starts is not left behind as the latest frame.
+    /// </summary>
+    [Fact]
+    public async Task CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards()
+    {
+        // Arrange: a session whose clock can hold a frame in the middle of its publication
+        var clock = new HoldingTimeProvider();
+        var source = TestCameras.Source();
+        var session = TestCameras.Open(source, timeProvider: clock);
+        clock.Arm();
+        var publishing = Task.Run(() => source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1)), TestContext.Current.CancellationToken);
+        Assert.True(clock.Entered.Wait(Patience, TestContext.Current.CancellationToken));
+
+        // Act: disposal starts while the frame is in flight, and then the frame's publication finishes
+        var disposing = Task.Run(session.Dispose, TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        clock.Release();
+        await Task.WhenAll(publishing, disposing).WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // Assert: the session is closed and holds no frame, so nothing can be served after the disposal
+        Assert.True(session.IsClosed);
+        Assert.False(session.IsReady);
+        Assert.Null(session.LastFrameAge);
+        Assert.Throws<ObjectDisposedException>(session.Snapshot);
+    }
+
+    /// <summary>
+    ///     A clock that can hold the caller of <c>GetUtcNow</c>, which the session calls while it publishes a frame.
+    /// </summary>
+    private sealed class HoldingTimeProvider : TimeProvider
+    {
+        /// <summary>
+        ///     Whether the next <c>GetUtcNow</c> call is held.
+        /// </summary>
+        private volatile bool _armed;
+
+        /// <summary>
+        ///     Gets the event that is set when a caller is held.
+        /// </summary>
+        public ManualResetEventSlim Entered { get; } = new(false);
+
+        /// <summary>
+        ///     Gets the event that lets the held caller go.
+        /// </summary>
+        private ManualResetEventSlim Released { get; } = new(false);
+
+        /// <summary>
+        ///     Holds the next <c>GetUtcNow</c> call.
+        /// </summary>
+        public void Arm() => _armed = true;
+
+        /// <summary>
+        ///     Lets the held caller go.
+        /// </summary>
+        public void Release() => Released.Set();
+
+        /// <inheritdoc />
+        public override DateTimeOffset GetUtcNow()
+        {
+            if (_armed)
+            {
+                _armed = false;
+                Entered.Set();
+                Released.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            return base.GetUtcNow();
+        }
+    }
+
+    /// <summary>
     ///     Test that disposing wakes a snapshot that waits, which then fails with an object-disposed exception.
     /// </summary>
     [Fact]
@@ -407,6 +511,207 @@ public class CameraSessionTests
 
         // Act / Assert: decoding fails with invalid data
         Assert.Throws<InvalidDataException>(frame.ToImage);
+    }
+
+    /// <summary>
+    ///     Test that saving a frame to a PNG path writes the picture and returns its path, size, region, and brightness.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_PngPath_WritesTheFrameAndReturnsItsSize()
+    {
+        // Arrange: a session that received a mid-gray 64x48 frame, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var frame = session.Snapshot();
+
+        // Act: save the frame without options
+        var saved = frame.Save(folder.File("frame.png"));
+
+        // Assert: the result describes the whole frame, and the file has that size
+        Assert.Equal(folder.File("frame.png"), saved.Path);
+        Assert.Equal((64, 48), (saved.Width, saved.Height));
+        Assert.Equal(new CropRectangle(0, 0, 64, 48), saved.Region);
+        Assert.Equal((64, 48), (saved.SourceWidth, saved.SourceHeight));
+        Assert.InRange(saved.MeanBrightness, 0.45, 0.55);
+        using var file = PngCodec.Load(folder.File("frame.png"));
+        Assert.Equal((64, 48), (file.Width, file.Height));
+    }
+
+    /// <summary>
+    ///     Test that the extension of the path chooses the format of the file, in any letter case.
+    /// </summary>
+    /// <param name="extension">The extension of the file.</param>
+    /// <param name="signature">The bytes that every file of the format starts with, as hexadecimal text.</param>
+    [Theory]
+    [InlineData(".png", "89504E47")]
+    [InlineData(".PNG", "89504E47")]
+    [InlineData(".jpg", "FFD8")]
+    [InlineData(".jpeg", "FFD8")]
+    [InlineData(".bmp", "424D")]
+    public void CameraFrame_Save_Extension_ChoosesTheFileFormat(string extension, string signature)
+    {
+        // Arrange: a session that received a real frame, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var frame = session.Snapshot();
+
+        // Act: save the frame under a name with the extension
+        frame.Save(folder.File("frame" + extension));
+
+        // Assert: the file starts with the signature of the format
+        var bytes = File.ReadAllBytes(folder.File("frame" + extension));
+        Assert.StartsWith(signature, Convert.ToHexString(bytes), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the options select the region, scale the picture, and draw the grid, and that the result reports
+    ///     what the picture shows.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid()
+    {
+        // Arrange: a 320x240 gradient frame (the 8x6 grid has cells of 40x40 pixels), and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.GradientStreamingSource();
+        using var session = TestCameras.Open(source);
+        var frame = session.Snapshot();
+        var region = ImageRegion.FromCells("C3:D4");
+
+        // Act: save the block of cells at full size, scaled to half, and scaled with the grid drawn
+        var full = frame.Save(folder.File("full.png"), new ImageOutputOptions { Region = region });
+        var half = frame.Save(folder.File("half.png"), new ImageOutputOptions { Region = region, Scale = ImageScale.FromMaxSize(40) });
+        var grid = frame.Save(folder.File("grid.png"), new ImageOutputOptions { Region = region, Scale = ImageScale.FromMaxSize(40), ShowGrid = true });
+
+        // Assert: the region is reported in full-frame pixels, the scale shrinks the picture, and the grid changes
+        // the pixels but not the brightness, which is measured before it is drawn
+        Assert.Equal((80, 80), (full.Width, full.Height));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), full.Region);
+        Assert.Equal((40, 40), (half.Width, half.Height));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), half.Region);
+        Assert.Equal((320, 240), (half.SourceWidth, half.SourceHeight));
+        Assert.Equal(half.MeanBrightness, grid.MeanBrightness);
+        using var plain = PngCodec.Load(folder.File("half.png"));
+        using var gridded = PngCodec.Load(folder.File("grid.png"));
+        Assert.NotEmpty(ImagePixels.Differences(plain, gridded));
+    }
+
+    /// <summary>
+    ///     Test that several pictures of one frame are saved with their own options from one decode, that the pictures
+    ///     report their brightness, and that a mistake in any output is reported before anything is written.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst()
+    {
+        // Arrange: a 320x240 gradient frame and a folder
+        using var folder = new TempDirectory();
+        using var session = TestCameras.Open(TestCameras.GradientStreamingSource());
+        var frame = session.Snapshot();
+
+        // Act: an overview and a detail of the same frame in one call
+        var saved = frame.SaveAll(
+        [
+            (folder.File("overview.png"), new ImageOutputOptions { Scale = ImageScale.FromMaxSize(160) }),
+            (folder.File("detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4") }),
+            (folder.File("whole.jpg"), null)
+        ]);
+
+        // Assert: one description per file, in order, each made with its own options from the same frame
+        Assert.Equal([folder.File("overview.png"), folder.File("detail.png"), folder.File("whole.jpg")], saved.Select(info => info.Path));
+        Assert.Equal((160, 120), (saved[0].Width, saved[0].Height));
+        Assert.Equal((80, 80), (saved[1].Width, saved[1].Height));
+        Assert.Equal((320, 240), (saved[2].Width, saved[2].Height));
+        Assert.All(saved, info => Assert.Equal((320, 240), (info.SourceWidth, info.SourceHeight)));
+        Assert.All(saved, info => Assert.True(File.Exists(info.Path)));
+        Assert.All(saved, info => Assert.False(info.IsDark));
+
+        // A bad extension in the second output means that nothing is written for the first either
+        var extra = folder.File("extra.png");
+        Assert.Throws<ArgumentException>(() => frame.SaveAll([(extra, null), (folder.File("bad.gif"), null)]));
+        Assert.False(File.Exists(extra));
+        Assert.Throws<ArgumentNullException>(() => frame.SaveAll(null!));
+    }
+
+    /// <summary>
+    ///     Test that a saved picture reports whether it is very dark, from its brightness and the dark threshold.
+    /// </summary>
+    /// <param name="level">The gray level of the frames.</param>
+    /// <param name="expectedDark">Whether the saved picture counts as very dark.</param>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(200, false)]
+    public void SavedImageInfo_IsDark_FollowsMeanBrightness(byte level, bool expectedDark)
+    {
+        // Arrange: a camera whose frames have one gray level
+        using var folder = new TempDirectory();
+        using var session = TestCameras.Open(TestCameras.StreamingSource(level));
+
+        // Act: save one frame
+        var saved = session.Snapshot().Save(folder.File("frame.png"));
+
+        // Assert: the flag agrees with the library's own test of the brightness
+        Assert.Equal(expectedDark, saved.IsDark);
+        Assert.Equal(CameraImage.IsDark(saved.MeanBrightness), saved.IsDark);
+    }
+
+    /// <summary>
+    ///     Test that an unsupported extension, an empty path, and invalid options are reported before the frame is
+    ///     decoded.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_UnsupportedExtension_ThrowsBeforeDecoding()
+    {
+        // Arrange: a frame that cannot be decoded, so that a decode would throw InvalidDataException
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
+        var frame = session.Snapshot();
+        var badGrid = new ImageOutputOptions { Grid = default };
+
+        // Act / Assert: each mistake is an argument error, which proves that the decode was never attempted
+        var extension = Assert.Throws<ArgumentException>(() => frame.Save(folder.File("frame.gif")));
+        Assert.Contains(".png, .jpg, .jpeg, or .bmp", extension.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => frame.Save("  "));
+        Assert.Throws<ArgumentNullException>(() => frame.Save(null!));
+        Assert.Throws<ArgumentException>(() => frame.Save(folder.File("frame.png"), badGrid));
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that no file stays open after a save, whether it succeeded or failed, so the file can be replaced and
+    ///     deleted at once.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_AnyOutcome_ReleasesTheFile()
+    {
+        // Arrange: a good frame, a damaged frame, and a folder with an existing picture
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var good = session.Snapshot();
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
+        var damaged = session.Snapshot();
+        var outside = TestCameras.CropOutput(new CropRectangle(60, 40, 10, 10));
+
+        // Act: save over the same name successfully, then fail by a region outside the frame and by damaged data
+        good.Save(folder.File("frame.png"));
+        good.Save(folder.File("frame.png"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => good.Save(folder.File("frame.png"), outside));
+        Assert.Throws<InvalidDataException>(() => damaged.Save(folder.File("other.png")));
+
+        // Assert: the file is not held open (it can be opened exclusively and deleted), a failed save created no file
+        using (var stream = new FileStream(folder.File("frame.png"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(stream.Length > 0);
+        }
+
+        File.Delete(folder.File("frame.png"));
+        Assert.Empty(Directory.GetFiles(folder.Path));
     }
 
     /// <summary>

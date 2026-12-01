@@ -34,7 +34,7 @@ sections:
           - id: AgentVisionCore-Capture-Selection
             title: >-
               The Capture subsystem shall open the camera that an index, an identifier, or a name selects, and
-              shall treat a name that is shared by several cameras of one backend as an error.
+              shall treat a name that is shared by several cameras as an error.
             justification: |
               The selector decides which camera the caller means, and the opener opens exactly that camera. The
               three forms match the camera listing, and an ambiguous name is refused instead of guessed, because
@@ -47,6 +47,39 @@ sections:
             tests:
               - CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera
               - CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened
+
+          - id: AgentVisionCore-Capture-PhysicalCameraSelection
+            title: >-
+              The Capture subsystem shall open a camera that several backends report through its preferred backend
+              when an index or a name selects it, and through exactly the named backend when the identifier of one of
+              its backend entries selects it.
+            justification: |
+              The camera list shows a webcam once, so an index or a name means the camera and the preferred backend
+              serves it. A caller that needs one backend, for a format that only it offers, names the entry by its
+              identifier and must get that backend and no other.
+            children:
+              - AgentVisionCore-CameraSelector-GroupedSelection
+              - AgentVisionCore-CameraSelector-ExactBackend
+            tests:
+              - CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry
+
+          - id: AgentVisionCore-Capture-BackendFallback
+            title: >-
+              The Capture subsystem shall, when the preferred backend of a camera that several backends report cannot
+              be opened or delivers no frame, open and snap the camera through the next backend, shall name every
+              backend in the failure when none works, and shall not fall back when the identifier of one backend entry
+              selected the camera.
+            justification: |
+              The caller asked for a camera, so a backend that fails must not decide the outcome while another backend
+              of the same webcam works. The opener tries the entries and the snapper uses that behavior for the one-shot
+              picture. Naming a backend by its identifier is the explicit request for that backend, so it is never
+              replaced by another.
+            children:
+              - AgentVisionCore-CameraOpener-BackendFallback
+              - AgentVisionCore-CameraOpener-FallbackFailureMessage
+              - AgentVisionCore-CameraSnapper-BackendFallback
+            tests:
+              - CaptureSubsystem_BackendFallback_FakeSourceFailingFirstBackend_StillSnaps
 
           - id: AgentVisionCore-Capture-FormatSelection
             title: >-
@@ -183,11 +216,25 @@ sections:
             tests:
               - CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported
 
+          - id: AgentVisionCore-Capture-FrameSave
+            title: >-
+              The Capture subsystem shall let an application save a frame of an open camera as a picture file in one
+              call, with the same optional region, scale, and grid, and with exactly the picture that the one-shot
+              snapshot saves.
+            justification: |
+              An application that keeps a camera hot needs the same picture that a one-shot snapshot gives, without
+              repeating the decode, options, save, and cleanup steps. The frame owns the sequence and the snapshot uses
+              it, so both give the same bytes by construction.
+            children:
+              - AgentVisionCore-CameraFrame-Save
+              - AgentVisionCore-CameraFrame-SaveChecksFirst
+            tests:
+              - CaptureSubsystem_FrameSave_HotFrameWithOptions_MatchesOneShotSnapshot
+
           - id: AgentVisionCore-Capture-SharedSnapshotSteps
             title: >-
               The Capture subsystem shall let other parts of the library validate a snapshot request, check a pixel
-              crop against a format, and decode, apply the output options to, and save a frame with exactly the rules
-              of the one-shot snapshot.
+              crop against a format, and save a frame with exactly the rules of the one-shot snapshot.
             justification: |
               A picture taken from a camera that is already open (by the background daemon) must be identical to one
               taken by the one-shot snapshot, with the same checks and the same file. Sharing the steps, instead of
@@ -196,3 +243,25 @@ sections:
               - AgentVisionCore-CameraSnapper-SharedSteps
             tests:
               - CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot
+
+          - id: AgentVisionCore-Capture-SeveralOutputs
+            title: >-
+              The Capture subsystem shall let one snapshot write several files, each with its own region, scale, and
+              grid, from one frame.
+            justification: |
+              A glance and a focus of the same moment, in one call, cost one start-up and one decode, and cannot
+              disagree about what the camera saw.
+            children:
+              - AgentVisionCore-CameraSnapper-SeveralOutputs
+            tests:
+              - CaptureSubsystem_Snap_SeveralOutputsAndAllCameras_OneFrameAndOneLabeledPicture
+
+          - id: AgentVisionCore-Capture-AllCameras
+            title: >-
+              The Capture subsystem shall let one snapshot compose every camera of the host into one labeled picture.
+            justification: |
+              One picture of every camera shows a room at once, with each camera named by the number that selects it.
+            children:
+              - AgentVisionCore-CameraSnapper-AllCameras
+            tests:
+              - CaptureSubsystem_Snap_SeveralOutputsAndAllCameras_OneFrameAndOneLabeledPicture

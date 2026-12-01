@@ -160,3 +160,17 @@ sections:
               - AgentVisionCore-ImageOutput-Brightness
             tests:
               - ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid
+
+          - id: AgentVisionCore-Imaging-Montage
+            title: >-
+              The Imaging subsystem shall compose pictures into one labeled picture, arranged in a grid, scaled as a
+              whole and never enlarged, whose labels are readable on light and dark scenes and whose brightness is
+              measured before the labels are drawn.
+            justification: |
+              A picture of several cameras must be one picture of a predictable size, whose tiles can be told apart by
+              their labels, and whose dark-picture signal is about the scene and not about the white letters.
+            children:
+              - AgentVisionCore-ImageMontage-Layout
+              - AgentVisionCore-ImageMontage-LabeledPicture
+            tests:
+              - ImagingSubsystem_Montage_FramesOfDifferentSizes_AreComposedSavedAndDecoded

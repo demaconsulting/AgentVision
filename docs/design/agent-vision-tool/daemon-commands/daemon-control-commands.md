@@ -63,8 +63,8 @@ refused request never changes the daemon, so the daemon answers the next command
 
 - **DaemonClient**, **DaemonEndpoint**, and the result records (AgentVisionCore Daemon).
 - **Context**: options and output channels (`WriteLine`, `WriteError`), which honor `--silent` and `--log`.
-- **SnapCommand.BuildOpenOptions**, **SnapCommand.WithOpenHint**, and **SnapCommand.DescribeFormat**: the mapping of the
-  capture options, the open-failure hint, and the text of a format.
+- **SnapCommand.BuildOpenOptions** and **SnapCommand.WithOpenHint**: the mapping of the capture options and the
+  open-failure hint. The text of a format is `CameraFormat.ToString()` of the library.
 
 #### Callers
 

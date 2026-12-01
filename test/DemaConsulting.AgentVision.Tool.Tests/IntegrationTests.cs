@@ -155,6 +155,148 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the commands print no banner, so that their output is only what was asked for.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Banner_CommandsPrintNoBanner()
+    {
+        // Arrange: a daemon instance of its own, so that status never reaches a daemon of the machine
+        var environment = new Dictionary<string, string>
+        {
+            [DaemonEndpoint.InstanceVariableName] = "t" + Guid.NewGuid().ToString("N")[..8]
+        };
+
+        // Act and Assert: the cameras and status commands print the banner on neither channel
+        foreach (var command in new[] { "cameras", "status" })
+        {
+            var exitCode = Runner.RunWithChannels(
+                out var stdout, out var stderr, null, environment, "dotnet", _dllPath, command);
+
+            Assert.Equal(0, exitCode);
+            Assert.False(string.IsNullOrWhiteSpace(stdout), $"The {command} command printed nothing.");
+            Assert.DoesNotContain("AgentVision Tool version", stdout + stderr);
+            Assert.DoesNotContain("Copyright", stdout + stderr);
+        }
+    }
+
+    /// <summary>
+    ///     Test that <c>--json</c> makes <c>cameras</c> and <c>status</c> write exactly one JSON object on stdout, and that
+    ///     a mistake in the arguments is a JSON error with exit code 1, with nothing on stderr.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Json_CommandsAndErrors_WriteOneObjectOnStdout()
+    {
+        // Arrange: a daemon instance of its own, so that status never reaches a daemon of the machine
+        var environment = new Dictionary<string, string>
+        {
+            [DaemonEndpoint.InstanceVariableName] = "t" + Guid.NewGuid().ToString("N")[..8]
+        };
+
+        // Act and Assert: the cameras and status commands print one object each
+        foreach (var command in new[] { "cameras", "status" })
+        {
+            var exitCode = Runner.RunWithChannels(
+                out var stdout, out var stderr, null, environment, "dotnet", _dllPath, command, "--json");
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal(string.Empty, stderr);
+            using var document = System.Text.Json.JsonDocument.Parse(stdout.Trim());
+            Assert.True(document.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal(command, document.RootElement.GetProperty("command").GetString());
+        }
+
+        // Act and Assert: a snap without --output is an error object on stdout
+        var failed = Runner.RunWithChannels(
+            out var errorOut, out var errorErr, null, environment, "dotnet", _dllPath, "snap", "--camera", "0", "--json");
+        Assert.Equal(1, failed);
+        Assert.Equal(string.Empty, errorErr);
+        using var error = System.Text.Json.JsonDocument.Parse(errorOut.Trim());
+        Assert.False(error.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("invalidArguments", error.RootElement.GetProperty("error").GetProperty("kind").GetString());
+    }
+
+    /// <summary>
+    ///     Test that the options of a picture belong to the <c>--output</c> before them: one that comes before the
+    ///     first <c>--output</c> is refused, and so is a region together with the camera <c>all</c>.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_SeveralOutputs_MisplacedAndCombinedOptions_AreRefused()
+    {
+        // Act: a cell before the output, and a cell with all cameras
+        var before = Runner.RunWithChannels(
+            out _, out var beforeError, null, null, "dotnet", _dllPath, "snap", "--camera", "0", "--cell", "C3", "--output", "f.png");
+        var all = Runner.RunWithChannels(
+            out _, out var allError, null, null, "dotnet", _dllPath, "snap", "--camera", "all", "--output", "f.png", "--cell", "C3");
+
+        // Assert: both fail with a message that says what to change, before a camera is touched
+        Assert.Equal(1, before);
+        Assert.Contains("--cell must come after the --output it applies to", beforeError);
+        Assert.Equal(1, all);
+        Assert.Contains("--cell cannot be used with --camera all", allError);
+    }
+
+    /// <summary>
+    ///     Test that the built tool snaps several views of one camera and all cameras into one picture, over fake cameras,
+    ///     with the command parsed and run as the program does.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_SeveralOutputsAndAllCameras_ThroughTheProgram()
+    {
+        // Arrange: two fake cameras, a folder, and a daemon instance of its own so that no daemon takes the snap
+        using var folder = new TempFolder();
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("Fake:0", "Desk Camera", "Desk", "Fake", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("Fake:1", "Window Camera", "Window", "Fake", [new CameraFormat(32, 24, "JPEG", 30)])
+        ]);
+        var variable = DaemonEndpoint.InstanceVariableName;
+        var original = Environment.GetEnvironmentVariable(variable);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
+
+            // Act: two views of the first camera, then every camera in one picture
+            var views = CommandCapture.Run(
+                context => Program.Run(context, source),
+                "snap", "--camera", "0", "--warmup", "0",
+                "--output", folder.File("overview.png"), "--max-size", "32", "--grid",
+                "--output", folder.File("detail.png"), "--cell", "A1");
+            var room = CommandCapture.Run(
+                context => Program.Run(context, source),
+                "snap", "--camera", "all", "--warmup", "0", "--output", folder.File("room.png"));
+
+            // Assert: one line per picture, every file exists, and the room names both cameras
+            Assert.Equal(0, views.ExitCode);
+            Assert.Equal(2, views.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+            Assert.Equal(0, room.ExitCode);
+            Assert.Contains("from 2 cameras (0: Desk Camera, 1: Window Camera)", room.Output);
+            Assert.True(File.Exists(folder.File("overview.png")) && File.Exists(folder.File("detail.png")) && File.Exists(folder.File("room.png")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+        }
+    }
+
+    /// <summary>
+    ///     Test that help, validation, and a run without arguments print the banner first.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner()
+    {
+        // Act and Assert: each of the three runs starts its output with the banner
+        foreach (var arguments in new[] { new[] { "--help" }, ["--validate"], Array.Empty<string>() })
+        {
+            var exitCode = Runner.Run(out var output, "dotnet", [_dllPath, .. arguments]);
+
+            Assert.Equal(0, exitCode);
+            Assert.StartsWith("AgentVision Tool version", output.TrimStart());
+            Assert.Contains("Copyright (c) DEMA Consulting", output);
+        }
+    }
+
+    /// <summary>
     ///     Test that the cameras command lists the cameras or reports that there are none, and succeeds.
     /// </summary>
     [Fact]
@@ -174,6 +316,61 @@ public class IntegrationTests
         Assert.True(
             output.Contains("No cameras found.") || output.Contains("Cameras found:"),
             $"Neither camera result was reported: {output}");
+    }
+
+    /// <summary>
+    ///     Test that the cameras command lists one camera for each physical device when two backends report it, over
+    ///     fake entries, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice()
+    {
+        // Arrange: two physical cameras of one model, each reported by two backends, and a legacy entry
+        const string first = @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000";
+        const string second = @"\\?\usb#vid_0c45&pid_674f&mi_00#6&2aa7c1d3&0&0000";
+        CameraFormat[] formats = [new(1280, 720, "JPEG", 30)];
+        CameraInfo[] entries =
+        [
+            new($@"DirectShow:{first}#{{65e8773d}}\global", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new($@"MediaFoundation:{first}#{{e5323777}}\global", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats),
+            new($@"DirectShow:{second}#{{65e8773d}}\global", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new($@"MediaFoundation:{second}#{{e5323777}}\global", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats),
+            new("VideoForWindows:0", "Default", "Default", "VideoForWindows", formats)
+        ];
+
+        // Act: run the tool with the cameras command over those entries
+        var result = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource(entries)), "cameras");
+
+        // Assert: two cameras, each through two backends, and nothing of the legacy entry
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Cameras found: 2", result.Output);
+        Assert.Contains("Camera 0: Desk Webcam", result.Output);
+        Assert.Contains("Camera 1: Desk Webcam", result.Output);
+        Assert.Equal(2, result.Output.Split("MediaFoundation (preferred), DirectShow").Length - 1);
+        Assert.DoesNotContain("VideoForWindows", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that the cameras command accepts <c>--all-backends</c> in the built tool and succeeds on any machine.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully()
+    {
+        // Arrange: (none — constructor initializes _dllPath)
+
+        // Act: run the tool with the cameras command and the option; the result depends on the machine's cameras
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "cameras",
+            "--all-backends");
+
+        // Assert: one of the two results is reported, and finding no entry is not an error
+        Assert.Equal(0, exitCode);
+        Assert.True(
+            output.Contains("No backend entries found.") || output.Contains("Backend entries found:"),
+            $"Neither backend result was reported: {output}");
     }
 
     /// <summary>
@@ -476,7 +673,7 @@ public class IntegrationTests
                 "snap", "--camera", "0", "--output", again, "--crop", "16,16,16,16");
 
             // Assert: the glance is half the frame, the focus is the 16x16 block at 16,16, and the crop gives the same picture
-            Assert.Equal($"Saved {glance} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48", first.Output.TrimEnd());
+            Assert.Equal($"Saved {glance} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48; camera opened for this snap", first.Output.TrimEnd());
             Assert.Equal($"Saved {focus} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", second.Output.TrimEnd());
             Assert.Equal($"Saved {again} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", third.Output.TrimEnd());
             Assert.All(new[] { first, second, third }, result => Assert.Equal(0, result.ExitCode));
@@ -611,6 +808,32 @@ public class IntegrationTests
                 File.Delete(resultsFile);
             }
         }
+    }
+
+    /// <summary>
+    ///     Test that validate with a results path that cannot be written (its folder does not exist) returns a
+    ///     non-zero exit code and says why.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero()
+    {
+        // Arrange: a results file in a folder that does not exist, so that writing it fails
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_missing_{Guid.NewGuid()}");
+        var resultsFile = Path.Combine(folder, "results.trx");
+
+        // Act: run validation with the unwritable path
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "--validate",
+            "--results",
+            resultsFile);
+
+        // Assert: the failure is reported and exits non-zero, and no file or folder was created
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("Failed to write results file", output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder), "The results folder must not be created.");
     }
 
     /// <summary>

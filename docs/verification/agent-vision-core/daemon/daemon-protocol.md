@@ -26,7 +26,7 @@ N/A - standard test environment.
 uses (including a path with quotes, a snap with fractions, a factor, and a grid size, and a snap with cells, a maximum
 size, and the grid), is written and read back equal. This scenario is tested by the test of the same name.
 
-**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (2), `cmd`, `camera`, `captureWidth`,
+**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (3), `cmd`, `camera`, `captureWidth`,
 `captureHeight`, `fps`, and `warmupMs`, has no `width` or `height`, and leaves out the members that are null. This
 scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
 
@@ -56,12 +56,16 @@ is tested by `DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored`.
 members is read as its envelope only, with no capture size. This scenario is tested by
 `DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope`.
 
-**DaemonProtocol_ProtocolVersion_IsTwo**: The protocol version is 2, and a new request and a new response carry it.
-This scenario is tested by `DaemonProtocol_ProtocolVersion_IsTwo`.
+**DaemonProtocol_ProtocolVersion_IsThree**: The protocol version is 3, and a new request and a new response carry it.
+This scenario is tested by `DaemonProtocol_ProtocolVersion_IsThree`.
 
 **DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed**: Ping and shutdown at version 99 are read in full.
 **DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk**: The envelope of a response with an unknown
 payload is read, and invalid lines are refused. Each scenario is tested by the test of the same name.
+
+**DaemonProtocol_ParseEnvelope_AnyLetterCase_IsAcceptedLikeThePayload**: A request with `V`, `CMD`, and `Camera`, a
+response with `V` and `Ok`, and a bare envelope with `V` and `OK` are all read, and the payload member agrees with the
+envelope. This scenario is tested by the test of the same name.
 
 **DaemonProtocol_Serialize_CommaCulture_FramesPerSecondUsesPoint**: Under a culture that writes `29,97`, the line has
 `29.97` and a line with `29.97` is read as that number. This scenario is tested by the test of the same name.
@@ -92,3 +96,10 @@ read response is identical to the line that was read. This scenario is tested by
 **DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind round-trips by its name; an unknown
 name, the number of every defined kind, a list of names, and an empty text are internal errors. This scenario is tested
 by the test of the same name.
+
+**DaemonProtocol_ProtocolVersion_IsThree**: The version of the library, of a new request, and of a new response is 3.
+**DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames**: The files of a snap, the frames, and the answer use
+the documented member names, and the members that are not set are absent.
+**DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips** and
+**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: requests with one, two, and no output list and answers with
+one and with several files round-trip to the same line. Each scenario is tested by the test of the same name.

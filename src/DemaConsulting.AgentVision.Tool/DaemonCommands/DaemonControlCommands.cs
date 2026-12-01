@@ -20,6 +20,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Tool.Cli;
@@ -86,7 +87,7 @@ internal static class DaemonControlCommands
         {
             if (!endpoint.IsDaemonLockHeld())
             {
-                context.WriteLine("The AgentVision daemon is not running.");
+                WriteStopped(context, endpoint, wasRunning: false);
                 return;
             }
 
@@ -98,7 +99,7 @@ internal static class DaemonControlCommands
             catch (DaemonNotRunningException)
             {
                 // The daemon ended between the check and the request: the wanted state is reached
-                context.WriteLine("The AgentVision daemon is not running.");
+                WriteStopped(context, endpoint, wasRunning: false);
                 return;
             }
 
@@ -108,16 +109,34 @@ internal static class DaemonControlCommands
             {
                 if (Stopwatch.GetElapsedTime(started) >= StopPatience)
                 {
-                    context.WriteError(
-                        $"Error: The AgentVision daemon acknowledged the stop request but was still running after {StopPatience.TotalSeconds:0} seconds.");
+                    context.ReportError(
+                        "daemon",
+                        $"The AgentVision daemon acknowledged the stop request but was still running after {StopPatience.TotalSeconds:0} seconds.");
                     return;
                 }
 
                 Thread.Sleep(StopPoll);
             }
 
-            context.WriteLine("AgentVision daemon stopped.");
+            WriteStopped(context, endpoint, wasRunning: true);
         });
+    }
+
+    /// <summary>
+    ///     Reports the outcome of <c>stop</c>.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="endpoint">The endpoint of the daemon, which names the instance.</param>
+    /// <param name="wasRunning">Whether a daemon was running and has been stopped.</param>
+    private static void WriteStopped(Context context, DaemonEndpoint endpoint, bool wasRunning)
+    {
+        if (context.Json)
+        {
+            context.WriteJsonResult(new JsonObject { ["wasRunning"] = wasRunning, ["instance"] = InstanceName(endpoint) });
+            return;
+        }
+
+        context.WriteLine(wasRunning ? "AgentVision daemon stopped." : "The AgentVision daemon is not running.");
     }
 
     /// <summary>
@@ -199,6 +218,12 @@ internal static class DaemonControlCommands
         Guard(context, () =>
         {
             var result = new DaemonClient(endpoint).Open(camera, SnapCommand.BuildOpenOptions(context));
+            if (context.Json)
+            {
+                context.WriteJsonResult(new JsonObject { ["camera"] = JsonOutput.DaemonCamera(result.Camera), ["alreadyOpen"] = result.AlreadyOpen });
+                return;
+            }
+
             var description = $"camera {Label(result.Camera)}: {result.Camera.Name} ({FormatFormat(result.Camera)})";
             if (!result.AlreadyOpen)
             {
@@ -255,6 +280,12 @@ internal static class DaemonControlCommands
             }
 
             var result = new DaemonClient(endpoint).Close(context.Camera!);
+            if (context.Json)
+            {
+                WriteClosedJson(context, daemonRunning: true, result);
+                return;
+            }
+
             var closed = result.Closed.FirstOrDefault();
             context.WriteLine(
                 closed == null ? "Closed the camera." : $"Closed camera {Label(closed)}: {closed.Name}");
@@ -270,7 +301,7 @@ internal static class DaemonControlCommands
     {
         if (!endpoint.IsDaemonLockHeld())
         {
-            context.WriteLine("The AgentVision daemon is not running, so no camera is open.");
+            WriteNotRunningClose(context);
             return;
         }
 
@@ -281,7 +312,13 @@ internal static class DaemonControlCommands
         }
         catch (DaemonNotRunningException)
         {
-            context.WriteLine("The AgentVision daemon is not running, so no camera is open.");
+            WriteNotRunningClose(context);
+            return;
+        }
+
+        if (context.Json)
+        {
+            WriteClosedJson(context, daemonRunning: true, result);
             return;
         }
 
@@ -293,6 +330,38 @@ internal static class DaemonControlCommands
 
         var names = string.Join(", ", result.Closed.Select(camera => $"{Label(camera)}: {camera.Name}"));
         context.WriteLine($"Closed {result.Closed.Count} {(result.Closed.Count == 1 ? "camera" : "cameras")} ({names}).");
+    }
+
+    /// <summary>
+    ///     Reports <c>close --all</c> when no daemon runs, so that no camera is open.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    private static void WriteNotRunningClose(Context context)
+    {
+        if (context.Json)
+        {
+            WriteClosedJson(context, daemonRunning: false, new DaemonCloseResult([]));
+            return;
+        }
+
+        context.WriteLine("The AgentVision daemon is not running, so no camera is open.");
+    }
+
+    /// <summary>
+    ///     Writes the JSON result of <c>close</c>.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="daemonRunning">Whether a daemon was running.</param>
+    /// <param name="result">The cameras that were closed.</param>
+    private static void WriteClosedJson(Context context, bool daemonRunning, DaemonCloseResult result)
+    {
+        var closed = new JsonArray();
+        foreach (var camera in result.Closed)
+        {
+            closed.Add(JsonOutput.DaemonCamera(camera));
+        }
+
+        context.WriteJsonResult(new JsonObject { ["daemonRunning"] = daemonRunning, ["closed"] = closed });
     }
 
     /// <summary>
@@ -315,7 +384,7 @@ internal static class DaemonControlCommands
         catch (Exception ex) when (ex is DaemonException or IOException or UnauthorizedAccessException)
         {
             // A camera that cannot be opened gets the hint about the capture format (only open can cause it)
-            context.WriteError($"Error: {SnapCommand.WithOpenHint(context, ex, ex.Message)}");
+            context.ReportError(JsonOutput.ErrorKind(ex), SnapCommand.WithOpenHint(context, ex, ex.Message));
         }
     }
 
@@ -326,6 +395,20 @@ internal static class DaemonControlCommands
     /// <param name="endpoint">The endpoint of the daemon, which names the instance.</param>
     private static void WriteNotRunning(Context context, DaemonEndpoint endpoint)
     {
+        if (context.Json)
+        {
+            context.WriteJsonResult(new JsonObject
+            {
+                ["running"] = false,
+                ["instance"] = InstanceName(endpoint),
+                ["processId"] = null,
+                ["protocol"] = null,
+                ["startedAt"] = null,
+                ["cameras"] = new JsonArray()
+            });
+            return;
+        }
+
         context.WriteLine("The AgentVision daemon is not running.");
         context.WriteLine($"  Instance:  {InstanceName(endpoint)}");
     }
@@ -345,6 +428,31 @@ internal static class DaemonControlCommands
     /// <param name="endpoint">The endpoint of the daemon, which names the instance.</param>
     private static void WriteStatus(Context context, DaemonStatusResult status, DaemonEndpoint endpoint)
     {
+        if (context.Json)
+        {
+            var cameras = new JsonArray();
+            foreach (var open in status.Cameras)
+            {
+                var camera = JsonOutput.DaemonCamera(open.Camera);
+                camera["openedAt"] = open.OpenedAt.ToString("o", CultureInfo.InvariantCulture);
+                camera["framesReceived"] = open.FramesReceived;
+                camera["lastFrameAgeSeconds"] = open.LastFrameAgeSeconds;
+                camera["state"] = open.State;
+                cameras.Add(camera);
+            }
+
+            context.WriteJsonResult(new JsonObject
+            {
+                ["running"] = true,
+                ["instance"] = InstanceName(endpoint),
+                ["processId"] = status.ProcessId,
+                ["protocol"] = status.ProtocolVersion,
+                ["startedAt"] = status.StartedAt.ToString("o", CultureInfo.InvariantCulture),
+                ["cameras"] = cameras
+            });
+            return;
+        }
+
         context.WriteLine("AgentVision daemon is running.");
         context.WriteLine($"  Instance:  {InstanceName(endpoint)}");
         context.WriteLine($"  Process:   {status.ProcessId}");
@@ -390,7 +498,7 @@ internal static class DaemonControlCommands
     /// </summary>
     /// <param name="camera">The camera.</param>
     /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
-    private static string FormatFormat(DaemonCameraSummary camera) => SnapCommand.DescribeFormat(camera.Format);
+    private static string FormatFormat(DaemonCameraSummary camera) => camera.Format.ToString();
 
     /// <summary>
     ///     Formats a duration as hours, minutes, and seconds.

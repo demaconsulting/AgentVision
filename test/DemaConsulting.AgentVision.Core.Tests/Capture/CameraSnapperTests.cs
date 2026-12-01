@@ -75,10 +75,10 @@ public class CameraSnapperTests
         // Assert: the file exists with the frame's size, the result reports it, and the camera was closed
         using var saved = PngCodec.Load(path);
         Assert.Equal((64, 48), (saved.Width, saved.Height));
-        Assert.Equal(path, result.OutputPath);
-        Assert.Equal((64, 48), (result.Width, result.Height));
-        Assert.Equal("Fake:0", result.Camera.Id);
-        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), result.Format);
+        Assert.Equal(path, result.Outputs[0].Path);
+        Assert.Equal((64, 48), (result.Outputs[0].Width, result.Outputs[0].Height));
+        Assert.Equal("Fake:0", result.Frames[0].Camera.Id);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), result.Frames[0].Camera.Format);
         Assert.True(source.LastDevice.IsDisposed);
     }
 
@@ -105,8 +105,8 @@ public class CameraSnapperTests
 
         // Assert: the brightness is about the level (a JPEG frame is not exact), the verdict is the expected one, and the
         // picture is saved in any case
-        Assert.Equal(level / 255.0, result.MeanBrightness, 1);
-        Assert.Equal(expectedDark, CameraImage.IsDark(result.MeanBrightness));
+        Assert.Equal(level / 255.0, result.Outputs[0].MeanBrightness, 1);
+        Assert.Equal(expectedDark, CameraImage.IsDark(result.Outputs[0].MeanBrightness));
         Assert.True(File.Exists(path));
     }
 
@@ -120,20 +120,19 @@ public class CameraSnapperTests
         // Arrange: a camera whose frames have a black left half and a white right half, and two requests
         using var folder = new TempDirectory();
         var source = TestCameras.HalfDarkStreamingSource();
-        var left = new SnapRequest("0", folder.File("left.png"))
+        var left = new SnapRequest("0", folder.File("left.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 32, 48)))
         {
-            Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 48)),
             Options = TestCameras.QuickOptions()
         };
-        var right = left with { OutputPath = folder.File("right.png"), Output = TestCameras.CropOutput(new CropRectangle(32, 0, 32, 48)) };
+        var right = new SnapRequest("0", folder.File("right.png"), TestCameras.CropOutput(new CropRectangle(32, 0, 32, 48))) { Options = left.Options };
 
         // Act: take both pictures
         var darkResult = new CameraSnapper(source).Snap(left);
         var brightResult = new CameraSnapper(source).Snap(right);
 
         // Assert: the left region is very dark and the right one is not
-        Assert.True(CameraImage.IsDark(darkResult.MeanBrightness));
-        Assert.False(CameraImage.IsDark(brightResult.MeanBrightness));
+        Assert.True(CameraImage.IsDark(darkResult.Outputs[0].MeanBrightness));
+        Assert.False(CameraImage.IsDark(brightResult.Outputs[0].MeanBrightness));
     }
 
     /// <summary>
@@ -145,7 +144,7 @@ public class CameraSnapperTests
         // Arrange: a streaming fake camera and a request that keeps a 16x12 region
         using var folder = new TempDirectory();
         var path = folder.File("snap.jpg");
-        var request = new SnapRequest("0", path) { Output = TestCameras.CropOutput(new CropRectangle(8, 4, 16, 12)), Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", path, TestCameras.CropOutput(new CropRectangle(8, 4, 16, 12))) { Options = TestCameras.QuickOptions() };
 
         // Act: take the picture
         var result = new CameraSnapper(TestCameras.StreamingSource()).Snap(request);
@@ -153,7 +152,7 @@ public class CameraSnapperTests
         // Assert: the file and the result have the size of the region
         using var saved = JpegCodec.Load(path);
         Assert.Equal((16, 12), (saved.Width, saved.Height));
-        Assert.Equal((16, 12), (result.Width, result.Height));
+        Assert.Equal((16, 12), (result.Outputs[0].Width, result.Outputs[0].Height));
     }
 
     /// <summary>
@@ -214,7 +213,7 @@ public class CameraSnapperTests
         // Arrange: a camera that delivers 64x48 and a crop that reaches past the right edge
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
-        var request = new SnapRequest("0", folder.File("snap.png")) { Output = TestCameras.CropOutput(new CropRectangle(60, 0, 10, 10)) };
+        var request = new SnapRequest("0", folder.File("snap.png"), TestCameras.CropOutput(new CropRectangle(60, 0, 10, 10)));
 
         // Act / Assert: the crop is rejected with the size of the picture, and no device was opened
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(request));
@@ -232,10 +231,7 @@ public class CameraSnapperTests
         // Arrange: a cell that does not exist in the default 8x6 grid
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
-        var request = new SnapRequest("0", folder.File("snap.png"))
-        {
-            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("I9") }
-        };
+        var request = new SnapRequest("0", folder.File("snap.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("I9") });
 
         // Act / Assert: the cell is rejected with a message that names it, and the source was not asked
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(request));
@@ -296,9 +292,8 @@ public class CameraSnapperTests
         {
             FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.Zero, index)
         };
-        var request = new SnapRequest("0", folder.File("snap.png"))
+        var request = new SnapRequest("0", folder.File("snap.png"), TestCameras.CropOutput(new CropRectangle(100, 100, 10, 10)))
         {
-            Output = TestCameras.CropOutput(new CropRectangle(100, 100, 10, 10)),
             Options = TestCameras.QuickOptions()
         };
 
@@ -369,13 +364,10 @@ public class CameraSnapperTests
     {
         // Arrange: a folder, and requests that are good, empty, of an unsupported type, and with a cell outside the grid
         using var folder = new TempDirectory();
-        var good = new SnapRequest("0", folder.File("a.png")) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 8, 8)) };
+        var good = new SnapRequest("0", folder.File("a.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 8, 8)));
         var empty = new SnapRequest("0", " ");
         var gif = new SnapRequest("0", folder.File("a.gif"));
-        var crop = new SnapRequest("0", folder.File("a.png"))
-        {
-            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("Z26") }
-        };
+        var crop = new SnapRequest("0", folder.File("a.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("Z26") });
 
         // Act / Assert: the step needs no camera, and gives the exceptions of the snapper
         CameraSnapper.ValidateRequest(good);
@@ -395,42 +387,14 @@ public class CameraSnapperTests
         var camera = TestCameras.Camera();
         var format = camera.Formats[0];
         var none = new SnapRequest("0", "a.png");
-        var inside = new SnapRequest("0", "a.png") { Output = TestCameras.CropOutput(new CropRectangle(32, 24, 32, 24)) };
-        var outside = new SnapRequest("0", "a.png") { Output = TestCameras.CropOutput(new CropRectangle(33, 24, 32, 24)) };
+        var inside = new SnapRequest("0", "a.png", TestCameras.CropOutput(new CropRectangle(32, 24, 32, 24)));
+        var outside = new SnapRequest("0", "a.png", TestCameras.CropOutput(new CropRectangle(33, 24, 32, 24)));
 
         // Act / Assert: no crop and the whole picture fit; one pixel too far does not, and the message says why
         CameraSnapper.CheckCropFitsFormat(none, camera, format);
         CameraSnapper.CheckCropFitsFormat(inside, camera, format);
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => CameraSnapper.CheckCropFitsFormat(outside, camera, format));
         Assert.Contains("64x48", exception.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Test that the shared save step decodes, applies the output options, and saves a frame in the format of the
-    ///     extension.
-    /// </summary>
-    [Fact]
-    public void CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize()
-    {
-        // Arrange: a real frame from a camera, and a folder
-        using var folder = new TempDirectory();
-        var source = TestCameras.StreamingSource();
-        using var session = TestCameras.Open(source);
-        var frame = session.Snapshot();
-
-        // Act: save the whole frame as PNG and a crop of it as JPEG
-        var whole = CameraSnapper.SaveFrame(frame, ImageOutputOptions.None, folder.File("whole.png"));
-        var cropped = CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(4, 4, 10, 6)), folder.File("part.jpg"));
-
-        // Assert: the sizes, the frame size, and the region are reported and the files have the sizes
-        Assert.Equal((64, 48, 64, 48, new CropRectangle(0, 0, 64, 48)), (whole.Width, whole.Height, whole.SourceWidth, whole.SourceHeight, whole.Region));
-        Assert.Equal((10, 6, 64, 48, new CropRectangle(4, 4, 10, 6)), (cropped.Width, cropped.Height, cropped.SourceWidth, cropped.SourceHeight, cropped.Region));
-        using var savedWhole = PngCodec.Load(folder.File("whole.png"));
-        using var savedPart = JpegCodec.Load(folder.File("part.jpg"));
-        Assert.Equal((64, 48), (savedWhole.Width, savedWhole.Height));
-        Assert.Equal((10, 6), (savedPart.Width, savedPart.Height));
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(60, 40, 10, 10)), folder.File("bad.png")));
     }
 
     /// <summary>
@@ -461,7 +425,7 @@ public class CameraSnapperTests
         // Arrange: a camera that delivers a 320x240 picture and a folder
         using var folder = new TempDirectory();
         var path = folder.File("snap.png");
-        var request = new SnapRequest("0", path) { Output = TestOutputs.Create(scenario), Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", path, TestOutputs.Create(scenario)) { Options = TestCameras.QuickOptions() };
 
         // Act: take the picture
         var result = new CameraSnapper(TestCameras.GradientStreamingSource()).Snap(request);
@@ -469,9 +433,9 @@ public class CameraSnapperTests
         // Assert: the result and the file agree on the size, and the result names the frame and the region
         using var saved = PngCodec.Load(path);
         Assert.Equal((width, height), (saved.Width, saved.Height));
-        Assert.Equal((width, height), (result.Width, result.Height));
-        Assert.Equal((320, 240), (result.SourceWidth, result.SourceHeight));
-        Assert.Equal(new CropRectangle(x, y, regionWidth, regionHeight), result.Region);
+        Assert.Equal((width, height), (result.Outputs[0].Width, result.Outputs[0].Height));
+        Assert.Equal((320, 240), (result.Outputs[0].SourceWidth, result.Outputs[0].SourceHeight));
+        Assert.Equal(new CropRectangle(x, y, regionWidth, regionHeight), result.Outputs[0].Region);
     }
 
     /// <summary>
@@ -484,14 +448,12 @@ public class CameraSnapperTests
         // Arrange: a 320x240 camera and two requests that would not make the picture smaller
         using var folder = new TempDirectory();
         var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
-        var large = new SnapRequest("0", folder.File("large.png"))
+        var large = new SnapRequest("0", folder.File("large.png"), new ImageOutputOptions { Scale = ImageScale.FromMaxSize(1000) })
         {
-            Output = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(1000) },
             Options = TestCameras.QuickOptions()
         };
-        var one = new SnapRequest("0", folder.File("one.png"))
+        var one = new SnapRequest("0", folder.File("one.png"), new ImageOutputOptions { Scale = ImageScale.FromFactor(1) })
         {
-            Output = new ImageOutputOptions { Scale = ImageScale.FromFactor(1) },
             Options = TestCameras.QuickOptions()
         };
 
@@ -500,8 +462,8 @@ public class CameraSnapperTests
         var second = snapper.Snap(one);
 
         // Assert: neither picture grew
-        Assert.Equal((320, 240), (first.Width, first.Height));
-        Assert.Equal((320, 240), (second.Width, second.Height));
+        Assert.Equal((320, 240), (first.Outputs[0].Width, first.Outputs[0].Height));
+        Assert.Equal((320, 240), (second.Outputs[0].Width, second.Outputs[0].Height));
     }
 
     /// <summary>
@@ -516,9 +478,8 @@ public class CameraSnapperTests
         var source = TestCameras.StreamingSource();
         source.FrameFactory = index => SyntheticFrames.SolidFrame(128, 96, 100, index);
         var path = folder.File("snap.png");
-        var request = new SnapRequest("0", path)
+        var request = new SnapRequest("0", path, new ImageOutputOptions { Region = ImageRegion.FromFractions(0.5, 0.5, 0.5, 0.5) })
         {
-            Output = new ImageOutputOptions { Region = ImageRegion.FromFractions(0.5, 0.5, 0.5, 0.5) },
             Options = TestCameras.QuickOptions()
         };
 
@@ -526,9 +487,9 @@ public class CameraSnapperTests
         var result = new CameraSnapper(source).Snap(request);
 
         // Assert: the fractions apply to 128x96, and the result says so
-        Assert.Equal((128, 96), (result.SourceWidth, result.SourceHeight));
-        Assert.Equal(new CropRectangle(64, 48, 64, 48), result.Region);
-        Assert.Equal((64, 48), (result.Width, result.Height));
+        Assert.Equal((128, 96), (result.Outputs[0].SourceWidth, result.Outputs[0].SourceHeight));
+        Assert.Equal(new CropRectangle(64, 48, 64, 48), result.Outputs[0].Region);
+        Assert.Equal((64, 48), (result.Outputs[0].Width, result.Outputs[0].Height));
     }
 
     /// <summary>
@@ -540,16 +501,18 @@ public class CameraSnapperTests
         // Arrange: two requests for the same picture, one with the grid
         using var folder = new TempDirectory();
         var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
-        var plain = new SnapRequest("0", folder.File("plain.png")) { Options = TestCameras.QuickOptions() };
-        var grid = plain with { OutputPath = folder.File("grid.png"), Output = TestOutputs.Create("grid") };
+        var plainPath = folder.File("plain.png");
+        var gridPath = folder.File("grid.png");
+        var plain = new SnapRequest("0", plainPath) { Options = TestCameras.QuickOptions() };
+        var grid = new SnapRequest("0", gridPath, TestOutputs.Create("grid")) { Options = TestCameras.QuickOptions() };
 
         // Act: take both
         snapper.Snap(plain);
         snapper.Snap(grid);
 
         // Assert: same size, but the lines and labels changed pixels
-        using var plainPixels = PngCodec.Load(plain.OutputPath);
-        using var gridPixels = PngCodec.Load(grid.OutputPath);
+        using var plainPixels = PngCodec.Load(plainPath);
+        using var gridPixels = PngCodec.Load(gridPath);
         Assert.Equal((plainPixels.Width, plainPixels.Height), (gridPixels.Width, gridPixels.Height));
         Assert.NotEmpty(ImagePixels.Differences(plainPixels, gridPixels));
     }
@@ -565,22 +528,17 @@ public class CameraSnapperTests
         // cell boundary at 40 in the region, which is at 30 in the scaled picture, in both directions
         using var folder = new TempDirectory();
         var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
-        var withGrid = new SnapRequest("0", folder.File("grid.png"))
-        {
-            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(60), ShowGrid = true },
-            Options = TestCameras.QuickOptions()
-        };
-        var without = withGrid with
-        {
-            OutputPath = folder.File("plain.png"),
-            Output = withGrid.Output with { ShowGrid = false }
-        };
+        var gridPath = folder.File("grid.png");
+        var plainPath = folder.File("plain.png");
+        var gridOptions = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(60), ShowGrid = true };
+        var withGrid = new SnapRequest("0", gridPath, gridOptions) { Options = TestCameras.QuickOptions() };
+        var without = new SnapRequest("0", plainPath, gridOptions with { ShowGrid = false }) { Options = TestCameras.QuickOptions() };
 
         // Act: take both pictures and compare them pixel by pixel
         snapper.Snap(withGrid);
         snapper.Snap(without);
-        using var gridImage = CameraImage.Decode(File.ReadAllBytes(withGrid.OutputPath));
-        using var plainImage = CameraImage.Decode(File.ReadAllBytes(without.OutputPath));
+        using var gridImage = CameraImage.Decode(File.ReadAllBytes(gridPath));
+        using var plainImage = CameraImage.Decode(File.ReadAllBytes(plainPath));
         using var gridPixels = ImagePixels.Read(gridImage);
         using var plainPixels = ImagePixels.Read(plainImage);
         var differences = ImagePixels.Differences(plainPixels, gridPixels);
@@ -606,9 +564,8 @@ public class CameraSnapperTests
         // Arrange: a 320x240 camera whose red grows with x and green grows with y, and a crop at (200,100)
         using var folder = new TempDirectory();
         var path = folder.File("crop.png");
-        var request = new SnapRequest("0", path)
+        var request = new SnapRequest("0", path, TestCameras.CropOutput(new CropRectangle(200, 100, 100, 100)))
         {
-            Output = TestCameras.CropOutput(new CropRectangle(200, 100, 100, 100)),
             Options = TestCameras.QuickOptions()
         };
 
@@ -647,19 +604,158 @@ public class CameraSnapperTests
 
         // Act: take the four pictures
         var results = new[] { byCell, byPixels, byFractions, otherCells }
-            .Select((output, index) => snapper.Snap(new SnapRequest("0", paths[index])
+            .Select((output, index) => snapper.Snap(new SnapRequest("0", paths[index], output)
             {
-                Output = output,
                 Options = TestCameras.QuickOptions()
             }))
             .ToArray();
 
         // Assert: the three ways to name the region agree on the region, the scaled size, and every byte
-        Assert.All(results.Take(3), result => Assert.Equal(new CropRectangle(80, 80, 80, 80), result.Region));
-        Assert.All(results.Take(3), result => Assert.Equal((60, 60), (result.Width, result.Height)));
+        Assert.All(results.Take(3), result => Assert.Equal(new CropRectangle(80, 80, 80, 80), result.Outputs[0].Region));
+        Assert.All(results.Take(3), result => Assert.Equal((60, 60), (result.Outputs[0].Width, result.Outputs[0].Height)));
         Assert.Equal(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[1]));
         Assert.Equal(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[2]));
         Assert.NotEqual(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[3]));
-        Assert.Equal(new CropRectangle(120, 80, 80, 80), results[3].Region);
+        Assert.Equal(new CropRectangle(120, 80, 80, 80), results[3].Outputs[0].Region);
+    }
+
+    /// <summary>
+    ///     Test that a snap of a camera whose preferred backend fails takes the picture through the alternative and
+    ///     reports the backend that was used.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt()
+    {
+        // Arrange: one camera that two backends report; Media Foundation fails to open
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        var path = folder.File("snap.png");
+
+        // Act: snap the camera by name
+        var result = new CameraSnapper(source).Snap(new SnapRequest("Desk Webcam", path) { Options = TestCameras.QuickOptions() });
+
+        // Assert: the picture was taken, the result names the DirectShow entry that streamed, and the camera was closed
+        using var saved = PngCodec.Load(path);
+        Assert.Equal((64, 48), (saved.Width, saved.Height));
+        Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
+        Assert.Equal("DirectShow:desk", result.Frames[0].Camera.Id);
+        Assert.True(Assert.Single(source.Devices).IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that a snap of a camera whose preferred backend opens but stays silent takes the picture through the
+    ///     alternative.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth()
+    {
+        // Arrange: Media Foundation opens but delivers no frame; the first frame is allowed 200 ms, which the streaming backend meets many times over
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.SilentFor = camera => camera.Backend == "MediaFoundation";
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, FirstFrameTimeout = TimeSpan.FromMilliseconds(200) };
+
+        // Act: snap the camera by index
+        var result = new CameraSnapper(source).Snap(new SnapRequest("0", folder.File("snap.png")) { Options = options });
+
+        // Assert: DirectShow delivered the picture, and both devices were released
+        Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
+        Assert.Equal(2, source.Devices.Count);
+    }
+
+    /// <summary>
+    ///     Test that a preferred backend without a usable format does not stop the snap: the alternative takes the
+    ///     picture and the unusable backend is never opened.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PreferredBackendHasNoUsableFormat_UsesAlternativeWithoutOpeningPreferred()
+    {
+        // Arrange: Media Foundation offers only a pixel format that cannot become a picture; DirectShow offers JPEG
+        using var folder = new TempDirectory();
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(64, 48, "RGB8", 30)]),
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(64, 48, "JPEG", 30)])
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+
+        // Act: snap the camera by name, with a crop that fits the picture of the alternative
+        var result = new CameraSnapper(source).Snap(
+            new SnapRequest("Desk Webcam", folder.File("snap.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)))
+            {
+                Options = TestCameras.QuickOptions()
+            });
+
+        // Assert: DirectShow delivered the picture, and only that backend was opened
+        Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
+        Assert.Equal("DirectShow:desk", Assert.Single(source.Devices).Camera.Id);
+    }
+
+    /// <summary>
+    ///     Test that a pixel crop that fits only the fallback backend is not rejected because the preferred backend
+    ///     has a smaller picture: the preferred backend is left out and the fallback takes the picture.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_CropFitsOnlyAlternativeBackend_UsesAlternative()
+    {
+        // Arrange: Media Foundation offers 64x48, DirectShow 128x96, and the camera delivers 128x96 pictures
+        using var folder = new TempDirectory();
+        var jpeg = SyntheticFrames.SolidJpeg(128, 96, 200);
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(128, 96, "JPEG", 30)])
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+        var path = folder.File("snap.png");
+
+        // Act: snap with a crop that reaches past the 64x48 picture of the preferred backend
+        var result = new CameraSnapper(source).Snap(
+            new SnapRequest("Desk Webcam", path, TestCameras.CropOutput(new CropRectangle(80, 40, 40, 40)))
+            {
+                Options = TestCameras.QuickOptions()
+            });
+
+        // Assert: DirectShow delivered the cropped picture, and only that backend was opened
+        using var saved = PngCodec.Load(path);
+        Assert.Equal((40, 40), (saved.Width, saved.Height));
+        Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
+        Assert.Equal("DirectShow:desk", Assert.Single(source.Devices).Camera.Id);
+    }
+
+    /// <summary>
+    ///     Test that a pixel crop that fits no backend of the camera is rejected before any is opened.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_CropFitsNoBackend_ThrowsBeforeOpen()
+    {
+        // Arrange: Media Foundation offers 64x48 and DirectShow 128x96; the crop is wider than both
+        using var folder = new TempDirectory();
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(128, 96, "JPEG", 30)])
+        ]);
+
+        // Act / Assert: the crop is rejected with the size of the first backend, and nothing was opened
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(
+            new SnapRequest("Desk Webcam", folder.File("snap.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 200, 10)))
+            {
+                Options = TestCameras.QuickOptions()
+            }));
+        Assert.Contains("64x48", exception.Message);
+        Assert.Empty(source.Devices);
     }
 }

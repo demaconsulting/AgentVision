@@ -3,8 +3,9 @@
 #
 # PURPOSE:
 # - Define requirements for the AgentVisionCore Cameras subsystem
-# - The Cameras subsystem spans CameraEnumerator (the policy: the ordered list) and
-#   FlashCapCameraSource (the adapter that asks FlashCap, the only unit that references it)
+# - The Cameras subsystem spans CameraEnumerator (the policy: the ordered list), CameraGrouper (which backend entries
+#   are one physical camera), and FlashCapCameraSource (the adapter that asks FlashCap, the only unit that references
+#   it)
 # - Subsystem requirements decompose the system requirements for camera enumeration; they are
 #   validated by CamerasSubsystemTests.cs
 
@@ -33,6 +34,42 @@ sections:
               - AgentVisionCore-FlashCapCameraSource-ReportFormats
             tests:
               - CamerasSubsystem_Enumeration_FlashCapDescriptorThroughEnumerator_ReportsOrderedCameras
+
+          - id: AgentVisionCore-Cameras-PhysicalCameras
+            title: >-
+              The Cameras subsystem shall list one camera for each physical camera that its source reports through
+              several backends, with the preferred backend first and the other backends kept, without the backend
+              entries that can never be opened, and shall list every backend entry on request.
+            justification: |
+              The capture library reports one entry for each backend, so one webcam appears several times. The
+              grouping decides which entries are one camera, the enumerator applies it to the list of its source, and
+              the source adapter supplies the device identity that the grouping relies on. The raw listing stays
+              available so that the grouping can be checked.
+            children:
+              - AgentVisionCore-CameraGrouper-GroupByDevice
+              - AgentVisionCore-CameraGrouper-PreferBackend
+              - AgentVisionCore-CameraGrouper-HideUnusable
+              - AgentVisionCore-CameraGrouper-NameFallback
+              - AgentVisionCore-CameraGrouper-StableOrder
+              - AgentVisionCore-CameraEnumerator-PhysicalCameras
+              - AgentVisionCore-CameraEnumerator-AllBackends
+              - AgentVisionCore-CameraEnumerator-Snapshot
+              - AgentVisionCore-CameraEnumerator-Find
+            tests:
+              - CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera
+
+          - id: AgentVisionCore-Cameras-ReadableText
+            title: >-
+              The Cameras subsystem shall describe a camera that its source reports, and each of its formats, in one
+              readable line that shows the backends and the sizes.
+            justification: |
+              The camera that the application reads is built from what the source reports and what the grouping merges.
+              Its description must show the result of both, the preferred backend and the alternatives, so that a
+              person or an agent sees which backends a camera has without reading the structure.
+            children:
+              - AgentVisionCore-CameraInfo-ReadableText
+            tests:
+              - CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats
 
           - id: AgentVisionCore-Cameras-NoCameras
             title: The Cameras subsystem shall return an empty list, and not an error, when no camera is found.

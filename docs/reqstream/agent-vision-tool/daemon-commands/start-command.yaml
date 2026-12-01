@@ -136,3 +136,13 @@ sections:
                   start there as well.
                 tests:
                   - StartCommand_JoinArguments_SpecialCharacters_QuotesAsTheRuntimeParses
+
+              - id: AgentVisionTool-StartCommand-Json
+                title: >-
+                  The StartCommand shall write with `--json` whether it started a daemon, with the instance, process
+                  id, protocol version, and start time of the daemon that answers.
+                justification: |
+                  A program that starts the daemon before its first snap needs to know that it is ready and which
+                  daemon it is.
+                tests:
+                  - StartCommand_Run_Json_ReportsTheRunningDaemonAsOneObject

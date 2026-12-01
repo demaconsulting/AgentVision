@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
+
 namespace DemaConsulting.AgentVision.Core.Cameras;
 
 /// <summary>
@@ -28,7 +30,8 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///         The description is a plain value so that applications can show and choose cameras without
 ///         referencing the capture library that discovered them. A computer can offer one physical camera
 ///         through several capture backends; each backend reports its own entry, and <see cref="Backend"/>
-///         tells the entries apart.
+///         tells the entries apart. The list that <c>CameraEnumerator.Enumerate</c> returns has one value per
+///         physical camera: the entry of the preferred backend, with the others in <see cref="Alternatives"/>.
 ///     </para>
 ///     <para>
 ///         Equality compares <see cref="Formats"/> by reference, so compare the lists element by element
@@ -127,6 +130,59 @@ public sealed record CameraInfo(
     {
         get => _formats;
         init => _formats = value ?? throw new ArgumentNullException(nameof(Formats));
+    }
+
+    /// <summary>
+    ///     The validated alternatives.
+    /// </summary>
+    private readonly IReadOnlyList<CameraInfo> _alternatives = [];
+
+    /// <summary>
+    ///     Gets the other backend entries of the same physical camera, in the order in which they are tried after
+    ///     this entry; empty when the camera has no other entry or when this value is itself one such entry.
+    /// </summary>
+    /// <remarks>
+    ///     The list is never nested: an alternative has no alternatives of its own. Selecting a backend entry by
+    ///     its exact identifier returns that entry without alternatives, so that exactly that backend is used.
+    /// </remarks>
+    public IReadOnlyList<CameraInfo> Alternatives
+    {
+        get => _alternatives;
+        init => _alternatives = value ?? throw new ArgumentNullException(nameof(Alternatives));
+    }
+
+    /// <summary>
+    ///     Gets the key that identifies the physical camera, or <see langword="null"/> for a value that was not
+    ///     built by the camera list.
+    /// </summary>
+    /// <remarks>
+    ///     Every backend entry of one physical camera shares the key, so the daemon can hold one session per camera
+    ///     whichever backend it was opened through. See <see cref="GroupKeyOrId"/>.
+    /// </remarks>
+    internal string? GroupKey { get; init; }
+
+    /// <summary>
+    ///     Gets the key that identifies the physical camera: <see cref="GroupKey"/>, or <see cref="Id"/> for a value
+    ///     that has no group key, so that a hand-built description is its own camera.
+    /// </summary>
+    internal string GroupKeyOrId => GroupKey ?? Id;
+
+    /// <summary>
+    ///     Describes the camera in one line, for messages and listings.
+    /// </summary>
+    /// <returns>
+    ///     The name, the backends that report the camera (this entry's backend first, then the backends of
+    ///     <see cref="Alternatives"/>, joined by <c>+</c>), and the number of formats of this entry, for example
+    ///     <c>Integrated Webcam (MediaFoundation + DirectShow, 17 formats)</c>. A camera with one format reads
+    ///     <c>1 format</c>. The text does not depend on the culture of the thread.
+    /// </returns>
+    public override string ToString()
+    {
+        var backends = string.Join(" + ", new[] { Backend }.Concat(Alternatives.Select(alternative => alternative.Backend)));
+        var count = Formats.Count;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Name} ({backends}, {count} {(count == 1 ? "format" : "formats")})");
     }
 
     /// <summary>

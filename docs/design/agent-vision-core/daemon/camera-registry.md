@@ -12,7 +12,8 @@ does not enumerate devices.
 
 #### Data Model
 
-- **entries** (dictionary, camera identifier to entry): one entry per camera that was ever opened. An entry holds a
+- **entries** (dictionary, group key of the camera to entry): one entry per physical camera that was ever opened, so
+  every backend entry of a camera shares one entry (`CameraInfo.GroupKeyOrId` is the key). An entry holds a
   **gate** (a lock object that serializes opening and closing that camera), the open **session** (or null), and the
   **options** it was opened with. Entries are never removed; there are as many as cameras.
 - **cameras** (`IReadOnlyList<CameraInfo>?`): the list of the latest enumeration, or null when it must be read again.
@@ -31,8 +32,16 @@ does not enumerate devices.
   2. Otherwise read the list again (unless the lookup just did), because the camera may be new or the order may have
      changed, and resolve again.
   3. Take the gate of that camera. If another request opened the camera while this one waited, return its session.
-     Otherwise validate the options, open the camera with `CameraOpener`, and store the session.
-- *Postconditions*: at most one session per camera; a failed open leaves no session.
+     Otherwise validate the options, open the camera with `CameraOpener.OpenWithFirstFrame`, and store the session. A
+     camera that several backends report is opened through its preferred backend and, when that fails to open or
+     delivers no frame, through the next one; the session that works is the one kept hot (a camera without another
+     backend is opened without waiting for a frame, so `open` stays fast for it).
+  4. An open session is returned for an index or a name whichever backend it runs on. A request that names the
+     identifier of a backend entry (the selector then returns that entry without alternatives) must meet the entry that
+     is open: when the open session runs through another backend entry the call throws `CameraOpenException` that names
+     the backend that is open and says to close the camera first or to select it by index or name, so the device is
+     never opened a second time. This check applies on the fast path and under the gate.
+- *Postconditions*: at most one session per physical camera; a failed open leaves no session.
 
 **Close**: Takes the gate of the named camera (so it waits for an open that is running), removes the session, stops it
 outside the gate, and returns the camera; returns null when the camera is not open.
@@ -43,7 +52,8 @@ request that races with it cannot open a camera behind it. Both are idempotent. 
 **Evict**: Removes the given session from its entry (only when it is still the entry's session), forgets the camera
 list, and disposes the session.
 
-**GetStatus**: Describes every open session: camera, format, index in the latest list, open time, frames received, age
+**GetStatus**: Describes every open session: camera, format, index in the latest list (found by group key, so a session
+opened through an alternative backend has its camera's index), open time, frames received, age
 of the latest frame, and the state. The state is `starting` before a frame was served, `stale` when the age exceeds the
 stale-frame timeout of the options, and `streaming` otherwise. It takes no gate and never enumerates devices.
 

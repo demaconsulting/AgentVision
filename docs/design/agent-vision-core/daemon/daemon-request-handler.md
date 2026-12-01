@@ -41,31 +41,36 @@ opened.
 **Close**: With `all`, closes every camera and always succeeds; with `camera`, closes that camera and reports a camera
 that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, or neither, is an invalid request.
 
-**Snap**: Requires `camera` and an absolute `output`.
+**Snap**: Requires `camera` and one to 16 `outputs`, each with an absolute `path`.
 
 - *Algorithm*:
-  1. Build the output options from the request (`BuildOutput`), with the same Core factories that an in-process caller
-     uses (`ImageRegion.FromPixels`, `FromFractions`, and `FromCells`, `ImageScale.FromMaxSize` and `FromFactor`, and
-     `ImageGrid.Parse`); more than one of `crop`, `region`, and `cells`, or both `maxSize` and `scale`, or a `gridSize`
-     without `grid` or `cells` (it would only set a grid that nothing draws or names cells with, which the tool also
-     refuses), is an invalid request, and so is a value that a factory refuses, with the message of the library.
-  2. Validate everything that needs no camera with `CameraSnapper.ValidateRequest` (options, output path and extension
-     and folder, output options such as cells against the grid), and the absolute path, before anything is opened.
-  3. Get or open the camera, and check a pixel crop against the format that the session really streams in.
-  4. Take the newest frame. When the session of an already open camera reports `CameraDisconnectedException`, evict it
+  1. Build the output options of every output from the request (`BuildOutput`), with the same Core factories that an
+     in-process caller uses (`ImageRegion.FromPixels`, `FromFractions`, and `FromCells`, `ImageScale.FromMaxSize` and
+     `FromFactor`, and `ImageGrid.Parse`); more than one of `crop`, `region`, and `cells`, or both `maxSize` and
+     `scale`, or a `gridSize` without `grid` or `cells` (it would only set a grid that nothing draws or names cells
+     with, which the tool also refuses), is an invalid request, and so is a value that a factory refuses, with the
+     message of the library.
+  2. Validate everything that needs no camera with `CameraSnapper.ValidateRequest` (options, every output path and
+     extension and folder, output options such as cells against the grid, no region or grid for `all`), and the absolute
+     paths, before anything is opened.
+  3. For `all`: take the sessions of every open, ready camera from the registry (`GetOpenSessions`); with none, answer
+     the error `noCameraOpen` with the way to open cameras. Take the newest frame of each, compose a picture for every
+     output with `CameraSnapper.SaveMontages`, and answer with the files and one frame per camera. Nothing is opened.
+  4. Otherwise get or open the camera, and check every pixel crop against the format that the session really streams in.
+  5. Take the newest frame. When the session of an already open camera reports `CameraDisconnectedException`, evict it
      and open the camera again once; when a session cannot deliver a frame (timeout or disconnect), evict it, as the
      one-shot snapshot would close its camera.
-  5. Decode, apply the output options, and save with `CameraSnapper.SaveFrame`.
-  6. Find a capture-format conflict (`FindFormatConflict`): when the camera was already open and the request names a
+  6. Decode **once**, apply the output options of each output, and save each with `CameraFrame.SaveAll`.
+  7. Find a capture-format conflict (`FindFormatConflict`): when the camera was already open and the request names a
      capture width, capture height, or frame rate, select the format that `CameraSelector.SelectFormat` would choose
      for the request on that camera; when it differs from the format the session streams in, it is the requested
      format. The selection is compared, not the raw numbers, so a request that the open format already satisfies is no
      conflict. A camera that this snap opened, a request without capture options, and a camera that was replaced after
      a disconnect never conflict.
-  7. Answer with the file as requested, the size of the saved picture, the size of the full frame, the region of the
-     frame in full-frame pixels, the mean brightness of the saved picture (from `SaveFrame`, so the same value as the
-     one-shot snapshot reports), the camera, whether the snap had to open the camera, and the requested format of a
-     conflict (absent otherwise). The snap succeeds in every case; the client decides about the warning.
+  8. Answer with a `SnapResult`, the type of the one-shot snapshot: the files as requested (size, region, frame size,
+     and mean brightness each), the one frame (camera, size, sequence, time, and whether the snap had to open the
+     camera), and the requested format of a conflict (absent otherwise). The snap succeeds in every case; the client
+     decides about the warning.
 
 **Shutdown**: Marks the shutdown as requested, shuts the registry down (closing every camera and refusing new ones), and
 answers with the cameras that were closed.

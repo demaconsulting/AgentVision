@@ -113,3 +113,7 @@ the request, and a later snap fails with a disconnected error. This scenario is 
 fails with an exception that is not documented and the diagnostic log throws as well; the answer is still the internal
 error that names the original failure, and the next request is handled. This scenario is tested by the test of the same
 name.
+
+**DaemonRequestHandler_Handle_Snap_SeveralOutputsAndAllCameras_OneFrameAndComposite**: A snap of all with no camera
+open is the error kind `noCameraOpen`; a snap with two outputs saves both from one frame; a snap of all with one camera
+open composes it into a picture without a region. This scenario is tested by the test of the same name.

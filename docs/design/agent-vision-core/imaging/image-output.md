@@ -7,9 +7,9 @@
 `ImageOutput` is the description of what happens to a decoded frame before it is saved, and the one place that applies
 it: select a region, scale the region down, and draw the labeled grid over the result. Every part is optional. The unit
 keeps the choice of region and scale out of the code that opens cameras and saves files, so that the one-shot snapshot
-and the background daemon, which both call it, always produce the same picture. The unit is made of four small public
-types in `Imaging/`: `ImageRegion`, `ImageScale`, `ImageOutputOptions`, and `RenderedImage`. The region and scale
-mathematics need no imaging library; only the pipeline calls `CameraImage`.
+and the background daemon, which both call it, always produce the same picture. The unit is made of five small public
+types in `Imaging/`: `ImageRegion`, `ImageScale`, `ImageOutputOptions`, `RenderedImage`, and `SavedImageInfo`. The
+region and scale mathematics need no imaging library; only the pipeline calls `CameraImage`.
 
 #### Data Model
 
@@ -26,6 +26,11 @@ mathematics need no imaging library; only the pipeline calls `CameraImage`.
 - **RenderedImage** (disposable): `Image` (the picture, owned by the result), `SourceWidth` and `SourceHeight` (the full
   frame), `Region` (the region of the full frame that the picture shows, in full-frame pixels), and `MeanBrightness` (0
   to 1, the brightness of the picture before the grid was drawn).
+- **SavedImageInfo** (immutable record): what `CameraFrame.Save` returns after it applied the options and wrote the
+  file: `Path` (as requested), `Width`, `Height`, `MeanBrightness`, and the nullable `Region`, `SourceWidth`, and
+  `SourceHeight`. It is a plain copy of the numbers of a `RenderedImage` plus the path, with no image to dispose, so it
+  can be printed, compared, and sent on. The three nullable members are null only for a picture that is not one region
+  of one frame (a later composite picture); `Save` always sets them.
 
 Options are values and can be shared between threads; a `RenderedImage` is not thread-safe.
 
@@ -91,8 +96,9 @@ exception continues.
 
 #### Callers
 
-Applications that reference the library, the `CameraSnapper` of the Capture subsystem (its shared `SaveFrame` step
-applies the options to every snapshot), and, through that step, the `DaemonRequestHandler` of the Daemon subsystem,
+Applications that reference the library, `CameraFrame.Save` of the Capture subsystem (which applies the options to a
+frame and saves it), the `CameraSnapper` of the Capture subsystem, and, through the same method, the
+`DaemonRequestHandler` of the Daemon subsystem,
 which makes the one-shot and daemon routes identical by construction. The `DaemonClient` reads the representation of a
 region and a scale (`ImageRegion.TryGetPixels`, `TryGetFractions`, and `TryGetCells`, and `ImageScale.TryGetMaxSize` and
 `TryGetFactor`, internal members) to send it the way it was named; the `DaemonRequestHandler` builds the options with

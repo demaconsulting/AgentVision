@@ -79,6 +79,15 @@ tested by `Context_Create_CamerasCommand_SetsCamerasTrue`.
 with `["--silent", "cameras", "--depth", "2"]`; the command and both options are recorded. This
 scenario is tested by `Context_Create_CamerasCommandAmongOptions_SetsCamerasAndOptions`.
 
+**Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException**: `--all-backends` alone, with `status`, and
+with `snap` throws an `ArgumentException` that says the option can be used only with the `cameras` command; with
+`cameras` the option is recorded and it is off by default. This scenario is tested by
+`Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException`.
+
+**Context_Create_FormatsOption_AcceptedForCamerasOnly**: `["cameras", "--formats"]` records the option, and
+`["status", "--formats"]` throws an `ArgumentException` that names `--formats` and the `cameras` command. This scenario
+is tested by `Context_Create_FormatsOption_AcceptedForCamerasOnly`.
+
 **Context_Create_RepeatedCamerasCommand_ThrowsArgumentException**: `Context.Create` is called with
 `["cameras", "cameras"]`; an `ArgumentException` that says the command can be given only once is
 thrown. This scenario is tested by `Context_Create_RepeatedCamerasCommand_ThrowsArgumentException`.
@@ -310,4 +319,17 @@ says it can be given only once. Each scenario is tested by the test of the same 
 **Context_Create_HiddenDaemonArgument_SetsDaemonHost** and
 **Context_Create_DaemonArgumentWithCommand_ThrowsArgumentException**: `--daemon` with a general option sets the daemon
 host and no command; `--daemon` with a command or a command option throws an `ArgumentException`. Each scenario is
+tested by the test of the same name.
+
+**Context_Create_SeveralOutputs_OptionsBelongToTheOutputBeforeThem**: Three outputs, the first with a scale and a grid,
+the second with a cell range, the third plain, keep only their own options.
+**Context_Create_OptionBeforeFirstOutput_ThrowsAndGlobalOptionsMayStandAnywhere**: A cell before the first `--output`
+is refused with the place it belongs; the camera, warm-up, and frame rate stand between and after the outputs.
+**Context_Create_RepeatedGlobalOption_ThrowsOnlyOnce**: A repeated `--camera`, capture size, frame rate, or warm-up is
+refused with the reason. **Context_Create_BadOutputs_AreRejectedWithTheOutputNamed**: The same file twice, 17 outputs,
+and a crop with a cell in the second output are refused, naming the output.
+**Context_Create_AllCamerasWithRegionOrGrid_ThrowsAndScaleIsAllowed**: A crop, region, cell, or grid with `--camera all`
+is refused; scales are accepted. **Context_Create_Json_AcceptedWithCommandsAndRejectedWithout**: `--json` is accepted
+with each command and refused alone, with the commands named. **Context_Create_RepeatedJson_ThrowsOnlyOnce**: `--json`
+given twice, for `cameras`, `snap`, and `status`, is refused with `--json can be given only once`. Each scenario is
 tested by the test of the same name.

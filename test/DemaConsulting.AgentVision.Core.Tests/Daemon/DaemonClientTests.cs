@@ -52,8 +52,8 @@ public class DaemonClientTests
         // Act: ask the daemon for its version
         var ping = daemon.Client.Ping();
 
-        // Assert: the constant is the wire version 2 and equals the version of the protocol and the daemon
-        Assert.Equal(2, DaemonClient.ProtocolVersion);
+        // Assert: the constant is the wire version 3 and equals the version of the protocol and the daemon
+        Assert.Equal(3, DaemonClient.ProtocolVersion);
         Assert.Equal(DaemonProtocol.ProtocolVersion, DaemonClient.ProtocolVersion);
         Assert.Equal(DaemonClient.ProtocolVersion, ping.ProtocolVersion);
     }
@@ -119,6 +119,76 @@ public class DaemonClientTests
         // Act / Assert: the base exception, not the not-running one, because a daemon is said to exist
         var exception = Assert.Throws<DaemonException>(() => client.Ping());
         Assert.Contains("did not accept the connection", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a warm-up of less than one millisecond is not silently sent as zero: the protocol carries whole
+    ///     milliseconds, rounded up.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 0)]
+    [InlineData(0.4, 1)]
+    [InlineData(1.0, 1)]
+    [InlineData(1.2, 2)]
+    [InlineData(250.0, 250)]
+    public void DaemonClient_Open_WarmUpPrecision_SentAsWholeMillisecondsRoundedUp(double warmUpMilliseconds, int expected)
+    {
+        // Arrange: a scripted daemon that remembers the request line and answers with a bare success
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var lines = new List<string>();
+        using var scripted = new ScriptedDaemon(endpoint, line =>
+        {
+            lines.Add(line);
+            return DaemonProtocol.Serialize(new DaemonResponse { Ok = true });
+        });
+        var client = new DaemonClient(endpoint);
+
+        // Act: open a camera with the warm-up (the bare answer has no payload, so the call itself fails)
+        Record.Exception(() => client.Open("0", new CameraOpenOptions { WarmUp = TimeSpan.FromMilliseconds(warmUpMilliseconds) }));
+
+        // Assert: the request carries whole milliseconds, and a positive warm-up is never zero
+        Assert.Equal(expected, Assert.Single(lines.Select(DaemonProtocol.ParseRequest)).WarmUpMilliseconds);
+    }
+
+    /// <summary>
+    ///     Test that a pipe that refuses this user (the access control of another user's daemon) is reported as a
+    ///     daemon exception that explains it, not as a raw access exception.
+    /// </summary>
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void DaemonClient_Ping_PipeRefusesThisUser_ThrowsDaemonExceptionWithExplanation()
+    {
+        // Arrange: Windows only (a pipe access control that denies this user); a lock holder and a pipe that denies access
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The access control of a pipe is checked on Windows.");
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var holder = new ScriptedDaemon(endpoint, _ => null, listen: false);
+        using var pipe = CreateDeniedPipe(endpoint.PipeName);
+        var client = new DaemonClient(endpoint, new DaemonClientOptions { ConnectTimeout = TimeSpan.FromSeconds(5) });
+
+        // Act / Assert: the refusal is a daemon exception with its cause, and says what to do
+        var exception = Assert.Throws<DaemonException>(() => client.Ping());
+        Assert.IsType<UnauthorizedAccessException>(exception.InnerException);
+        Assert.Contains("another user", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Creates a pipe whose access control denies reading and writing to the current user.
+    /// </summary>
+    /// <param name="name">The pipe name.</param>
+    /// <returns>The server end, which stays valid until it is disposed.</returns>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.IO.Pipes.NamedPipeServerStream CreateDeniedPipe(string name)
+    {
+        var security = new System.IO.Pipes.PipeSecurity();
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        security.AddAccessRule(new System.IO.Pipes.PipeAccessRule(
+            user, System.IO.Pipes.PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Deny));
+        security.AddAccessRule(new System.IO.Pipes.PipeAccessRule(
+            user, System.IO.Pipes.PipeAccessRights.CreateNewInstance, System.Security.AccessControl.AccessControlType.Allow));
+        return System.IO.Pipes.NamedPipeServerStreamAcl.Create(
+            name, System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous, 0, 0, security);
     }
 
     /// <summary>
@@ -202,10 +272,10 @@ public class DaemonClientTests
         var endpoint = TestDaemon.NewEndpoint(folder);
         using var daemon = new ScriptedDaemon(endpoint, _ => "{\"v\":1,\"ok\":true}");
 
-        // Act / Assert: the message names version 1 (the daemon), version 2 (the client), and the remedy
+        // Act / Assert: the message names version 1 (the daemon), version 3 (the client), and the remedy
         var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).GetStatus());
         Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("version 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 3", exception.Message, StringComparison.Ordinal);
         Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
     }
 
@@ -230,7 +300,7 @@ public class DaemonClientTests
 
         // Assert: the envelope is checked first, so the message names both versions and the remedy
         Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("version 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 3", exception.Message, StringComparison.Ordinal);
         Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
     }
 
@@ -407,9 +477,8 @@ public class DaemonClientTests
         var empty = client.GetStatus();
         var opened = client.Open("Alpha", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
         var openedAgain = client.Open("Fake:a");
-        var snap = client.Snap(new SnapRequest("Beta", folder.File("b.png"))
+        var snap = client.Snap(new SnapRequest("Beta", folder.File("b.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 16, 8)))
         {
-            Output = TestCameras.CropOutput(new CropRectangle(0, 0, 16, 8)),
             Options = TestCameras.QuickOptions()
         });
         var status = client.GetStatus();
@@ -424,8 +493,8 @@ public class DaemonClientTests
         Assert.Equal("Fake:a", opened.Camera.Id);
         Assert.False(opened.AlreadyOpen);
         Assert.True(openedAgain.AlreadyOpen);
-        Assert.Equal((16, 8), (snap.Width, snap.Height));
-        Assert.True(snap.OpenedNow);
+        Assert.Equal((16, 8), (snap.Outputs[0].Width, snap.Outputs[0].Height));
+        Assert.True(snap.Frames[0].OpenedNow);
         Assert.Equal(new[] { "Fake:a", "Fake:b" }, status.Cameras.Select(camera => camera.Camera.Id));
         Assert.Equal("Fake:a", Assert.Single(closedOne.Closed).Id);
         Assert.Equal("Fake:b", Assert.Single(closedAll.Closed).Id);
@@ -472,11 +541,12 @@ public class DaemonClientTests
         using var folder = new TempDirectory();
         var endpoint = TestDaemon.NewEndpoint(folder);
         var lines = new List<string>();
-        var summary = new DaemonCameraSummary(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30));
         var answer = DaemonProtocol.Serialize(new DaemonResponse
         {
             Ok = true,
-            Snap = new DaemonSnapResult("x", 10, 8, 64, 48, new CropRectangle(1, 2, 10, 8), 0.5, summary, false)
+            Snap = new SnapResult(
+                [new SavedImageInfo("x", 10, 8, 0.5, new CropRectangle(1, 2, 10, 8), 64, 48)],
+                [new SnapFrame(new SnapCameraInfo(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30)), 64, 48, 1, DateTimeOffset.UnixEpoch, false)])
         });
         using var scripted = new ScriptedDaemon(endpoint, line =>
         {
@@ -484,7 +554,6 @@ public class DaemonClientTests
             return answer;
         });
         var client = new DaemonClient(endpoint);
-        var path = folder.File("a.png");
         ImageOutputOptions[] outputs =
         [
             ImageOutputOptions.None,
@@ -502,33 +571,34 @@ public class DaemonClientTests
             new ImageOutputOptions { Grid = ImageGrid.Parse("4x3") }
         ];
 
-        // Act: snap with each of the options, and read the request lines back
-        var results = outputs.Select(output => client.Snap(new SnapRequest("0", path) { Output = output })).ToList();
-        var requests = lines.Select(DaemonProtocol.ParseRequest).ToList();
+        // Act: snap one request that carries all of the outputs, and read the request line back
+        var result = client.Snap(new SnapRequest("0", outputs.Select((output, index) => new SnapOutput(folder.File($"a{index}.png"), output)).ToList()));
+        var request = Assert.Single(lines.Select(DaemonProtocol.ParseRequest));
+        var members = request.Outputs!;
 
-        // Assert: the answer carries the size of the frame and the region, and each request has exactly its members
-        Assert.All(results, result => Assert.Equal((64, 48), (result.SourceWidth, result.SourceHeight)));
-        Assert.All(results, result => Assert.Equal(new CropRectangle(1, 2, 10, 8), result.Region));
-        Assert.Equal(5, requests.Count);
-        Assert.Null(requests[0].Crop);
-        Assert.Null(requests[0].Region);
-        Assert.Null(requests[0].Cells);
-        Assert.Null(requests[0].MaxSize);
-        Assert.Null(requests[0].Scale);
-        Assert.Null(requests[0].Grid);
-        Assert.Null(requests[0].GridSize);
-        Assert.Equal(new CropRectangle(1, 2, 3, 4), requests[1].Crop);
-        Assert.Equal(new DaemonFractionRegion(0.25, 0.5, 0.5, 0.5), requests[2].Region);
-        Assert.Equal(0.5, requests[2].Scale);
-        Assert.Null(requests[2].Grid);
-        Assert.Equal("C3:D4", requests[3].Cells);
-        Assert.Equal(800, requests[3].MaxSize);
-        Assert.True(requests[3].Grid);
-        Assert.Equal("4x3", requests[3].GridSize);
-        Assert.Null(requests[3].Crop);
-        Assert.Null(requests[3].Region);
-        Assert.Null(requests[4].Grid);
-        Assert.Null(requests[4].GridSize);
+        // Assert: the answer carries the size of the frame and the region, and each output has exactly its members
+        Assert.Equal((64, 48), (result.Outputs[0].SourceWidth, result.Outputs[0].SourceHeight));
+        Assert.Equal(new CropRectangle(1, 2, 10, 8), result.Outputs[0].Region);
+        Assert.Equal(5, members.Count);
+        Assert.Null(members[0].Crop);
+        Assert.Null(members[0].Region);
+        Assert.Null(members[0].Cells);
+        Assert.Null(members[0].MaxSize);
+        Assert.Null(members[0].Scale);
+        Assert.Null(members[0].Grid);
+        Assert.Null(members[0].GridSize);
+        Assert.Equal(new CropRectangle(1, 2, 3, 4), members[1].Crop);
+        Assert.Equal(new DaemonFractionRegion(0.25, 0.5, 0.5, 0.5), members[2].Region);
+        Assert.Equal(0.5, members[2].Scale);
+        Assert.Null(members[2].Grid);
+        Assert.Equal("C3:D4", members[3].Cells);
+        Assert.Equal(800, members[3].MaxSize);
+        Assert.True(members[3].Grid);
+        Assert.Equal("4x3", members[3].GridSize);
+        Assert.Null(members[3].Crop);
+        Assert.Null(members[3].Region);
+        Assert.Null(members[4].Grid);
+        Assert.Null(members[4].GridSize);
     }
 
     /// <summary>

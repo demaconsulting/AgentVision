@@ -117,3 +117,7 @@ extensions, a name without extension, an empty path, and null do not. This scena
 
 **CameraImage_Dispose_Twice_IsHarmlessAndImageIsUnusable**: A second disposal does nothing, and use after disposal gives
 an object-disposed exception. This scenario is tested by `CameraImage_Dispose_Twice_IsHarmlessAndImageIsUnusable`.
+
+**CameraImage_Dispose_SizeProperties_StayAvailableAfterDisposal**: After disposal `Width` and `Height` still report the
+size, while a crop gives an object-disposed exception. This scenario is tested by
+`CameraImage_Dispose_SizeProperties_StayAvailableAfterDisposal`.

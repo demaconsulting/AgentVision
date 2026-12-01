@@ -24,9 +24,9 @@ N/A - standard test environment; no camera hardware.
 ### Acceptance Criteria
 
 - All integration tests pass with zero failures, with or without a camera on the machine.
-- The version, help, validate, silent, results, result alias, log, depth, cameras, snap, and daemon command flows
-  listed in the scenarios below give the stated observable behavior when passed through `Context.Create` and
-  `Program.Run`; the other argument cases are verified by the *Context* unit.
+- The version, help, validate, silent, results, result alias, log, depth, cameras, all-backends, snap, and daemon
+  command flows listed in the scenarios below give the stated observable behavior when passed through `Context.Create`
+  and `Program.Run`; the other argument cases are verified by the *Context* unit.
 - Invalid arguments produce exit code 1 and an error message.
 - Log files and results files are created at the specified paths when the corresponding flags
   are used.
@@ -105,6 +105,11 @@ through `Context.Create` and `Program.Run` with a fake camera source with one ca
 command, standard output contains `Cameras found: 1` and `Camera 0: Desk Camera`, and exit code is 0. This scenario is
 tested by `CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras`.
 
+**CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries**: Arguments `["cameras", "--all-backends"]` are
+passed through `Context.Create` and `Program.Run` with a fake camera source with one camera; the context records the
+option, standard output contains `Backend entries found: 1` and `Backend entry: Desk Camera` and not `Cameras found`,
+and exit code is 0. This scenario is tested by `CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries`.
+
 **CliSubsystem_Snap_ArgumentsAreParsed**: Arguments of the `snap` command with every option and camera 99 are passed
 through `Context.Create` and `Program.Run` with a fake camera source and a unique daemon instance; the context records
 the command and each option, the error output contains `not found`, and exit code is 1. This scenario is tested by
@@ -119,3 +124,13 @@ the command and each option, the error output contains `not found`, and exit cod
 says that the daemon is not running, and exit code is 0; the arguments `["close", "--output", "f.png"]` are rejected
 with a message that names the `snap` command. This scenario is tested by
 `CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched`.
+
+**CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs**: `snap --json` with two outputs,
+each with its own option, is parsed by the context and run by the program over a fake camera; the outputs carry their
+own options, both files exist, and stdout holds one object with two outputs. This scenario is tested by the test of the
+same name.
+
+**CliSubsystem_JsonCamerasAndParseError_ContextAndProgram_WriteOneObjectEach**: `cameras --json` over a fake camera
+writes one object with the camera, its formats, and no warnings; `Main` with `cameras --json --unknown-option` writes
+one `invalidArguments` error object on stdout, nothing on stderr, and exits 1. This scenario is tested by the test of
+the same name.

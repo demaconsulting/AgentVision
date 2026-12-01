@@ -49,7 +49,8 @@ namespace DemaConsulting.AgentVision.Core.Tests.Documentation;
 public class NamespaceExampleTests
 {
     /// <summary>
-    ///     Test that the Cameras example lists every camera with its largest format and names the camera to open.
+    ///     Test that the Cameras example lists every camera in its readable form and names the largest format of the
+    ///     first one.
     /// </summary>
     [Fact]
     public void NamespaceExample_Cameras_OneCamera_ListsItAndChoosesIt()
@@ -60,13 +61,13 @@ public class NamespaceExampleTests
         // Act: run the example
         CamerasExample(TestCameras.Source(), output);
 
-        // Assert: the camera is listed with its index and largest format, and it is the choice
+        // Assert: the camera is listed with the readable text and its largest format is named
         var lines = output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(["0: Fake Camera (Fake) 64x48 JPEG", "Open camera 0."], lines);
+        Assert.Equal(["0: Fake Camera (Fake, 1 format)", "Camera 0 streams 64x48 JPEG 30 fps."], lines);
     }
 
     /// <summary>
-    ///     Test that the Cameras example reports that nothing can be captured when no camera exists.
+    ///     Test that the Cameras example prints nothing when no camera exists.
     /// </summary>
     [Fact]
     public void NamespaceExample_Cameras_NoCamera_SaysSo()
@@ -77,8 +78,8 @@ public class NamespaceExampleTests
         // Act: run the example
         CamerasExample(new FakeCameraSource([]), output);
 
-        // Assert: it says that no camera can be captured
-        Assert.Equal("No camera can be captured.", output.ToString().Trim());
+        // Assert: nothing is listed and no camera is chosen
+        Assert.Equal(string.Empty, output.ToString());
     }
 
     /// <summary>
@@ -95,10 +96,52 @@ public class NamespaceExampleTests
         // Act: run the example
         CaptureExample(new CameraOpener(source), folder.File("frame.png"), output);
 
-        // Assert: the picture exists, the frame was reported, and the camera was stopped
+        // Assert: the picture exists, the frame and the saved size were reported, and the camera was stopped
         Assert.True(File.Exists(folder.File("frame.png")));
-        Assert.StartsWith("Frame ", output.ToString(), StringComparison.Ordinal);
+        var lines = output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Frame ", lines[0], StringComparison.Ordinal);
+        Assert.Equal($"Saved 64x48 to {folder.File("frame.png")}", lines[1]);
         Assert.True(source.LastDevice.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that the Capture example that saves a frame with options writes the scaled picture with its grid and
+    ///     reports its size.
+    /// </summary>
+    [Fact]
+    public void NamespaceExample_Capture_FrameSave_WritesTheFrameWithOptions()
+    {
+        // Arrange: a camera whose 320x240 frames are lit, and a folder for the picture
+        using var folder = new TempDirectory();
+        var source = TestCameras.GradientStreamingSource();
+        using var output = new StringWriter();
+
+        // Act: run the example, which asks for a longest side of 640 pixels (never enlarged) and the grid
+        FrameSaveExample(new CameraOpener(source), folder.File("overview.png"), output);
+
+        // Assert: both pictures exist (the overview at the frame's size), the first is reported as lit, and the camera was stopped
+        Assert.True(File.Exists(folder.File("overview.png")));
+        Assert.True(File.Exists(folder.File("overview.detail.png")));
+        Assert.Equal("Saved 320x240.", output.ToString().Trim());
+        Assert.True(source.LastDevice.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that the Capture example for a dark frame reports the dark picture.
+    /// </summary>
+    [Fact]
+    public void NamespaceExample_Capture_FrameSaveOfDarkFrame_ReportsDarkPicture()
+    {
+        // Arrange: a camera that sees nothing
+        using var folder = new TempDirectory();
+        using var output = new StringWriter();
+
+        // Act: run the example
+        FrameSaveExample(new CameraOpener(TestCameras.StreamingSource(0)), folder.File("overview.png"), output);
+
+        // Assert: the picture is saved and called dark
+        Assert.True(File.Exists(folder.File("overview.png")));
+        Assert.Equal("Very dark picture.", output.ToString().Trim());
     }
 
     /// <summary>
@@ -139,7 +182,9 @@ public class NamespaceExampleTests
 
         // Assert: the picture exists and its size and camera are reported
         Assert.True(File.Exists(folder.File("once.png")));
-        Assert.Equal("Saved 64x48 from Fake Camera", output.ToString().Trim());
+        Assert.Equal(
+            "Saved 64x48 from Fake Camera" + Environment.NewLine + "2 files from one frame",
+            output.ToString().Trim());
     }
 
     /// <summary>
@@ -287,22 +332,22 @@ public class NamespaceExampleTests
     /// <param name="output">Receives what the example prints.</param>
     private static void CamerasExample(ICameraSource source, TextWriter output)
     {
-        var cameras = new CameraEnumerator(source).Enumerate();
-        var choice = -1;
+        var enumerator = new CameraEnumerator(source);
+        var cameras = enumerator.Enumerate();
         for (var index = 0; index < cameras.Count; index++)
         {
-            // The formats of a camera are ordered from the largest frame size down, so the first one is the largest.
-            var camera = cameras[index];
-            var best = camera.Formats.Count > 0 ? camera.Formats[0] : null;
-            output.WriteLine($"{index}: {camera.Name} ({camera.Backend}) {best?.Width}x{best?.Height} {best?.PixelFormat}");
-            if (choice < 0 && best is not null)
-            {
-                choice = index;
-            }
+            // ToString shows the name, the backends that report the camera, and the number of formats.
+            output.WriteLine($"{index}: {cameras[index]}");
         }
 
-        // Choose a camera by its index, its Id, or its Name when it is opened (see the Capture namespace).
-        output.WriteLine(choice < 0 ? "No camera can be captured." : $"Open camera {choice}.");
+        if (cameras.Count > 0)
+        {
+            // Find accepts what the Capture namespace accepts: an index, a name, or the Id of a backend entry.
+            var camera = enumerator.Find("0");
+
+            // The formats of a camera are ordered from the largest frame size down, so the first one is the largest.
+            output.WriteLine(camera.Formats.Count > 0 ? $"Camera 0 streams {camera.Formats[0]}." : "Camera 0 offers no format.");
+        }
     }
 
     /// <summary>
@@ -322,9 +367,9 @@ public class NamespaceExampleTests
             var frame = session.Snapshot();
             output.WriteLine($"Frame {frame.Sequence}: {frame.EncodedData.Length} bytes");
 
-            // Decode only when pixels are needed; the image is owned by the caller.
-            using var image = frame.ToImage();
-            image.Save(imagePath);
+            // Save decodes the frame and writes it; the extension chooses the format (png, jpg, jpeg, or bmp).
+            var saved = frame.Save(imagePath);
+            output.WriteLine($"Saved {saved.Width}x{saved.Height} to {saved.Path}");
         }
         catch (CameraNotFoundException ex)
         {
@@ -353,7 +398,32 @@ public class NamespaceExampleTests
     private static void SnapperExample(CameraSnapper snapper, string imagePath, TextWriter output)
     {
         var result = snapper.Snap(new SnapRequest("0", imagePath));
-        output.WriteLine($"Saved {result.Width}x{result.Height} from {result.Camera.Name}");
+        output.WriteLine($"Saved {result.Outputs[0].Width}x{result.Outputs[0].Height} from {result.Frames[0].Camera.Name}");
+
+        // Several files from one frame, each with its own options; "all" would compose every camera into one picture.
+        var views = snapper.Snap(new SnapRequest("0",
+        [
+            new SnapOutput(Path.ChangeExtension(imagePath, ".overview.png"), new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+            new SnapOutput(Path.ChangeExtension(imagePath, ".detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+        ]));
+        output.WriteLine($"{views.Outputs.Count} files from one frame");
+    }
+
+    /// <summary>
+    ///     The third example of the Capture namespace.
+    /// </summary>
+    /// <param name="opener">The opener of the machine's cameras.</param>
+    /// <param name="imagePath">The file that the example saves.</param>
+    /// <param name="output">Receives what the example prints.</param>
+    private static void FrameSaveExample(CameraOpener opener, string imagePath, TextWriter output)
+    {
+        using var session = opener.Open("0", TestCameras.QuickOptions());
+        var saved = session.Snapshot().SaveAll(
+        [
+            (imagePath, new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+            (Path.ChangeExtension(imagePath, ".detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+        ]);
+        output.WriteLine(saved[0].IsDark ? "Very dark picture." : $"Saved {saved[0].Width}x{saved[0].Height}.");
     }
 
     /// <summary>
@@ -402,7 +472,7 @@ public class NamespaceExampleTests
 
             // The daemon writes the file, so the path must be absolute.
             var snap = client.Snap(new SnapRequest("0", imagePath));
-            output.WriteLine($"Saved {snap.Width}x{snap.Height} to {snap.OutputPath}");
+            output.WriteLine($"Saved {snap.Outputs[0].Width}x{snap.Outputs[0].Height} to {snap.Outputs[0].Path}");
 
             client.CloseAll();
         }
@@ -427,8 +497,9 @@ public class NamespaceExampleTests
     {
         try
         {
-            DaemonSnapResult snap = client.Snap(new SnapRequest(camera, imagePath));
-            output.WriteLine($"{snap.Width}x{snap.Height} of {snap.SourceWidth}x{snap.SourceHeight}; opened now: {snap.OpenedNow}");
+            SnapResult snap = client.Snap(new SnapRequest(camera, imagePath));
+            SavedImageInfo saved = snap.Outputs[0];
+            output.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}; opened now: {snap.Frames[0].OpenedNow}");
         }
         catch (DaemonRequestException ex)
         {

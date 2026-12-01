@@ -61,14 +61,14 @@ built-in help cards; otherwise it creates a `Context` from the `Cli` subsystem, 
 when the hidden `--daemon` argument is given, dispatches to `Validation` when `--validate` is passed, to
 `CamerasCommand` when the `cameras` command is given, to `SnapCommand` when the `snap` command is given, or to the
 `DaemonCommands` subsystem when `start`, `stop`, `status`, `open`, or `close` is given, and returns the exit code from
-`Context`. `CamerasCommand` prints the cameras that the library's `CameraEnumerator` lists. `SnapCommand` maps the
-options to a request for one picture and takes it through the library's `DaemonClient` when the background daemon runs,
-and otherwise with the library's `CameraSnapper`, which opens the camera, saves one picture, and closes the camera, and
-reports the result or the error. The `DaemonCommands` subsystem starts the daemon as a detached copy of the tool
-(`StartCommand`), makes a process the daemon (`DaemonHostCommand`, over the library's `DaemonServer`), and controls it
-through the library's client (`DaemonControlCommands`); the daemon keeps cameras open between commands. `Validation`
-calls `Program.Run` recursively to exercise the tool during self-testing, and uses `PathHelpers` to construct safe
-temporary file paths.
+`Context`. `CamerasCommand` prints the cameras that the library's `CameraEnumerator` lists, one for each physical camera
+(or every backend entry with `--all-backends`). `SnapCommand` maps the options to a request for one picture and takes it
+through the library's `DaemonClient` when the background daemon runs, and otherwise with the library's `CameraSnapper`,
+which opens the camera, saves one picture, and closes the camera, and reports the result or the error. The
+`DaemonCommands` subsystem starts the daemon as a detached copy of the tool (`StartCommand`), makes a process the daemon
+(`DaemonHostCommand`, over the library's `DaemonServer`), and controls it through the library's client
+(`DaemonControlCommands`); the daemon keeps cameras open between commands. `Validation` calls `Program.Run` recursively
+to exercise the tool during self-testing, and uses `PathHelpers` to construct safe temporary file paths.
 
 ## External Interfaces
 
@@ -79,10 +79,16 @@ temporary file paths.
 - *Contract*: Accepts the `help` command as the first argument (see Help Command below), or one of the `cameras`,
   `snap`, `start`, `stop`, `status`, `open`, and `close` commands, which may stand among the options, and the arguments
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias
-  for `--results`), `--depth <n>`, and `--log <file>`; the `snap`, `open`, and `close` commands also take
-  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>`, the region
-  options `--crop <x,y,w,h>`, `--region <x,y,w,h>`, and `--cell <c>[:<c>]` (at most one), the scale options
-  `--max-size <px>` and `--scale <f>` (at most one), and `--grid` and `--grid-size <cols>x<rows>`, and the `snap` and
+  for `--results`), `--depth <n>`, `--log <file>`, and `--json` (every command: one JSON object instead of text); the
+  `snap`, `open`, and `close` commands also take
+  `--camera <index|id|name>` (`snap` also `all`, which composes every camera into one picture and takes no region or
+  grid), `close` takes `--all` instead, the `cameras` command takes `--all-backends` (every backend entry) and
+  `--formats` (every format in the text listing), the `snap` command takes `--output <file>`, which can be repeated
+  (at most 16, with different files; each one is followed by its own picture options, and all pictures come from one
+  frame), the region
+  options `--crop <x,y,w,h>`, `--region <x,y,w,h>`, and `--cell <c>[:<c>]` (at most one per output), the scale options
+  `--max-size <px>` and `--scale <f>` (at most one per output), and `--grid` and `--grid-size <cols>x<rows>`, and the
+  `snap` and
   `open` commands take `--capture-width <px>`, `--capture-height <px>`,
   `--fps <n>`, and
   `--warmup <ms>`. The hidden argument `--daemon` makes the process the background daemon and is not part of the public
@@ -124,10 +130,13 @@ temporary file paths.
 
 - *Type*: Standard I/O.
 - *Role*: Provider.
-- *Contract*: Writes version, banner, help text, the camera list, the saved-picture line, validation summary, or the
-  default guidance message depending on the flags and command provided. Suppressed when `--silent` is active; the log
-  file still receives all output.
-- *Constraints*: Human-readable text; no machine-parseable format contract.
+- *Contract*: Writes version, help text with its banner, the camera list, the saved-picture lines (one for each output),
+  validation summary
+  with its banner, or the default guidance message with its banner depending on the flags and command provided; the
+  banner is printed only for `--help`, `--validate`, and the default guidance. Suppressed when `--silent` is active;
+  the log file still receives all output.
+- *Constraints*: Human-readable text in text mode, for which no machine-parseable format is promised; with `--json`
+  the output is one JSON object per run whose schema is the contract (see the JsonOutput design).
 
 **Standard Error**: Error message output written to `Console.Error`.
 
@@ -197,16 +206,15 @@ N/A - not a safety-classified software item.
    this point is caught, written to stderr, and causes exit code 1.
 4. `Program.Run(context)` inspects the parsed flags and dispatches to one handler:
    - hidden `--daemon` argument → `DaemonHostCommand.Run(context)`, which runs until the daemon is stopped; no banner.
-   - `--version` flag → `context.WriteLine(Version)`, then return.
-   - Otherwise, `PrintBanner` is called first; then:
-     - `--help` flag → `PrintHelp(context)`, which ends with the pointer to the help command,
-       then return.
-     - `--validate` flag → `Validation.Run(context)`.
-     - `cameras` command → `CamerasCommand.Run(context)`.
-     - `snap` command → `SnapCommand.Run(context)`.
-     - `start` command → `StartCommand.Run(context)`; `stop`, `status`, `open`, or `close` command → the matching
-       method of `DaemonControlCommands`.
-     - None → `RunToolLogic(context)`, which writes one line of guidance.
+   - `--version` flag → `context.WriteLine(Version)`, then return; no banner.
+   - `--help` flag → `PrintBanner(context)`, then `PrintHelp(context)`, which ends with the pointer to the help
+     command, then return.
+   - `--validate` flag → `PrintBanner(context)`, then `Validation.Run(context)`.
+   - `cameras` command → `CamerasCommand.Run(context)`; no banner.
+   - `snap` command → `SnapCommand.Run(context)`; no banner.
+   - `start` command → `StartCommand.Run(context)`; `stop`, `status`, `open`, or `close` command → the matching
+     method of `DaemonControlCommands`; no banner.
+   - None → `RunToolLogic(context)`, which prints the banner and writes one line of guidance.
 5. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise).
 
 ## Design Constraints

@@ -18,7 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Cameras;
@@ -84,26 +86,33 @@ public class CameraEnumeratorTests
     }
 
     /// <summary>
-    ///     Test that cameras are ordered by backend and then by identifier.
+    ///     Test that cameras are ordered by name and then by the key of the device, whatever the backends and the
+    ///     order of the source.
     /// </summary>
     [Fact]
-    public void CameraEnumerator_Enumerate_UnorderedSource_SortsByBackendThenId()
+    public void CameraEnumerator_Enumerate_UnorderedSource_SortsByNameThenDeviceKey()
     {
-        // Arrange: cameras in an order that is wrong for both keys
+        // Arrange: entries in an order that is wrong for every key; two cameras share a name and differ in the
+        // instance of their device path
         var enumerator = new CameraEnumerator(new FakeCameraSource(
         [
-            Camera("V4L2", "V4L2:/dev/video2"),
-            Camera("DirectShow", "DirectShow:b"),
-            Camera("V4L2", "V4L2:/dev/video0"),
-            Camera("DirectShow", "DirectShow:a")
+            new CameraInfo("V4L2:/dev/video2", "charlie", "charlie", "V4L2", []),
+            new CameraInfo(@"DirectShow:\\?\usb#vid_1&pid_1#6&bb&0&0000#{65e8773d}\global", "Bravo", "Bravo", "DirectShow", []),
+            new CameraInfo("V4L2:/dev/video0", "Alpha", "Alpha", "V4L2", []),
+            new CameraInfo(@"DirectShow:\\?\usb#vid_1&pid_1#6&aa&0&0000#{65e8773d}\global", "Bravo", "Bravo", "DirectShow", [])
         ]));
 
         // Act: enumerate the cameras
         var cameras = enumerator.Enumerate();
 
-        // Assert: backend decides first, and the identifier decides within a backend
+        // Assert: the name decides first (ignoring letter case), and the device key decides between the two Bravos
         Assert.Equal(
-            ["DirectShow:a", "DirectShow:b", "V4L2:/dev/video0", "V4L2:/dev/video2"],
+            [
+                "V4L2:/dev/video0",
+                @"DirectShow:\\?\usb#vid_1&pid_1#6&aa&0&0000#{65e8773d}\global",
+                @"DirectShow:\\?\usb#vid_1&pid_1#6&bb&0&0000#{65e8773d}\global",
+                "V4L2:/dev/video2"
+            ],
             cameras.Select(camera => camera.Id));
     }
 
@@ -332,5 +341,243 @@ public class CameraEnumeratorTests
         // Act / Assert: the same exception object reaches the caller
         var thrown = Assert.Throws<IOException>(() => enumerator.Enumerate());
         Assert.Same(failure, thrown);
+    }
+
+    /// <summary>
+    ///     The three entries that a real machine reports for one integrated webcam, plus a second camera.
+    /// </summary>
+    private static readonly CameraInfo[] WindowsEntries =
+    [
+        new(
+            @"DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global",
+            "Integrated Webcam",
+            "Integrated Webcam",
+            "DirectShow",
+            [new CameraFormat(640, 480, "YUYV", 30), new CameraFormat(1920, 1080, "JPEG", 30)]),
+        new(
+            @"MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global",
+            "Integrated Webcam",
+            "Integrated Webcam",
+            "MediaFoundation",
+            [new CameraFormat(1920, 1080, "JPEG", 30), new CameraFormat(1920, 1080, "NV12", 30)]),
+        new("VideoForWindows:0", "Default", "Default", "VideoForWindows", [new CameraFormat(640, 480, "RGB24", 30)]),
+        new(
+            @"DirectShow:\\?\usb#vid_291a&pid_3369&mi_00#7&2d1c3a5b&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global",
+            "Alpha Webcam",
+            "Alpha Webcam",
+            "DirectShow",
+            [new CameraFormat(3840, 2160, "JPEG", 30)])
+    ];
+
+    /// <summary>
+    ///     Test that the backend entries of one device are reported as one camera that keeps the other entry as an
+    ///     alternative.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_Enumerate_BackendEntriesOfOneDevice_ReportsOneCameraWithAlternatives()
+    {
+        // Arrange: a source with the entries of an integrated webcam, a legacy entry, and a second camera
+        var enumerator = new CameraEnumerator(new FakeCameraSource(WindowsEntries));
+
+        // Act: enumerate the cameras
+        var cameras = enumerator.Enumerate();
+
+        // Assert: two cameras ordered by name; the webcam is the Media Foundation entry with the DirectShow entry as its
+        // alternative, each with its own formats in order, and the legacy entry is not listed
+        Assert.Equal(["Alpha Webcam", "Integrated Webcam"], cameras.Select(camera => camera.Name));
+        var webcam = cameras[1];
+        Assert.Equal("MediaFoundation", webcam.Backend);
+        Assert.Equal(
+            [new CameraFormat(1920, 1080, "JPEG", 30), new CameraFormat(1920, 1080, "NV12", 30)],
+            webcam.Formats);
+        var alternative = Assert.Single(webcam.Alternatives);
+        Assert.Equal("DirectShow", alternative.Backend);
+        Assert.Equal(
+            [new CameraFormat(1920, 1080, "JPEG", 30), new CameraFormat(640, 480, "YUYV", 30)],
+            alternative.Formats);
+        Assert.Empty(cameras[0].Alternatives);
+    }
+
+    /// <summary>
+    ///     Test that the backend listing shows every entry, including the one that the normal list hides, with no
+    ///     grouping.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_EnumerateBackends_ReportsEveryEntryIncludingTheHiddenOne()
+    {
+        // Arrange: the same source as the grouped list
+        var enumerator = new CameraEnumerator(new FakeCameraSource(WindowsEntries));
+
+        // Act: list the backend entries
+        var entries = enumerator.EnumerateBackends();
+
+        // Assert: all four entries, ordered by backend and then identifier, none with alternatives
+        Assert.Equal(
+            ["DirectShow", "DirectShow", "MediaFoundation", "VideoForWindows"],
+            entries.Select(entry => entry.Backend));
+        Assert.Contains(entries, entry => entry.Id == "VideoForWindows:0");
+        Assert.True(entries[0].Id.CompareTo(entries[1].Id) < 0);
+        Assert.All(entries, entry => Assert.Empty(entry.Alternatives));
+    }
+
+    /// <summary>
+    ///     Test that the grouped list and the raw entries of one snapshot come from a single read of the source, even
+    ///     when the source reports another list the next time it is asked.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_EnumerateAll_SourceChangesBetweenCalls_ReadsTheSourceOnce()
+    {
+        // Arrange: a source that reports the Windows entries now and then loses its cameras
+        var source = new FakeCameraSource(WindowsEntries);
+        var enumerator = new CameraEnumerator(source);
+
+        // Act: take one snapshot, detach every camera, and take another
+        var snapshot = enumerator.EnumerateAll();
+        var readsAfterFirst = source.CallCount;
+        source.Cameras = [];
+        var later = enumerator.EnumerateAll();
+
+        // Assert: the first snapshot asked the source once and holds both views of that read, ordered like the single views
+        Assert.Equal(1, readsAfterFirst);
+        Assert.Equal(["DirectShow", "DirectShow", "MediaFoundation", "VideoForWindows"], snapshot.Backends.Select(entry => entry.Backend));
+        Assert.Equal(2, snapshot.Cameras.Count);
+        Assert.Equal(
+            snapshot.Cameras.Select(camera => camera.Id),
+            new CameraEnumerator(new FakeCameraSource(WindowsEntries)).Enumerate().Select(camera => camera.Id));
+        Assert.All(
+            snapshot.Cameras.SelectMany(camera => camera.Alternatives.Prepend(camera)),
+            member => Assert.Contains(snapshot.Backends, entry => entry.Id == member.Id));
+
+        // Assert: the later snapshot is empty in both views
+        Assert.Empty(later.Cameras);
+        Assert.Empty(later.Backends);
+    }
+
+    /// <summary>
+    ///     Test that an index, a name, and the identifier of the preferred entry find the same camera that the list
+    ///     shows.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_Find_IndexNameAndId_AgreeWithEnumerate()
+    {
+        // Arrange: the enumerator and the list it reports
+        var enumerator = new CameraEnumerator(new FakeCameraSource(WindowsEntries));
+        var listed = enumerator.Enumerate()[1];
+
+        // Act: find the camera by index (as number and as text), by name, and by the identifier of its preferred entry
+        var byIndex = enumerator.Find(1);
+        var byText = enumerator.Find("1");
+        var byName = enumerator.Find("integrated WEBCAM");
+        var byId = enumerator.Find(listed.Id);
+
+        // Assert: all of them are the listed camera
+        Assert.Equal(listed.Id, byIndex.Id);
+        Assert.Equal(listed.Id, byText.Id);
+        Assert.Equal(listed.Id, byName.Id);
+        Assert.Equal(listed.Id, byId.Id);
+        Assert.Single(byIndex.Alternatives);
+        Assert.Single(byName.Alternatives);
+    }
+
+    /// <summary>
+    ///     Test that the identifier of the alternative selects that backend entry alone.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_Find_BackendId_SelectsThatEntryOnly()
+    {
+        // Arrange: the identifier of the DirectShow entry of the integrated webcam
+        var enumerator = new CameraEnumerator(new FakeCameraSource(WindowsEntries));
+        var directShowId = enumerator.Enumerate()[1].Alternatives[0].Id;
+
+        // Act: find by that identifier
+        var camera = enumerator.Find(directShowId);
+
+        // Assert: exactly that entry, with no alternative to fall back to
+        Assert.Equal(directShowId, camera.Id);
+        Assert.Equal("DirectShow", camera.Backend);
+        Assert.Empty(camera.Alternatives);
+    }
+
+    /// <summary>
+    ///     Test that an unknown selector or an index beyond the list is not found, and that a negative index is a
+    ///     mistake of the caller.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_Find_Unknown_ThrowsNotFound()
+    {
+        // Arrange: an enumerator with two cameras
+        var enumerator = new CameraEnumerator(new FakeCameraSource(WindowsEntries));
+
+        // Act / Assert: an unknown name, an index beyond the list, and the hidden entry are not found; a negative index
+        // and an empty selector are argument errors
+        Assert.Throws<CameraNotFoundException>(() => enumerator.Find("No such camera"));
+        Assert.Throws<CameraNotFoundException>(() => enumerator.Find(2));
+        Assert.Throws<CameraNotFoundException>(() => enumerator.Find("VideoForWindows:0"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => enumerator.Find(-1));
+        Assert.Throws<ArgumentException>(() => enumerator.Find(" "));
+    }
+
+    /// <summary>
+    ///     Test that the readable text of a format shows the size, the pixel format, and the rate.
+    /// </summary>
+    [Fact]
+    public void CameraFormat_ToString_ShowsSizePixelFormatAndRate()
+    {
+        // Arrange: a whole-number rate and a fractional one, with a culture that writes a comma as the decimal mark
+        var whole = new CameraFormat(1920, 1080, "JPEG", 30);
+        var fractional = new CameraFormat(1280, 720, "YUYV", 29.97);
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+        try
+        {
+            // Act: describe both
+            var wholeText = whole.ToString();
+            var fractionalText = fractional.ToString();
+
+            // Assert: the text is the same in every culture, with at most three decimals
+            Assert.Equal("1920x1080 JPEG 30 fps", wholeText);
+            Assert.Equal("1280x720 YUYV 29.97 fps", fractionalText);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    ///     Test that a format with no reported rate is described without a rate.
+    /// </summary>
+    [Fact]
+    public void CameraFormat_ToString_UnknownRate_OmitsTheRate()
+    {
+        // Arrange: a format whose camera reports no frame rate
+        var format = new CameraFormat(640, 480, "NV12", 0);
+
+        // Act / Assert: no rate is written
+        Assert.Equal("640x480 NV12", format.ToString());
+    }
+
+    /// <summary>
+    ///     Test that a camera is described by its name, its backends, and the number of its formats, and that a camera
+    ///     with one format and no alternative reads in the singular.
+    /// </summary>
+    [Fact]
+    public void CameraInfo_ToString_ShowsNameBackendsAndFormatCount()
+    {
+        // Arrange: a camera that two backends report (as the list gives it), and one with a single format
+        var directShow = new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(640, 480, "JPEG", 30)]);
+        var formats = Enumerable.Range(1, 17).Select(size => new CameraFormat(size * 64, size * 48, "JPEG", 30)).ToArray();
+        var grouped = new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        {
+            Alternatives = [directShow]
+        };
+        var single = Camera("V4L2", "V4L2:/dev/video0", new CameraFormat(640, 480, "YUYV", 30));
+
+        // Act / Assert: the preferred backend comes first, the others follow, and the count is the one of the entry
+        Assert.Equal("Desk Webcam (MediaFoundation + DirectShow, 17 formats)", grouped.ToString());
+        Assert.Equal("Desk Webcam (DirectShow, 1 format)", directShow.ToString());
+        Assert.Equal("Name of V4L2:/dev/video0 (V4L2, 1 format)", single.ToString());
+        Assert.Equal("Name of V4L2:/dev/video1 (V4L2, 0 formats)", Camera("V4L2", "V4L2:/dev/video1").ToString());
     }
 }

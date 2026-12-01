@@ -23,7 +23,8 @@ It separates six responsibilities so that each can be tested without a camera, a
   records, the size limit, and the part of the format that every version shares. It also owns the public answer
   records and error kinds (child namespace `Daemon.Protocol`) and the exception types of the daemon (`DaemonException`
   and its three derived types).
-- `CameraRegistry` holds the open cameras: one session per camera, opened once, with the camera list cached.
+- `CameraRegistry` holds the open cameras: one session per physical camera (the index, the name, and the identifier of
+  any backend entry of a camera reach the same session), opened once, with the camera list cached.
 - `DaemonRequestHandler` turns one request into one response with no input or output of its own, and maps every failure
   to an error response.
 - `DaemonServer` is the transport and the lifetime: the lock, the pipe, the concurrent connections, and the stop.
@@ -85,7 +86,9 @@ A `snap` answer names the `file`, the size of the saved picture, `sourceWidth` a
 present only when the open options of the request select another format than the one the camera is open in.
 
 An error has a `kind` (`cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`, `invalidRequest`, `io`,
-`image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 2 (version 1 named the capture
+`image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 3 (version 2 renamed the capture
+options to `captureWidth` and `captureHeight`; version 3 made the output of a `snap` a list, allowed the camera `all`,
+and changed the answer; version 1 named the capture
 options `width` and `height` and had neither the output options, the frame size and region, nor `requestedFormat`);
 `ping` and `shutdown` are accepted at any version.
 

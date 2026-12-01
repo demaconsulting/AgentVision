@@ -15,14 +15,15 @@ request, response, error, and fraction-region records are `internal`, and the ve
 
 #### Data Model
 
-- **ProtocolVersion** (const, 2; the public mirror is `DaemonClient.ProtocolVersion`) and **MaxLineBytes** (const,
+- **ProtocolVersion** (const, 3; the public mirror is `DaemonClient.ProtocolVersion`) and **MaxLineBytes** (const,
   65536).
 - **Commands** (consts): `ping`, `status`, `open`, `close`, `snap`, `shutdown`.
-- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, the region of a
-  snap in one of three alternative forms (`Crop` as `CropRectangle?` in pixels, `Region` as `DaemonFractionRegion?` in
-  fractions, or `Cells` as text such as `C3:D4`), the scale (`MaxSize` in pixels, or `Scale` as a factor), the grid
-  (`Grid`, and `GridSize` as `CxR` text), `CaptureWidth` (`captureWidth`), `CaptureHeight` (`captureHeight`),
-  `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera` (a selector, or `all` for a
+  snap), `Outputs` (the files of a snap, see below), `CaptureWidth` (`captureWidth`), `CaptureHeight`
+  (`captureHeight`), `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonOutputRequest** (record): one file of a snap: `Path`, the region in one of three alternative forms (`Crop` as
+  `CropRectangle?` in pixels, `Region` as `DaemonFractionRegion?` in fractions, or `Cells` as text such as `C3:D4`), the
+  scale (`MaxSize` in pixels, or `Scale` as a factor), and the grid (`Grid`, and `GridSize` as `CxR` text).
 - **DaemonFractionRegion** (record): `X`, `Y`, `Width`, and `Height` as fractions of the frame.
 - **DaemonResponse** (record): `Version` (`v`), `Ok`, `Error`, and at most one payload: `Ping`, `Status`, `Open`,
   `Close`, or `Snap`. Null members are not written.
@@ -30,15 +31,14 @@ request, response, error, and fraction-region records are `internal`, and the ve
   by comparing it with the camel-case name of each kind (ignoring letter case), so a text that is not a name, such as a
   number, is `Internal` like any other unknown text.
 - **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
-  `Io`, `Image`, `ProtocolVersion`, `Internal`. It lives in `DaemonResults.cs` in the child namespace
+  `Io`, `Image`, `ProtocolVersion`, `NoCameraOpen`, `Internal`. It lives in `DaemonResults.cs` in the child namespace
   `DemaConsulting.AgentVision.Core.Daemon.Protocol`.
 - **Payload records** (in `DaemonResults.cs`, namespace `DemaConsulting.AgentVision.Core.Daemon.Protocol`):
-  `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
-  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries the saved size, `SourceWidth` and
-  `SourceHeight` of the full frame, the `Region` of the frame that the picture shows in full-frame pixels, the
-  `MeanBrightness` of the saved picture (0 to 1, JSON member `meanBrightness`), and
-  `RequestedFormat`, the format that the capture options of the snap would have selected, only when it differs from the
-  open format of the camera).
+  `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`, `DaemonOpenResult`, and
+  `DaemonCloseResult`. The answer to a snap is the `SnapResult` of the Capture subsystem itself (the files, with the
+  size, region, frame size, and `meanBrightness` of each, the frames with camera, size, `sequence`, `capturedAt`, and
+  `openedNow`, and `requestedFormat` only when it differs from the open format of the camera), so that both routes
+  return one type.
 - **Exceptions**: `DaemonException` (base), `DaemonNotRunningException`, `DaemonProtocolException`, and
   `DaemonRequestException` (with the `DaemonErrorKind`).
 - **JSON options**: camel-case names, case-insensitive reading, null members omitted, no indentation, relaxed escaping
@@ -49,11 +49,15 @@ request, response, error, and fraction-region records are `internal`, and the ve
 **Serialize** (request and response): Writes the JSON text of a message, which never contains a line feed.
 
 **ParseRequest**: Reads the envelope first with a JSON document: the line must be an object with a numeric `v` and a
-text `cmd`. When the version is not 2 and the command is not `ping` or `shutdown`, it returns a request with only the
+text `cmd` (member names are found without regard to letter case, like every other member, so the hand-read envelope and
+the serializer never disagree about a line). When the version is not 3 and the command is not `ping` or `shutdown`, it
+returns a request with only the
 envelope filled, because the other members may mean something else in that version. Otherwise it reads the whole
 request; unknown members are ignored.
 
-**ParseResponse**: Reads a response. The line must be a JSON object with a numeric `v` and a boolean `ok`, and a failure
+**ParseResponse**: Reads a response. The line must be a JSON object with a numeric `v` and a boolean `ok` (found in any
+letter case, as for requests; `TryReadEnvelope` reads the same two members for a daemon of another version), and a
+failure
 (`ok` false) must carry an `error`; a line that is empty, is not a valid response, lacks one of these members, has a
 member of the wrong type, or describes a camera that no camera can be (a format without a size, for example) gives
 `DaemonProtocolException`. A response is therefore never accepted because it happens to deserialize.

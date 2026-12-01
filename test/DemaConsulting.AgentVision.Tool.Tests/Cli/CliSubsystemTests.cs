@@ -524,8 +524,8 @@ public class CliSubsystemTests
             // Assert: the command and every option are parsed, and the run reports the unknown camera
             Assert.True(context.Snap, "Context should parse the snap command");
             Assert.Equal("99", context.Camera);
-            Assert.Equal(path, context.OutputFile);
-            Assert.NotNull(context.Output.Region);
+            Assert.Equal(path, context.Outputs[0].Path);
+            Assert.NotNull(context.Outputs[0].Options!.Region);
             Assert.Equal(640, context.CaptureWidth);
             Assert.Equal(480, context.CaptureHeight);
             Assert.Equal(30, context.Fps);
@@ -594,6 +594,136 @@ public class CliSubsystemTests
             var output = capturedOut.ToString();
             Assert.Contains("Cameras found: 1", output);
             Assert.Contains("Camera 0: Desk Camera", output);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Context and Program work together for several outputs and JSON: the options of each output reach
+    ///     the snap, and the result is one JSON object.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs()
+    {
+        // Arrange: a unique daemon instance, so that no daemon of the machine takes the snap, and a folder
+        var variable = DaemonEndpoint.InstanceVariableName;
+        var original = Environment.GetEnvironmentVariable(variable);
+        var folder = Path.Combine(Path.GetTempPath(), $"cli_multi_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        var originalOut = Console.Out;
+        using var capturedOut = new StringWriter();
+
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
+            Console.SetOut(capturedOut);
+
+            // Act: two outputs with their own options, as JSON
+            using var context = Context.Create(
+            [
+                "snap", "--json", "--camera", "0", "--warmup", "0",
+                "--output", Path.Combine(folder, "a.png"), "--max-size", "32",
+                "--output", Path.Combine(folder, "b.png"), "--cell", "A1"
+            ]);
+            Program.Run(context, CreateSource());
+
+            // Assert: each output has its own options, and one object reports both
+            Assert.Equal(2, context.Outputs.Count);
+            Assert.NotNull(context.Outputs[0].Options!.Scale);
+            Assert.NotNull(context.Outputs[1].Options!.Region);
+            Assert.Equal(0, context.ExitCode);
+            using var document = System.Text.Json.JsonDocument.Parse(capturedOut.ToString().Trim());
+            Assert.Equal(2, document.RootElement.GetProperty("outputs").GetArrayLength());
+            Assert.True(File.Exists(Path.Combine(folder, "b.png")));
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Environment.SetEnvironmentVariable(variable, original);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the <c>--json</c> output of the cameras command and of invalid arguments is one parseable object
+    ///     through Context and Program, not only the output of a successful snap.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_JsonCamerasAndParseError_ContextAndProgram_WriteOneObjectEach()
+    {
+        // Arrange: the console captured
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        using var capturedOut = new StringWriter();
+        using var capturedError = new StringWriter();
+
+        try
+        {
+            Console.SetOut(capturedOut);
+            Console.SetError(capturedError);
+
+            // Act: list the cameras as JSON over the fake source
+            using var context = Context.Create(["cameras", "--json"]);
+            Program.Run(context, CreateSource());
+
+            // Assert: one object with the camera, its formats, and no warnings
+            Assert.Equal(0, context.ExitCode);
+            using var listing = System.Text.Json.JsonDocument.Parse(capturedOut.ToString().Trim());
+            Assert.True(listing.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("cameras", listing.RootElement.GetProperty("command").GetString());
+            var camera = Assert.Single(listing.RootElement.GetProperty("cameras").EnumerateArray());
+            Assert.Equal("Desk Camera", camera.GetProperty("name").GetString());
+            Assert.Equal(1, camera.GetProperty("formats").GetArrayLength());
+            Assert.Equal(0, listing.RootElement.GetProperty("warnings").GetArrayLength());
+
+            // Act: arguments that the parser rejects, with --json among them
+            capturedOut.GetStringBuilder().Clear();
+            var exitCode = Program.Main(["cameras", "--json", "--unknown-option"]);
+
+            // Assert: the failure is one object on stdout with the stable kind, nothing is on stderr, and the exit code is 1
+            Assert.Equal(1, exitCode);
+            Assert.Equal(string.Empty, capturedError.ToString());
+            using var failure = System.Text.Json.JsonDocument.Parse(capturedOut.ToString().Trim());
+            Assert.False(failure.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("invalidArguments", failure.RootElement.GetProperty("error").GetProperty("kind").GetString());
+            Assert.Contains("--unknown-option", failure.RootElement.GetProperty("error").GetProperty("message").GetString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Context and Program work together to list every backend entry when <c>--all-backends</c> is given.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries()
+    {
+        // Arrange: the cameras command with the option; capture console output
+        var args = new[] { "cameras", "--all-backends" };
+        var originalOut = Console.Out;
+        using var capturedOut = new StringWriter();
+
+        try
+        {
+            Console.SetOut(capturedOut);
+
+            // Act: create context and run program logic over the fake source
+            using var context = Context.Create(args);
+            Program.Run(context, CreateSource());
+
+            // Assert: the option is parsed, the entries are listed instead of the cameras, and the run succeeds
+            Assert.True(context.AllBackends, "Context should parse the all-backends option");
+            Assert.Equal(0, context.ExitCode);
+            var output = capturedOut.ToString();
+            Assert.Contains("Backend entries found: 1", output);
+            Assert.Contains("Backend entry: Desk Camera", output);
+            Assert.DoesNotContain("Cameras found", output);
         }
         finally
         {

@@ -26,11 +26,12 @@ locally.
 - *Preconditions*: None.
 - *Postconditions*: Exit code reflects whether any errors were reported during execution.
 
-First calls `HelpCommand.Default.TryRun(args, out exitCode)`. The `help` command is not an
-option, so `Context.Create` would reject it; when the help command answers, `Main` returns its
-exit code. Otherwise creates a `Context` using `Context.Create(args)`, calls `Run(context)`,
-and returns `context.ExitCode`. Catches `ArgumentException` and `InvalidOperationException` — writes
-`"Error: {message}"` to stderr and returns 1. Catches any other `Exception` — writes
+First calls `HelpCommand.Default.TryRun(args, out exitCode)`. The `help` command is not an option, so `Context.Create`
+would reject it; when the help command answers, `Main` returns its exit code. Otherwise creates a `Context` using
+`Context.Create(args)`, calls `Run(context)`, and returns `context.ExitCode`. Catches `ArgumentException` and
+`InvalidOperationException` — writes `"Error: {message}"` to stderr and returns 1; when `--json` is among the arguments
+(no context exists yet) it writes the JSON error object on stdout instead, with the kind `invalidArguments` and the
+first command word given (`ReportParseFailure`), and returns 1. Catches any other `Exception` — writes
 `"Unexpected error: {message}"` to stderr and re-throws so the runtime can record it.
 
 **Run**: Dispatches execution based on parsed flags.
@@ -43,12 +44,14 @@ and returns `context.ExitCode`. Catches `ArgumentException` and `InvalidOperatio
 Inspects flags in priority order: (0) if `context.DaemonHost` is true (the hidden `--daemon` argument), calls
 `DaemonHostCommand.Run(context)` and returns, before the banner and before the version query, because the daemon process
 prints nothing; (1) if `context.Version` is true, calls
-`context.WriteLine(Version)` and returns; (2) calls `PrintBanner`; (3) if `context.Help` is
-true, calls `PrintHelp` and returns; (4) if `context.Validate` is true, calls
-`Validation.Run(context)`; (5) if `context.Cameras` is true, calls `CamerasCommand.Run(context)`;
-(6) if `context.Snap` is true, calls `SnapCommand.Run(context)`; (7) if the context asks for `start`, `stop`, `status`,
-`open`, or `close`, calls `StartCommand.Run` or the matching method of `DaemonControlCommands`; (8) otherwise calls
-`RunToolLogic(context)`. A second overload takes the source of the cameras (`ICameraSource`) and passes it to the
+`context.WriteLine(Version)` and returns, with no banner; (2) if `context.Help` is
+true, calls `PrintBanner` and `PrintHelp` and returns; (3) if `context.Validate` is true, calls `PrintBanner` and then
+`Validation.Run(context)`; (4) if `context.Cameras` is true, calls `CamerasCommand.Run(context)`;
+(5) if `context.Snap` is true, calls `SnapCommand.Run(context)`; (6) if the context asks for `start`, `stop`, `status`,
+`open`, or `close`, calls `StartCommand.Run` or the matching method of `DaemonControlCommands`; (7) otherwise calls
+`RunToolLogic(context)`, which prints the banner and then one line of guidance. The banner is printed only for
+`--help`, `--validate`, and the default behavior: the commands and the version query print none, so that their output is
+only the answer that was asked for, and a script or an AI agent that reads it has no banner to skip. A second overload takes the source of the cameras (`ICameraSource`) and passes it to the
 `cameras` command (`CamerasCommand.Run` with a `CameraEnumerator` over the source), to the `snap` command (`SnapCommand.Run`
 with a `CameraSnapper` over the source and the endpoint of the current instance), and to `Validation.Run`; it exists
 so that tests can run the whole dispatch over fake cameras. `Run(context)` uses the cameras of the host.
@@ -65,16 +68,18 @@ it, which takes several seconds, and that `open` pre-warms it, an overview `snap
 `snap` with `--cell C3:D4`, `stop`, and a one-line `snap` that needs no daemon); the commands table (`cameras`, `snap`,
 `start`, `stop`, `status`, `open`, and `close`); the snap options, led by the statement that `--output` is required and
 that no region, scale, or grid option gives the whole frame at full resolution, with the quoting of `--crop` and
-`--region`, the rule that a name shared by several backends picks the first (DirectShow), and the full-resolution rule
-of a region without a scale; the capture options, with the trade-off of the default high resolution (full zoom detail,
-slower overviews); the general options; and four one-line pointers to the topics `getting-started`, `snap-output`,
-`daemon`, and `cameras`. It ends with `HelpCommand.Default.Footer`, the pointer to the help command. The hidden
-`--daemon` argument is not listed. The detail lives in the help cards, so this text stays about one screen.
+`--region`, the rule that a camera is listed once however many backends report it and that a name two cameras share
+needs the number, and the full-resolution rule of a region without a scale; the capture options, with the trade-off of
+the default high resolution (full zoom detail, slower overviews); the general options; and four one-line pointers to the
+topics `getting-started`, `snap-output`, `daemon`, and `cameras`. It ends with `HelpCommand.Default.Footer`, the pointer
+to the help command. The hidden `--daemon` argument is not listed. The detail lives in the help cards, so this text
+stays about one screen.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.
 
-**RunToolLogic**: Default behavior when neither an action flag nor a command is given. It writes one line of
+**RunToolLogic**: Default behavior when neither an action flag nor a command is given. It prints the banner and then
+writes one line of
 guidance that points to the usage text (`agentvision --help`) and the help topics (`agentvision help`) to
 `context`. It is not an error, so the exit code stays 0.
 

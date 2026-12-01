@@ -78,11 +78,17 @@ dotnet add package DemaConsulting.AgentVision.Core
 
 ## Display Version
 
-Display the tool version:
+Display the tool version. The output is the version string alone, with no banner, so a script can read it:
 
 ```bash
 agentvision --version
 ```
+
+## Banner
+
+The tool prints its banner (the tool name, version, and copyright line) only where a person looks for orientation:
+for `--help`, for `--validate`, and for a run without arguments. The version query and every command (`cameras`,
+`snap`, `start`, `stop`, `status`, `open`, and `close`) print no banner, so their output is only what you asked for.
 
 ## Default Behavior
 
@@ -103,50 +109,77 @@ agentvision cameras
 
 The command only looks at the devices; it does not start capturing from any of them, so it does not switch a camera on
 or disturb a program that is using it. The first line reports how many cameras were found, and each camera is then
-listed under its index, which is its position in the list:
+listed under its index, which is its position in the list, with a compact summary:
 
 ```text
 Cameras found: 1
 
 Camera 0: Integrated Webcam
-  Id:          DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#...
-  Backend:     DirectShow
-  Description: Integrated Webcam (DirectShow)
+  Backends:    MediaFoundation (preferred), DirectShow
+  Best:        1920x1080 JPEG 30 fps (2 formats)
+
+Add --formats to list every format of each camera.
+```
+
+`agentvision cameras --formats` adds the details of each camera:
+
+```text
+Camera 0: Integrated Webcam
+  Id:          MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#...
+  Backend:     MediaFoundation
+  Backends:    MediaFoundation (preferred), DirectShow
+  Description: Integrated Webcam
   Formats (2):
     1920x1080  JPEG  30 fps
     640x480    YUYV  30 fps
 ```
 
-Each camera shows:
+The summary shows the **Backends** that report the camera (the preferred one first) and the **Best** format: the
+largest picture and, at that size, the highest frame rate, with the number of formats. The detailed form adds:
 
 - **Id**: the stable identifier, made of the backend and the identity the backend gives the device. Use it, not
   the index, to refer to a camera, because the index can change when cameras are attached or removed.
-- **Backend**: the part of the operating system that reported the camera: `DirectShow`, `MediaFoundation`, or
-  `VideoForWindows` on Windows, and `V4L2` on Linux.
+- **Backend**: the part of the operating system that reported the camera (the preferred one): `MediaFoundation` or
+  `DirectShow` on Windows, and `V4L2` on Linux.
 - **Description**: the description that the backend reports.
 - **Formats**: every way to capture video that the camera offers: the frame size, the pixel format, and the frame
   rate in frames per second, the largest and fastest first. Formats that cannot be captured are not listed.
 
-Windows can report one physical camera through several backends, so the same camera can appear more than once,
-each time with its own `Backend` and `Id`; the Video for Windows entry named `Default` is not a real device and, being a
-legacy backend that needs a message pump, often cannot be opened (use the DirectShow or Media Foundation entry of the
-camera instead). The tool does not merge these entries, and it never fails over from one entry to another.
+Windows can report one physical camera through several backends (Media Foundation, DirectShow, and Video for Windows),
+so the raw list of the capture library shows the same camera more than once. The tool lists each physical camera once:
 
-**Which entry does a name select?** A number is always an index, and an `Id` always selects exactly one entry. A name
-that matches entries of **different backends** (for example `Example Webcam` on both `DirectShow` and
-`MediaFoundation`) is not an error: it selects the first matching entry in the order of the list, which orders the
-backends `DirectShow`, then `MediaFoundation`, then `V4L2`, then `VideoForWindows`. So on Windows a name means the
-`DirectShow` entry, and only that entry is opened; if it cannot be opened, the other entries are not tried. Only several
-entries of the **same backend** with the same name are ambiguous, and that is an error that asks for the index or the
-`Id`. Give the index or the `Id` of another entry to use it.
+- **One camera.** Entries that carry the same device identity in their `Id` (the part of the device path before the
+  interface class, which both Windows backends report alike) are one camera. Two cameras of one model have different
+  identities and stay two cameras. An entry without such an identity (a virtual device, a V4L2 node) joins a camera of
+  the same name only when that camera has no entry of the same backend yet, so two cameras of one backend that share a
+  name always stay two cameras.
+- **Preferred backend.** The camera is listed with the entry of its preferred backend: `MediaFoundation`, then
+  `DirectShow`, then `AVFoundation`, then `V4L2`. Its `Id` and `Backend` are those of that entry, and the **Backends**
+  line (printed only when other backends report the camera too) names the others.
+- **Hidden entries.** The Video for Windows entry named `Default` is not a real device and, being a legacy backend that
+  needs a message pump, cannot be opened, so it is never listed.
+- **Order.** The cameras are ordered by name (ignoring letter case) and then by a key of the device, so the index does
+  not change when the preferred backend or the order of the entries reported by the operating system changes.
 
-**Recommended on Windows: the `DirectShow` entry.** A plain name already selects it, so the same name means the same
-entry in every command and every process. One physical camera can appear under several backend entries (for example
-`DirectShow` and `MediaFoundation`), and the daemon keeps one hot camera per entry; it does not merge them. If one
-command names a camera and another uses the index or `Id` of the other entry of the same physical camera, both entries
-are opened, and the second open usually fails because the device is busy. Use the same way of naming a camera for
-`open`, `snap`, and `close`, and open only one entry of a physical camera. The `MediaFoundation` entry also opens;
-choose it by its index or `Id` only when you need a format that it alone offers.
+**Which camera does `--camera` select?** A number is always the index in this list. A name (letter case does not
+matter) selects the camera of that name, whichever backend reports it; two different cameras with one name are an
+error that lists their indexes and `Id`s. The `Id` of one backend entry, such as the `DirectShow` entry of a camera
+whose preferred entry is `MediaFoundation`, selects exactly that backend, which is how to ask for it. The daemon keeps
+one hot camera for each physical camera, so the index, the name, and the `Id` of any entry all reach the same open
+camera; asking for the `Id` of another entry while the camera is open through its preferred backend is an error that
+says to close the camera first or to use the index or the name.
+
+**Backend fallback.** A camera that an index or a name selects opens through its preferred backend. When that backend
+cannot open the device, has no usable format, or opens it but delivers no frame, the next backend of the same camera is
+tried, so a driver problem of one backend does not stop a picture. `agentvision open` and `agentvision status` show the
+backend that is in use. When every backend fails, the error names each backend with its reason. The `Id` of one backend
+entry asks for exactly that backend and never falls back. If a backend opens but stays silent, the fallback adds its
+first-frame wait (the warm-up plus five seconds at most) before the next backend is tried.
+
+**All backends.** `agentvision cameras --all-backends` lists every entry that each backend reports, also the hidden
+ones, and says which camera each entry belongs to (`0 (preferred entry)`, `0 (alternative to MediaFoundation)`, or
+`not listed (this backend cannot be opened)`). Use it to check why a camera is listed as it is. The entries are not
+numbered, because a number always means a camera: refer to an entry by its `Id`.
 
 ### No Camera Found
 
@@ -176,16 +209,18 @@ agentvision snap --camera 0 --output frame.png
 The tool opens the camera, discards the frames of the warm-up, saves the next frame, closes the camera, and prints one
 line with the file, the size of the saved picture, the camera, the size of the full frame, and the region of the frame
 that the picture shows, such as
-`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720`. The exit code is 0. Without a
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720; camera opened for this snap`
+(the last part appears only when this snap had to open the camera, which is slow). Any warning is written after the
+result lines. The exit code is 0. Without a
 daemon, each call pays the start-up
 and warm-up time of the camera, which is a second or more; with a daemon (see *Running the Daemon*), only the first call
 for a camera does.
 
-`--camera` takes the index that `agentvision cameras` prints, the `Id`, or the name of the camera. Use the `Id` or the
-name in scripts, because the index can change when cameras are attached or removed. A name that several entries of one
-backend share is an error that asks for the index or the `Id`; a name that entries of different backends share (Windows
-lists one physical camera under the same name for DirectShow and Media Foundation) selects the DirectShow entry, as
-described under *Listing Cameras*. `--output` takes the file to write. The extension chooses the format: `.png`,
+`--camera` takes the index that `agentvision cameras` prints, the name of the camera, or the `Id` of one of its backend
+entries. Use the name or the `Id` in scripts, because the index can change when cameras are attached or removed. A name
+that two different cameras share is an error that asks for the index or the `Id`; a camera that several backends report
+is one camera that opens through its preferred backend, and its `Id` selects exactly that backend, as described under
+*Listing Cameras*. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
 **What size do I get?** With no region, scale, or grid option (`--output` is always required), the picture is the whole
@@ -204,12 +239,43 @@ A large frame costs time and tokens that a first look does not need. Look at the
 labeled grid, and then ask for only the part that matters:
 
 ```bash
-# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names
-agentvision snap --camera 1 --output glance.png --max-size 640 --grid
-
-# Focus: only cells C3 to D4, at most 800 pixels on the long side
-agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names,
+# and focus: only cells C3 to D4, at most 800 pixels on the long side, both from the same frame
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid --output focus.png --cell C3:D4 --max-size 800
 ```
+
+### Several Pictures from One Frame
+
+`--output` can be given up to 16 times (with different files). The options `--crop`, `--region`, `--cell`, `--max-size`,
+`--scale`, `--grid`, and `--grid-size` belong to the `--output` **before** them, so the command above is "the glance,
+then the focus". An option of this kind before the first `--output` is an error
+(`--cell must come after the --output it applies to`), and so are two exclusive options in one output; the message names
+the output. `--camera`, the capture options (`--capture-width`, `--capture-height`, `--fps`, `--warmup`), and `--json`
+belong to the whole command: give each once, anywhere. All files are made from the **same captured frame**, which is
+decoded once, so they show the same moment, and the command prints one result line per file, in the order of the
+options; it works the same with and without the daemon. Every output is checked before the camera is touched, so a
+mistake in the last one writes no file.
+
+### All Cameras in One Picture
+
+`--camera all` composes the latest frame of every camera into **one labeled picture**:
+
+```bash
+agentvision open --camera 0
+agentvision open --camera 1
+agentvision snap --camera all --output room.png --max-size 1280
+```
+
+The tiles are laid out in `ceil(sqrt(n))` columns (two cameras side by side, three or four in a 2x2 grid), each fitted
+into a cell with its aspect ratio and centered on a dark background, and each labeled at its top-left corner with the
+number that `cameras` shows and the name of the camera (`1: Integrated Webcam`) in white text with a dark outline on a
+translucent plate, so that the label reads on light and on dark scenes. `--max-size` and `--scale` apply to the whole
+picture (without them the longer side is at most 1920 pixels; a picture is never enlarged and never larger than 8192
+pixels), and a region (`--crop`, `--region`, `--cell`) or a grid is refused. The brightness that the result reports is
+measured before the labels are drawn. **With the daemon** the picture shows the cameras that are open in it; with none
+open the command fails and tells you to `open` the cameras you want. **Without the daemon** `snap` opens every camera
+one after the other, which costs the start-up of each (several seconds per camera), and a camera that fails fails the
+command.
 
 The grid has 8 columns (letters `A` to `H`, from the left) and 6 rows (numbers `1` to `6`, from the top) unless
 `--grid-size` says otherwise, for example `--grid-size 4x3` (up to 26 by 26). It always covers the **full frame**, so a
@@ -309,8 +375,8 @@ code 1. Typical messages:
 - The camera cannot be opened, for example because another program holds it, or because several high-resolution
   cameras share one USB hub. Close that program, or capture at a smaller format with `--capture-width` and
   `--capture-height`.
-- The `VideoForWindows` entry of a camera (usually named `Default`) did not open the device within 15 seconds. That
-  legacy backend is often unsupported; use the `DirectShow` or `MediaFoundation` entry of the same camera.
+- The `VideoForWindows` entry of a camera (usually named `Default`) cannot be opened by the capture library. The camera
+  list does not contain it, so a selector that names it is reported as not found; select the camera by index or name.
 - Every picture is a placeholder image (for example a dark blue screen with a crossed camera icon). See
   *Troubleshooting Pictures*.
 - The camera delivers no frame within 5 seconds after the warm-up, or stops while it is used.
@@ -488,7 +554,7 @@ The daemon is a local service of your account and is built to refuse everybody e
 - **Your rights.** The daemon runs with your rights and writes the files that you name in `--output`. Treat it like the
   tool itself: anything that can run commands as you can use it, and nothing else can.
 - **Versioned protocol.** The tool and the daemon exchange single JSON lines that carry a protocol version (currently
-  2). A request with another version is refused with a message that names both versions.
+  3). A request with another version is refused with a message that names both versions.
 - **One daemon per user and instance.** A lock file that the operating system releases when the process ends makes sure
   that only one daemon serves an endpoint, so a second `start` never takes over a running daemon.
 - **State folder.** The lock file `daemon.lock` and the log file `daemon.log` (with the instance name added, such as
@@ -502,10 +568,11 @@ The daemon is a local service of your account and is built to refuse everybody e
   placeholder picture, such as a dark blue screen with a crossed camera icon, when a privacy shutter or switch, or a
   setting of the operating system, has turned the camera off. Every picture is then the placeholder, with or without the
   daemon, because this is the behavior of the device or driver. Turn the camera on, or use another camera.
-- **The `Default` camera (VideoForWindows) cannot be opened.** On Windows the same physical camera can be listed through
-  several backends. The `VideoForWindows` entry (usually named `Default`) is a legacy backend that FlashCap cannot open
-  without a message pump, so `snap` and `open` fail after about 15 seconds. Use the `DirectShow` or `MediaFoundation`
-  entry of the camera.
+- **The `Default` camera (VideoForWindows) cannot be opened.** On Windows the same physical camera can be reported
+  through several backends. The `VideoForWindows` entry (usually named `Default`) is a legacy backend that FlashCap
+  cannot open without a message pump, so it is not listed; `agentvision cameras --all-backends` still shows it. The
+  daemon keeps one open camera for each physical camera, so its index, its name, and the `Id` of any of its entries
+  reach the same camera.
 - **One program per camera.** A camera can be open in one program at a time. While the daemon holds a camera, other
   programs cannot use it. Run `agentvision close` or `agentvision stop` to free it.
 - **The index can change.** The index that `cameras` prints changes when cameras are attached or removed. A script
@@ -532,8 +599,8 @@ The daemon is a local service of your account and is built to refuse everybody e
   camera that fails) to `daemon.log` in the state folder named under *Security Model*, and `start` shows the last lines
   of it when the daemon does not come up. Read the file to find out why a start failed.
 - **A camera that cannot be opened.** The message says why: another program holds the camera, the account may not use
-  it, or it is the `VideoForWindows` entry. Close the other program, or choose the `DirectShow` or `MediaFoundation`
-  entry. The daemon keeps running after such an error.
+  it, or the camera is open through another backend (name it by its index or name, or close it first). Close the other
+  program. The daemon keeps running after such an error.
 - **`snap` is slow even though the daemon runs.** The first `snap` of each camera opens it and takes several seconds.
   When every `snap` is slow, `agentvision status` shows whether the camera is listed as open; a camera that was closed
   with `close`, or that stopped and was closed by the daemon, opens again with the next `snap`.
@@ -564,7 +631,8 @@ the capture library appears in the public API:
 ```csharp
 using DemaConsulting.AgentVision.Core.Cameras;
 
-var cameras = new CameraEnumerator().Enumerate();
+var enumerator = new CameraEnumerator();
+var cameras = enumerator.Enumerate();
 if (cameras.Count == 0)
 {
     Console.WriteLine("No cameras found.");
@@ -572,17 +640,24 @@ if (cameras.Count == 0)
 
 foreach (var camera in cameras)
 {
-    Console.WriteLine($"{camera.Id}: {camera.Name}");
+    // ToString shows the name, the backends that report the camera, and the number of formats
+    Console.WriteLine(camera);
     foreach (var format in camera.Formats)
     {
-        Console.WriteLine($"  {format.Width}x{format.Height} {format.PixelFormat} {format.FramesPerSecond} fps");
+        // ToString shows the size, the pixel format, and the frame rate, for example 1920x1080 JPEG 30 fps
+        Console.WriteLine($"  {format}");
     }
 }
 ```
 
-`Enumerate` returns an empty list, not an exception, when there is no camera. The cameras are ordered by backend and
-identifier, and the formats largest and fastest first, so the same cameras give the same list every time. The list
-is a snapshot: call `Enumerate` again to see cameras that were attached or removed.
+`Enumerate` returns an empty list, not an exception, when there is no camera. The list has one camera for each physical
+camera, ordered by name and then by a key of the device, and the formats are ordered largest and fastest first, so the
+same cameras give the same list every time. A camera that several backends report is one entry that carries the
+preferred backend (`Backend`, `Id`, and `Formats`) and the others in `Alternatives`; `EnumerateBackends()` lists every
+raw entry, and `Find` resolves an index, a name, or the `Id` of a backend entry to a camera (`enumerator.Find("0")`).
+The text of a camera and of a format does not depend on the culture of the program, and a format whose camera reports no
+frame rate is written without one. The list is a snapshot: call `Enumerate` again to see cameras that were attached or
+removed.
 
 An application, or a test, can supply its own source of camera descriptions, so that code that depends on the list
 runs without camera hardware:
@@ -619,26 +694,24 @@ using DemaConsulting.AgentVision.Core.Capture;
 
 var opener = new CameraOpener();
 
-// "0" is the index in the list that CameraEnumerator.Enumerate returns; an identifier or a name works too
+// "0" is the index in the list that CameraEnumerator.Enumerate returns; a name or the Id of a backend entry works too
 using var session = opener.Open("0");
 
 // The first snapshot waits for the warm-up (one second by default); later snapshots return at once
 CameraFrame frame = session.Snapshot();
 
-// The frame is the bytes of a JPEG, PNG, or BMP file: forward them as they are, or decode them into an image
-using var image = frame.ToImage();
-image.Save("desk.png");
+// The frame is the bytes of a JPEG, PNG, or BMP file: forward them as they are (frame.EncodedData), or save the picture
+// (the extension chooses the format; Save decodes the frame and writes the file)
+frame.Save("desk.png");
 ```
 
 `Open` accepts the index of the camera in the list that `CameraEnumerator.Enumerate` returns (the number that the
-`agentvision cameras` command prints for the same list), the identifier of the camera (the
-stable form), or the name of the camera (letter case does not matter). A number is always an index. When Windows
-reports one camera through several backends under one name (for example `DirectShow` and `MediaFoundation`), a name
-selects the first entry in the order of the list, which is the first backend in the order `DirectShow`,
-`MediaFoundation`, `V4L2`, `VideoForWindows`: it does not fail, and it opens only that entry, without trying the others
-when it cannot be opened. Two cameras of one backend that share a name are ambiguous and must be told apart by index or
-identifier, and so must an entry of another backend. On Windows, the recommended entry is the `DirectShow` one, which a
-name selects by itself, so the same name always means the same entry (see *Listing Cameras* for the reasons).
+`agentvision cameras` command prints for the same list), the name of the camera (letter case does not matter), or the
+`Id` of one of its backend entries. A number is always an index. When Windows reports one camera through several
+backends, the list shows it once, and an index or a name opens its preferred backend (`MediaFoundation`, then
+`DirectShow`, then `AVFoundation`, then `V4L2`); the `Id` of one backend entry opens exactly that backend, which is how
+to ask for it. Two different cameras that share a name are ambiguous and must be told apart by index or `Id`, and the
+message lists them (see *Listing Cameras* for the grouping rule).
 
 A `CameraFrame` is immutable and stays valid after the session is disposed. `Sequence` is the frame number, so two
 snapshots with the same number are the same frame, and `ToImage()` decodes it on the thread that calls it, so a service
@@ -658,6 +731,38 @@ format is the nominal rate that the camera advertises, and a camera in dim light
 The capture settings of `CameraOpenOptions` (`Width`, `Height`, and `FramesPerSecond`) and the warm-up are read when the
 camera is opened. They cannot change on an open session: to capture in another format, dispose the session and open the
 camera again.
+
+### Saving a Frame in One Call
+
+`CameraFrame.Save(path, options)` is the shortest way from a frame to a picture file. It decodes the frame, applies the
+optional `ImageOutputOptions`, saves the result in the format that the extension names (`.png`, `.jpg`, `.jpeg`, or
+`.bmp`, in any letter case), releases everything it created, and returns a `SavedImageInfo`:
+
+```csharp
+var saved = frame.Save("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true });
+Console.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}, region {saved.Region}");
+if (saved.IsDark)
+{
+    Console.WriteLine("The picture is very dark.");
+}
+```
+
+A path or option mistake (an empty path, an unsupported extension, a grid with no columns) is refused before the frame
+is decoded, a region that does not fit the frame is refused with a message that names it, and an existing file is
+overwritten. `Save` decodes the frame each time: to make several pictures of one frame with one decode, pass the paths
+and options together to `SaveAll`, which returns one `SavedImageInfo` for each:
+
+```csharp
+var views = frame.SaveAll(
+[
+    ("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+    ("detail.png", new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4") })
+]);
+```
+
+Every path and option is checked before the frame is decoded. Decode once with
+`ToImage()` and apply each set of options with `ImageOutputOptions.Apply` when the intermediate images are wanted, as in
+the next section.
 
 ### Cropping, Scaling, and Saving
 
@@ -709,25 +814,28 @@ closes the camera, also when something fails:
 
 ```csharp
 var snapper = new CameraSnapper();
-var result = snapper.Snap(new SnapRequest("0", "desk.jpg")
-{
+var result = snapper.Snap(new SnapRequest("0", "desk.jpg",
     // optional: select the region, scale it, and draw the grid (the whole frame as it is when not set)
-    Output = new ImageOutputOptions
+    new ImageOutputOptions
     {
         Region = ImageRegion.FromPixels(new CropRectangle(100, 50, 320, 240)),
         Scale = ImageScale.FromMaxSize(160)
-    }
-});
+    }));
 
-Console.WriteLine($"Saved {result.OutputPath} ({result.Width}x{result.Height}) from {result.Camera.Name}");
-Console.WriteLine($"frame {result.SourceWidth}x{result.SourceHeight}, region {result.Region}");
+var saved = result.Outputs[0];
+Console.WriteLine($"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {result.Frames[0].Camera.Name}");
+Console.WriteLine($"frame {saved.SourceWidth}x{saved.SourceHeight}, region {saved.Region}");
 ```
 
-Everything that can be checked without the camera (the file name and extension, the folder, the options, a cell against
-the grid, and a pixel crop against the size of the format that will be used) is checked before the camera is started.
-Fractions and cells are resolved against the frame that the camera really delivers. The result names the size of the
-picture, the size of the full frame, and the region of the frame that the picture shows. `DaemonClient.Snap` takes the
-same request and the daemon gives the same picture.
+Everything that can be checked without the camera (the file names and extensions, the folders, the options, a cell
+against the grid, and a pixel crop against the size of the format that will be used) is checked before the camera is
+started. Fractions and cells are resolved against the frame that the camera really delivers. A request can list several
+`SnapOutput` values (up to 16, each with its own path and options) that are all made from one frame, and the camera
+`"all"` composes every camera into one labeled picture (`ImageMontage`). The result names, for each file, the size of
+the picture, the size of the full frame, and the region of the frame that the picture shows (`null` for a composed
+picture), and in `Frames` the frame or frames used (the camera, its `Sequence`, and when it arrived).
+`DaemonClient.Snap` takes the same request and the daemon gives the same result. `CameraFrame.Save(path, options)` saves
+a frame of an open camera the same way, and `CameraEnumerator.Find` selects a camera with the rules of `cameras`.
 
 ### Several Cameras at Once
 
@@ -742,8 +850,8 @@ var deskFrame = desk.Snapshot();
 var doorFrame = door.Snapshot();
 ```
 
-A physical camera that Windows reports through several backends can only be opened once at a time; open it through one
-entry.
+A physical camera that Windows reports through several backends can only be opened once at a time. The list shows it
+once, so opening it by index or name never opens it through two backends.
 
 ### Choosing the Format, the Warm-Up, and the Timeouts
 
@@ -818,17 +926,18 @@ mistakes of the caller. Every message names the camera or the selector and says 
   `video` group.
 - **The `VideoForWindows` entry (usually named `Default`) cannot be opened.** Opening it fails after about 15 seconds
   with an open exception that says the backend did not open the device. This legacy backend needs a message pump that
-  a console tool does not have and is often unsupported. Use the `DirectShow` or `MediaFoundation` entry of the same
-  camera instead.
+  a console tool does not have and is often unsupported, so the camera list does not contain it; only
+  `EnumerateBackends()` and `agentvision cameras --all-backends` show it.
 - **Every snapshot shows a placeholder image.** If every snapshot shows a placeholder image (for example a dark blue
   screen with a crossed camera icon), check the camera's privacy shutter/switch and the OS camera privacy settings.
   Some laptop cameras deliver real frames only during the first moments and then stream a "camera off" picture; that is
   the behavior of the device or driver, not of AgentVision. The picture is not dark, so `MeanBrightness` does not
   flag it.
-- **The picture is very dark.** `SnapResult.MeanBrightness` (and `DaemonSnapResult.MeanBrightness`, and
-  `RenderedImage.MeanBrightness`) is the mean brightness from 0 to 1; `CameraImage.IsDark(value)` is true below 8% of
+- **The picture is very dark.** `SavedImageInfo.MeanBrightness` (also `RenderedImage.MeanBrightness`) is the mean
+  brightness from 0 to 1; `CameraImage.IsDark(value)` is true below 8% of
   full scale. A dark room, a closed privacy shutter, or a covered lens is the usual cause. The picture is saved as
-  usual; the tool prints a warning and keeps exit code 0, and a library caller decides for itself.
+  usual; the tool prints a warning (in the `warnings` of the JSON object with `--json`) and keeps exit code 0, and a
+  library caller decides for itself.
 - **Frames from a camera do not decode.** Many motion JPEG cameras omit the Huffman tables from their frames; the
   library inserts the standard tables, so those frames decode normally. A frame that is truly damaged raises an
   `InvalidDataException`.
@@ -957,12 +1066,44 @@ Write output to a log file:
 agentvision --log output.log
 ```
 
+## JSON Output
+
+`--json` makes `cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close` write exactly **one JSON object on one
+line of standard output**, with camel-case names, no banner, and nothing on standard error. The exit code is the same as
+in text mode: 0 for success and 1 for an error. A program reads one stream and tests one exit code.
+
+Every object has `ok`, `command`, and `warnings` (an array of `{kind, message, output?}`; kinds are `darkPicture` and
+`captureFormatConflict`). **Errors are objects on standard output too**: `{"ok":false,"command":"snap","error":{"kind":
+"cameraNotFound","message":"..."},"warnings":[]}`, and so is a mistake in the arguments when `--json` is among them. The
+`kind` is stable: `invalidArguments`, `cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`,
+`noCameraOpen`, `daemonNotRunning`, `protocolVersion`, `daemon`, `io`, `image`, or `internal`.
+
+Members besides `ok`, `command`, and `warnings`:
+
+- `cameras`: `allBackends`; `cameras[]` of `{index, name, description, id, backend, formats[], backends[]}`, each
+  backend `{backend, id, description, preferred, formatCount}` (plus `formats[]` under `--all-backends`); `unusable[]`
+  (the entries that cannot be opened, listed only under `--all-backends`, each with `formatCount` and `formats[]`).
+- `snap`: `cameras[]` of `{index, name, id, backend, format, openedNow, frame:{width, height, sequence, capturedAt}}`
+  (one per camera used); `outputs[]` in `--output` order of `{path, fullPath, width, height, region, composite,
+  meanBrightness, dark}`.
+- `status`: `running`, `instance`, `processId`, `protocol`, `startedAt`, and `cameras[]` (a camera plus `openedAt`,
+  `framesReceived`, `lastFrameAgeSeconds`, `state`).
+- `open`: `camera`, `alreadyOpen`. `close`: `daemonRunning`, `closed[]`.
+- `start`: `started`, `instance`, `processId`, `protocol`, `startedAt`. `stop`: `wasRunning`, `instance`.
+
+The `region` of an output is `{x, y, width, height}` in pixels of the full frame (`null` for a picture of all cameras,
+which has `composite` true), and `meanBrightness` is 0 to 1, with `dark` true below 8%. Because all outputs of one
+camera come from one frame, `cameras[0].frame.sequence` names that frame once for all of them.
+`agentvision help json-output` shows the same schema. `--silent` hides the object too, and `--log` records it.
+
 ## Error Handling
 
 Unrecognized arguments, a command that is given twice, two different commands together, an option without a command
-that accepts it, a `snap` command without `--camera` or `--output`, an `open` command without `--camera`, a `close`
-command without exactly one of `--camera` and `--all`, and a missing or invalid option value cause the
-tool to print an error message to standard error and exit with a non-zero exit code. For example:
+that accepts it, a `snap` command without `--camera` or `--output`, a picture option before the first `--output`, a
+camera or capture option that is given twice, a region or grid with `--camera all`, an `open` command without
+`--camera`, a `close` command without exactly one of `--camera` and `--all`, and a missing or invalid option value cause
+the tool to print an error message to standard error and exit with a non-zero exit code (with `--json` the message is
+an error object on standard output). For example:
 
 ```text
 Error: Unsupported argument '--unknown'
@@ -1001,9 +1142,12 @@ The options of the `snap`, `open`, and `close` commands are an error without a c
 
 | Option | Commands | Description |
 | --- | --- | --- |
-| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The index, identifier, or name |
+| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap`, `open`. Index, name, or `Id`; `snap`: `all` |
+| `--all-backends` | `cameras` | List every backend entry, not one entry for each physical camera |
+| `--formats` | `cameras` | List every format of each camera, not the compact summary |
 | `--all` | `close` | Close every open camera, instead of `--camera` |
-| `--output <file>` | `snap` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
+| `--json` | every command | Write one JSON object instead of text; see *JSON Output* |
+| `--output <file>` | `snap` | Required, repeatable. A picture file (`.png`, `.jpg`, `.jpeg`, `.bmp`) |
 | `--crop <x,y,w,h>` | `snap` | Keep only this region, in pixels of the full frame |
 | `--region <x,y,w,h>` | `snap` | Keep only this region, as fractions of the frame from 0 to 1 |
 | `--cell <c>`, `--cell <c>:<c>` | `snap` | Keep one grid cell such as `C3`, or a block of cells such as `C3:D4` |

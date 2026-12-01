@@ -20,10 +20,11 @@ Local items:
 
 - **AgentVisionCore**: system design for the `DemaConsulting.AgentVision.Core` library, which owns all camera
   logic. It holds four subsystems: **Cameras** (camera enumeration and streaming; the **CameraEnumerator**,
-  **FlashCapCameraSource**, and **FlashCapCameraDevice** units), **Capture** (hot cameras and one-shot snapshots; the
+  **CameraGrouper**, **FlashCapCameraSource**, and **FlashCapCameraDevice** units), **Capture** (hot cameras and
+  one-shot snapshots; the
   **CameraSelector**, **CameraOpener**, **CameraSession**, and **CameraSnapper** units), **Imaging** (decoding,
   cropping, scaling, grid overlay, and saving pictures; the **FrameDecoder**, **CameraImage**, **ImageGrid**,
-  **ImageOutput**, and **GridOverlay** units), and **Daemon** (the background daemon
+  **ImageOutput**, **GridOverlay**, and **ImageMontage** units), and **Daemon** (the background daemon
   that keeps cameras open for other processes, with its protocol and client; the **DaemonEndpoint**,
   **DaemonProtocol**, **CameraRegistry**, **DaemonRequestHandler**, **DaemonServer**, and **DaemonClient** units).
   Further subsystems and units are added together with the capabilities they provide.

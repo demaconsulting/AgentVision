@@ -4,7 +4,7 @@
 
 `CameraSession` is verified with unit tests defined in `CameraSessionTests.cs`. The tests open a session through the
 opener with a hand-written camera source whose device the test drives by hand: the test delivers frames (small byte
-arrays that are never decoded, except in the two `CameraFrame` tests, which use a real JPEG), reports failures, and
+arrays that are never decoded, except in the `CameraFrame` tests, which use real pictures), reports failures, and
 checks how often the device was disposed. The tests of the warm-up, of the age of a frame, and of stale frames open the
 session on a manual clock (the opener's internal time seam) and move it by hand, so they never wait for time to pass;
 only the first-frame timeout test uses a short real duration (100 milliseconds, for a camera that never delivers). Waits
@@ -29,6 +29,8 @@ N/A - standard test environment.
   not move after disposal.
 - The age of a frame counts from its arrival with the clock of the session, grows while the caller holds the frame, and
   never includes older frames, because the newest frame is served and nothing is queued.
+- A frame is saved in one call in the format of the extension, with the options applied to the decoded size and the
+  result describing the picture; mistakes of the caller fail before the decode; no file stays open after any outcome.
 
 #### Test Scenarios
 
@@ -69,6 +71,15 @@ thread keeps delivering frames; every snapshot returns a frame. This scenario is
 
 **CameraSession_Dispose_Twice_DisposesDeviceOnce**: Two disposals stop the device exactly once. This scenario is tested
 by `CameraSession_Dispose_Twice_DisposesDeviceOnce`.
+
+**CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop**: The device holds its disposal until the test
+lets go; a second disposer started meanwhile has not returned, and both return after the release, with the device
+stopped once. This scenario is tested by `CameraSession_Dispose_Concurrent_EveryCallerWaitsForTheDeviceToStop`.
+
+**CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards**: A frame is held in the middle of its
+publication (the test clock holds the call that reads the time), disposal starts, and the frame is then let go; the
+session is closed, holds no frame, and refuses snapshots. This scenario is tested by
+`CameraSession_Dispose_FramePublishInFlight_NoFrameIsServedAfterwards`.
 
 **CameraSession_Dispose_WhileWaiting_ThrowsObjectDisposed**: A waiting snapshot ends with an object-disposed exception
 when the session is disposed. This scenario is tested by `CameraSession_Dispose_WhileWaiting_ThrowsObjectDisposed`.
@@ -116,3 +127,34 @@ A fourth frame that arrives while the clock stands still is served with age zero
 **CameraFrame_ToImage_JpegFrame_ReturnsImageOfFrameSize** and **CameraFrame_ToImage_DamagedFrame_ThrowsInvalidData**: A
 frame that holds a real JPEG decodes to independent images of its size; a frame of arbitrary bytes gives an invalid-data
 exception. Each scenario is tested by the test of the same name.
+
+**CameraFrame_Save_PngPath_WritesTheFrameAndReturnsItsSize**: A mid-gray 64x48 frame is saved to a PNG path; the result
+carries the path, 64x48, the whole frame as region and source size, and a brightness near one half, and the file reads
+back as 64x48. This scenario is tested by `CameraFrame_Save_PngPath_WritesTheFrameAndReturnsItsSize`.
+
+**CameraFrame_Save_Extension_ChoosesTheFileFormat**: The same frame is saved as `.png`, `.PNG`, `.jpg`, `.jpeg`, and
+`.bmp`; each file starts with the signature bytes of its format. This scenario is tested by
+`CameraFrame_Save_Extension_ChoosesTheFileFormat`.
+
+**CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid**: A 320x240 gradient frame is saved with the cells C3:D4, then
+with a maximum size of 40, then with the grid; the results report the region in full-frame pixels, the scaled size, and
+the full-frame size, the grid changes pixels but not the brightness. This scenario is tested by
+`CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid`.
+
+**CameraFrame_Save_UnsupportedExtension_ThrowsBeforeDecoding**: A frame of arbitrary bytes is saved to `.gif`, to a
+blank path, to a null path, and with the invalid default grid; each is an argument error (never the invalid-data error
+that a decode would give) and no file exists afterwards. This scenario is tested by
+`CameraFrame_Save_UnsupportedExtension_ThrowsBeforeDecoding`.
+
+**CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst**: One frame is saved as an overview, a
+detail, and a whole-frame JPEG in one call; the descriptions come in order with each size and the frame size, no
+picture is dark, and a bad extension in a later output means that no earlier file is written. This scenario is tested
+by `CameraFrame_SaveAll_SeveralOutputs_SavesEachWithItsOptionsAndChecksFirst`.
+
+**SavedImageInfo_IsDark_FollowsMeanBrightness**: Frames of gray level 0 and 200 are saved; the first is reported dark
+and the second is not, in agreement with `CameraImage.IsDark`. This scenario is tested by
+`SavedImageInfo_IsDark_FollowsMeanBrightness`.
+
+**CameraFrame_Save_AnyOutcome_ReleasesTheFile**: A frame is saved twice to one name, a save with a region outside the
+frame and a save of a damaged frame fail; afterwards the file opens exclusively, can be deleted, and no other file was
+created. This scenario is tested by `CameraFrame_Save_AnyOutcome_ReleasesTheFile`.

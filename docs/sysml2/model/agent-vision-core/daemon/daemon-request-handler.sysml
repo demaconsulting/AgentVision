@@ -33,4 +33,7 @@ package AgentVisionCore_DaemonRequestHandler {
     // The failures of the sessions and the frames are mapped to error kinds.
     dependency DaemonRequestHandlerUsesCameraSession from DaemonRequestHandler to AgentVisionCore_CameraSession::CameraSession;
     dependency DaemonRequestHandlerUsesCameraEnumerator from DaemonRequestHandler to AgentVisionCore_CameraEnumerator::CameraEnumerator;
+
+    // A snap of all cameras composes the open cameras with the image montage.
+    dependency DaemonRequestHandlerUsesImageMontage from DaemonRequestHandler to AgentVisionCore_ImageMontage::ImageMontage;
 }

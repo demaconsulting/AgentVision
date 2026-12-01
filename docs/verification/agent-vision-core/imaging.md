@@ -83,3 +83,8 @@ region, in both directions), the label of each of the four cells, and nothing on
 are rendered scaled to 320 pixels, with and without the grid; the black frame is very dark both ways, the lit frame is
 not, and the brightness of the rendered picture matches the measure of the frame. This scenario is tested by
 `ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid`.
+
+**ImagingSubsystem_Montage_FramesOfDifferentSizes_AreComposedSavedAndDecoded**: A dark and a lit frame of different
+sizes are composed with a maximum size, saved as PNG, and decoded; the picture has the longest side of the scale and its
+brightness is between those of the frames. This scenario is tested by
+`ImagingSubsystem_Montage_FramesOfDifferentSizes_AreComposedSavedAndDecoded`.

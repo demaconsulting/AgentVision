@@ -62,7 +62,7 @@ public class CamerasSubsystemTests
         // Act: enumerate the cameras
         var cameras = enumerator.Enumerate();
 
-        // Assert: the backend order, the identifiers, the names, and the format order and exclusion all apply
+        // Assert: the name order, the identifiers, the names, and the format order and exclusion all apply
         Assert.Equal(["DirectShow:path-a", "V4L2:/dev/video2"], cameras.Select(camera => camera.Id));
         Assert.Equal(["Desk Camera", "Side Camera"], cameras.Select(camera => camera.Name));
         Assert.Equal(["Desk Camera (DirectShow)", "Side Camera"], cameras.Select(camera => camera.Description));
@@ -70,6 +70,85 @@ public class CamerasSubsystemTests
         Assert.Equal(
             [new CameraFormat(1920, 1080, "JPEG", 30), new CameraFormat(640, 480, "YUYV", 30)],
             cameras[0].Formats);
+    }
+
+    /// <summary>
+    ///     Test that the FlashCap descriptors of one device that two backends report become one preferred camera,
+    ///     while the legacy backend entry is hidden, through the real FlashCap translation.
+    /// </summary>
+    [Fact]
+    public void CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera()
+    {
+        // Arrange: FlashCap descriptors of one webcam for DirectShow, Media Foundation, and Video for Windows, in the
+        // identity form that the backends really use
+        var characteristics = new VideoCharacteristics(PixelFormats.JPEG, 1280, 720, new Fraction(30, 1));
+        var source = new FlashCapCameraSource(() =>
+        [
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.VideoForWindows,
+                "0",
+                "Default",
+                "Default",
+                characteristics),
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.DirectShow,
+                @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global",
+                "Integrated Webcam",
+                "Integrated Webcam",
+                characteristics),
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.MediaFoundation,
+                @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global",
+                "Integrated Webcam",
+                "Integrated Webcam",
+                characteristics)
+        ]);
+        var enumerator = new CameraEnumerator(source);
+
+        // Act: enumerate the cameras, and list the backend entries
+        var cameras = enumerator.Enumerate();
+        var entries = enumerator.EnumerateBackends();
+
+        // Assert: one camera of the Media Foundation backend with the DirectShow entry as its alternative, and three
+        // raw entries
+        var camera = Assert.Single(cameras);
+        Assert.Equal("MediaFoundation", camera.Backend);
+        Assert.Equal("DirectShow", Assert.Single(camera.Alternatives).Backend);
+        Assert.Equal(3, entries.Count);
+    }
+
+    /// <summary>
+    ///     Test that the camera that the FlashCap translation reports for one device reads as one line with its
+    ///     backends, and that its formats read as one line each.
+    /// </summary>
+    [Fact]
+    public void CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats()
+    {
+        // Arrange: FlashCap descriptors of one webcam for DirectShow and Media Foundation; the first one offers a JPEG
+        // format at 30 frames per second
+        var characteristics = new VideoCharacteristics(PixelFormats.JPEG, 1280, 720, new Fraction(30, 1));
+        var source = new FlashCapCameraSource(() =>
+        [
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.DirectShow,
+                @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global",
+                "Integrated Webcam",
+                "Integrated Webcam",
+                characteristics),
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.MediaFoundation,
+                @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global",
+                "Integrated Webcam",
+                "Integrated Webcam",
+                characteristics)
+        ]);
+
+        // Act: enumerate the cameras and describe the camera and its format
+        var camera = Assert.Single(new CameraEnumerator(source).Enumerate());
+
+        // Assert: the preferred backend leads, and the format reads as size, pixel format, and rate
+        Assert.Equal("Integrated Webcam (MediaFoundation + DirectShow, 1 format)", camera.ToString());
+        Assert.Equal("1280x720 JPEG 30 fps", Assert.Single(camera.Formats).ToString());
     }
 
     /// <summary>

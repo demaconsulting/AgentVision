@@ -47,16 +47,20 @@ sections:
               The SnapCommand class shall print one result line of the form `Saved <path> (<width>x<height>) from
               <camera>; frame <width>x<height>, region <x>,<y>,<width>,<height>`, with the size of the saved picture,
               the size of the full frame, and the region of the frame that the picture shows in full-frame pixels in
-              the syntax of `--crop`.
+              the syntax of `--crop`, shall end the line with `; camera opened for this snap` when the snap had to
+              open the camera, and shall write the result lines before any warning.
             justification: |
               The agent that took a small picture of the whole frame with a grid asks for cells next, and must know
               what the picture shows without calculating it. Written as `--crop` takes it, the region reproduces the
               same part of the frame without a grid, and it is the same for a region that was named as pixels,
-              fractions, or cells.
+              fractions, or cells. A snap that opened the camera was slow, and saying so tells the agent to start the
+              daemon or open the camera ahead of time. The warnings follow the lines because they are about the
+              pictures that the lines name.
             tests:
               - SnapCommand_Run_FakeCamera_SavesFileAndReportsIt
               - SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion
               - SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath
+              - SnapCommand_Run_DarkPictureSeveralOutputs_ResultLinesComeBeforeWarnings
 
           - id: AgentVisionTool-SnapCommand-CaptureConflict
             title: >-
@@ -191,3 +195,38 @@ sections:
             tests:
               - SnapCommand_Run_DaemonReportsErrors_WritesErrorAndDaemonSurvives
               - SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack
+
+          - id: AgentVisionTool-SnapCommand-SeveralOutputs
+            title: >-
+              The SnapCommand shall take one request for all `--output` files, with the options of each, through the
+              daemon or in process alike, and shall write one result line for each file, in the order of the options,
+              with the path as typed.
+            justification: |
+              Both routes must say the same thing for the same command line, and a person or an agent reads one line
+              per picture.
+            tests:
+              - SnapCommand_Run_SeveralOutputs_WritesEachWithItsOptionsAndOneLineEach
+              - SnapCommand_Run_JsonThroughDaemon_ReportsTheSameOutputsAsInProcess
+
+          - id: AgentVisionTool-SnapCommand-AllCameras
+            title: >-
+              The SnapCommand shall write one result line that names the cameras of the picture for `--camera all`, and
+              shall report the error of the daemon that no camera is open with the way to open one.
+            justification: |
+              The line is how the user learns which cameras the picture shows and under which numbers.
+            tests:
+              - SnapCommand_Run_AllCameras_ComposesOnePictureOfEveryCamera
+              - SnapCommand_Run_AllCamerasThroughDaemonWithNoneOpen_ReportsNoCameraOpenWithHint
+
+          - id: AgentVisionTool-SnapCommand-Json
+            title: >-
+              The SnapCommand shall write with `--json` one object with the cameras and frames that were used (with
+              their sequence numbers) and, for each output, the path, the size, the region in full-frame pixels, the
+              brightness, and the dark flag, and shall report a failure as an error object with its stable kind.
+            justification: |
+              The sequence number lets a program verify that all outputs come from one frame, and the dark flag and the
+              region let it decide what to do next without reading the picture.
+            tests:
+              - SnapCommand_Run_JsonSeveralOutputs_OneObjectWithOneFrameAndAnOutputEach
+              - SnapCommand_Run_JsonDarkPicture_WarningIsInTheObjectAndNotOnStderr
+              - SnapCommand_Run_JsonUnknownCamera_ErrorObjectOnStdoutAndExitCodeOne

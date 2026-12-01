@@ -47,6 +47,33 @@ sections:
               - DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot
               - DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap
 
+          - id: AgentVisionCore-Daemon-OnePhysicalCamera
+            title: >-
+              The Daemon subsystem shall keep one open camera for each physical camera, so that the index, the name, and
+              the identifier of any backend entry of a camera reach the same open camera, and shall refuse a request for
+              another backend entry of a camera that is open instead of opening the device a second time.
+            justification: |
+              A webcam that two backends report is one device, and a device cannot be opened twice. A client that opens
+              a camera by its index and snaps it by its name must reach the camera that is already hot, and a request
+              that names the other backend explicitly cannot be served without closing the first one, so it is told
+              how to proceed.
+            children:
+              - AgentVisionCore-CameraRegistry-OneSessionPerPhysicalCamera
+            tests:
+              - DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera
+
+          - id: AgentVisionCore-Daemon-BackendFallback
+            title: >-
+              The Daemon subsystem shall open a camera that several backends report through the first backend that
+              opens and delivers a frame and shall keep that backend's session hot.
+            justification: |
+              The daemon keeps cameras open for other processes, so the choice of a working backend is made once, when
+              the camera is opened, and every later request is served from the session that works.
+            children:
+              - AgentVisionCore-CameraRegistry-BackendFallback
+            tests:
+              - DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot
+
           - id: AgentVisionCore-Daemon-Protocol
             title: >-
               The Daemon subsystem shall carry every request and every response as one line of JSON that names its
@@ -226,3 +253,29 @@ sections:
               - AgentVisionCore-DaemonClient-BoundedTimeouts
             tests:
               - DaemonSubsystem_ClientTimeouts_UnresponsiveDaemon_ClientGivesUp
+
+          - id: AgentVisionCore-Daemon-SeveralOutputs
+            title: >-
+              The Daemon subsystem shall save the several files of a snap, each with its own options, from one frame of
+              a hot camera, with the very files of the one-shot snapshot.
+            justification: |
+              A hot camera makes the glance and the focus instant, and the files must not depend on which route took
+              them.
+            children:
+              - AgentVisionCore-DaemonProtocol-Outputs
+              - AgentVisionCore-DaemonRequestHandler-SeveralOutputs
+              - AgentVisionCore-DaemonClient-SeveralOutputs
+            tests:
+              - DaemonSubsystem_Snap_SeveralOutputs_IdenticalToOneShotSnapshotWithOneFrame
+
+          - id: AgentVisionCore-Daemon-AllCameras
+            title: >-
+              The Daemon subsystem shall compose the cameras that are open in it into one picture for a snap of all,
+              and shall report that no camera is open, with the way to open one, when none is.
+            justification: |
+              The cameras that the user opened in the daemon are the cameras that a picture of all shows.
+            children:
+              - AgentVisionCore-DaemonRequestHandler-AllCameras
+              - AgentVisionCore-CameraRegistry-OpenSessions
+            tests:
+              - DaemonSubsystem_Snap_AllCameras_UsesOpenCamerasAndReportsNoneOpen

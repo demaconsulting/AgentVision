@@ -61,29 +61,32 @@ internal static class CameraSelector
     ///     Finds the camera that a selector names.
     /// </summary>
     /// <param name="cameras">
-    ///     The available cameras in enumeration order (see <see cref="CameraEnumerator.Enumerate"/>), so that an
-    ///     index here is the index that the listing shows.
+    ///     The available cameras in enumeration order (see <see cref="CameraEnumerator.Enumerate"/>), one per physical
+    ///     camera, so that an index here is the index that the listing shows.
     /// </param>
     /// <param name="selector">
-    ///     A non-negative integer (the index in <paramref name="cameras"/>), the exact identifier of a camera, or
-    ///     the name of a camera (letter case does not matter).
+    ///     A non-negative integer (the index in <paramref name="cameras"/>), the exact identifier of a backend entry of
+    ///     a camera (the preferred entry or one of its alternatives), or the name of a camera (letter case does not
+    ///     matter).
     /// </param>
-    /// <returns>The selected camera.</returns>
+    /// <returns>
+    ///     For an index or a name, the camera as it is listed (with its alternatives). For an identifier, exactly that
+    ///     backend entry, without alternatives, carrying the group key of its camera.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="selector"/> is empty or white space, or when it is a name that
-    ///     several cameras of the same backend share (the message says to use the index or the identifier).</exception>
+    ///     several cameras share (the message lists the index and identifier of each and says to use one of them).</exception>
     /// <exception cref="CameraNotFoundException">Thrown when no camera matches; the message lists the available cameras.</exception>
     /// <remarks>
     ///     The rules apply in this order. A selector that is a number is an index, and an index that is out of
     ///     range is an error: it is not tried as a name, because the user meant an index. A number is any text of
     ///     digits only, however long, so a number too large for an integer is an out-of-range index as well.
-    ///     Otherwise an exact,
-    ///     case-sensitive identifier match wins. Otherwise the name is compared exactly but ignoring letter case.
-    ///     Windows can report one camera through several backends under the same name, so a name that matches
-    ///     cameras of different backends picks the first backend in the order of <paramref name="cameras"/>
-    ///     (DirectShow, then Media Foundation, then V4L2, then Video for Windows) and never fails over to another entry;
-    ///     only several matches inside that backend are ambiguous. The recommended entry on Windows is the DirectShow
-    ///     one, which a name selects by itself, so the same name always means the same entry.
+    ///     Otherwise an exact, case-sensitive identifier match wins, and it selects only that backend entry; it is
+    ///     the way to ask for one backend explicitly. An entry that the list hides (a Video for Windows entry) is not
+    ///     part of <paramref name="cameras"/>, so it is not found: it can never be opened anyway.
+    ///     Otherwise the name is compared exactly but ignoring letter case, against the cameras as they are listed.
+    ///     One physical camera is one listed camera whatever backends report it, so a name that two backends of one
+    ///     camera share is not ambiguous, while a name that two different cameras share is, and never "the first wins".
     /// </remarks>
     public static CameraInfo SelectCamera(IReadOnlyList<CameraInfo> cameras, string selector)
     {
@@ -105,36 +108,37 @@ internal static class CameraSelector
                 : throw NotFound(cameras, text);
         }
 
-        // An exact identifier is unambiguous
-        var byId = cameras.FirstOrDefault(camera => string.Equals(camera.Id, text, StringComparison.Ordinal));
-        if (byId != null)
+        // An exact identifier is unambiguous: it names one backend entry of one camera, and only that entry is used
+        foreach (var camera in cameras)
         {
-            return byId;
+            var entry = camera.Alternatives.Prepend(camera)
+                .FirstOrDefault(candidate => string.Equals(candidate.Id, text, StringComparison.Ordinal));
+            if (entry != null)
+            {
+                return entry with { Alternatives = [], GroupKey = camera.GroupKeyOrId };
+            }
         }
 
-        // A name: the first backend with a match wins, and several matches inside it are ambiguous
-        var byName = cameras.Where(camera => string.Equals(camera.Name, text, StringComparison.OrdinalIgnoreCase)).ToList();
+        // A name selects the camera, whichever backend reports it; two different cameras with one name are ambiguous
+        var byName = cameras
+            .Select((camera, index) => (Camera: camera, Index: index))
+            .Where(entry => string.Equals(entry.Camera.Name, text, StringComparison.OrdinalIgnoreCase))
+            .ToList();
         if (byName.Count == 0)
         {
             throw NotFound(cameras, text);
         }
 
-        var sameBackend = byName.Where(camera => camera.Backend == byName[0].Backend).ToList();
-        if (sameBackend.Count > 1)
+        if (byName.Count > 1)
         {
-            var choices = string.Join(
-                ", ",
-                cameras
-                    .Select((camera, index) => (Camera: camera, Index: index))
-                    .Where(entry => sameBackend.Contains(entry.Camera))
-                    .Select(entry => $"{entry.Index} ({entry.Camera.Id})"));
+            var choices = string.Join(", ", byName.Select(entry => $"{entry.Index} ({entry.Camera.Id})"));
             throw new ArgumentException(
                 $"The camera name '{text}' is shared by several cameras: {choices}. " +
                 "Use the index or the identifier to say which one.",
                 nameof(selector));
         }
 
-        return byName[0];
+        return byName[0].Camera;
     }
 
     /// <summary>

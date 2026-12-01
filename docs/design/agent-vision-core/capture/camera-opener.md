@@ -36,13 +36,27 @@ test uses it to control the warm-up and the age of frames.
   index means what the camera listing shows; select the camera with `CameraSelector.SelectCamera`; continue as in
   *Open (camera)*.
 
-**Open (camera)**: Opens a described camera.
+**Open (camera)**: Opens a described camera, falling back to the other backends of the camera when needed.
 
-- *Returns*: a streaming `CameraSession`.
-- *Algorithm*: validate the options; choose the format with `CameraSelector.SelectFormat`; create the session (which
-  is not streaming yet) so that the device can be given the session's frame and fault callbacks; call
-  `ICameraSource.Open`; on success tell the session that streaming has started, which starts the warm-up clock, and
-  return it.
+- *Returns*: a streaming `CameraSession`. `session.Camera` is the backend entry that actually opened.
+- *Algorithm*: validate the options; try the entries `[camera, ..camera.Alternatives]` in that order, which is the
+  preference order (Media Foundation, DirectShow, ...). For each entry: choose the format with
+  `CameraSelector.SelectFormat` (each backend has its own formats); create the session (which is not streaming yet) so
+  that the device can be given the session's frame and fault callbacks; call `ICameraSource.Open`; on success tell the
+  session that streaming has started, which starts the warm-up clock, and return it. When an entry fails (no usable
+  format, the source throws), the session of that attempt is disposed and the next entry is tried. A camera without
+  alternatives, which includes the entry that the identifier of one backend selects (the selector removes the
+  alternatives), is tried once and never falls back.
+
+**OpenWithFirstFrame (camera)** (internal): Opens a described camera and confirms that the backend delivers frames.
+
+- *Returns*: a streaming `CameraSession`; for a camera with alternatives the first frame has already arrived.
+- *Algorithm*: as *Open (camera)*, but after an entry opens, the session is asked for its first snapshot (which waits
+  for the warm-up and the first frame). When that fails with a `CameraTimeoutException` or a
+  `CameraDisconnectedException`, the session is disposed and the next entry is tried. A camera without alternatives is
+  opened and returned without waiting, because there is nowhere to fall back to; its first snapshot reports the
+  failure as before. `CameraSnapper` and `CameraRegistry` open cameras this way, so the one-shot snapshot and the
+  daemon settle on a working backend when they open the camera.
 
 #### Error Handling
 
@@ -52,6 +66,11 @@ match gives `CameraNotFoundException`. A failure of the source is translated: an
 hierarchy passes unchanged, and any other exception (except out-of-memory) becomes a `CameraOpenException` that names
 the camera and keeps the original as the inner exception. In every failure the session that was created is disposed,
 so no device is left open.
+
+When a camera has alternatives and every entry fails, one `CameraOpenException` is thrown whose message names the
+camera and every backend that was tried with its reason (`Camera 'X' could not be opened through MediaFoundation
+(reason) or DirectShow (reason).`, with a comma list for three or more) and whose inner exception is an
+`AggregateException` of the failures. A camera with a single entry reports its failure as described above, unchanged.
 
 #### Dependencies
 

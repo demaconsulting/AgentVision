@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
+
 namespace DemaConsulting.AgentVision.Core.Cameras;
 
 /// <summary>
@@ -102,6 +104,22 @@ public sealed record CameraFormat(int Width, int Height, string PixelFormat, dou
     {
         get => _framesPerSecond;
         init => _framesPerSecond = Rate(value, nameof(FramesPerSecond));
+    }
+
+    /// <summary>
+    ///     Describes the format in one line, for messages and listings.
+    /// </summary>
+    /// <returns>
+    ///     The size, the pixel format, and the frame rate, for example <c>1920x1080 JPEG 30 fps</c>; the rate is written
+    ///     with up to three decimals (<c>29.97 fps</c>) and left out when the camera reports none
+    ///     (<c>1920x1080 JPEG</c>). The text does not depend on the culture of the thread.
+    /// </returns>
+    public override string ToString()
+    {
+        var size = string.Create(CultureInfo.InvariantCulture, $"{Width}x{Height} {PixelFormat}");
+        return FramesPerSecond > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{size} {FramesPerSecond:0.###} fps")
+            : size;
     }
 
     /// <summary>

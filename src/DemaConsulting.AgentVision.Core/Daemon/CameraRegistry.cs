@@ -59,8 +59,8 @@ internal sealed record CameraStatusEntry(
     string State);
 
 /// <summary>
-///     Holds the open ("hot") cameras of the daemon: one session per camera, opened once and kept until it is
-///     closed.
+///     Holds the open ("hot") cameras of the daemon: one session per physical camera, opened once and kept until it
+///     is closed.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -68,7 +68,10 @@ internal sealed record CameraStatusEntry(
 ///         guarantees that many simultaneous requests for one camera open it exactly once (the others wait for
 ///         the open that is running), that different cameras open independently and in parallel, that closing a
 ///         camera never disturbs another, and that a session that failed is removed so that the next request opens
-///         the camera afresh.
+///         the camera afresh. A camera is one physical camera, however many backends report it: the index, the
+///         name, and the identifier of any of its backend entries all reach the same session, and a request that
+///         names the identifier of another backend entry than the one it is open through fails instead of opening
+///         the camera a second time.
 ///     </para>
 ///     <para>
 ///         A hot request must not enumerate devices (that can take hundreds of milliseconds), so the registry keeps
@@ -117,7 +120,8 @@ internal sealed class CameraRegistry : IDisposable
     private readonly object _gate = new();
 
     /// <summary>
-    ///     One entry per camera that was ever opened, by identifier. Entries are never removed: there are as many
+    ///     One entry per physical camera that was ever opened, by group key (see <see cref="CameraInfo"/>), so that
+    ///     every backend entry of one camera shares the entry. Entries are never removed: there are as many
     ///     as cameras.
     /// </summary>
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
@@ -165,7 +169,7 @@ internal sealed class CameraRegistry : IDisposable
     /// <param name="options">The options for a camera that has to be opened; ignored for a camera that is already open.</param>
     /// <returns>The open camera and whether it was open before.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the selector is empty or names several cameras of one backend.</exception>
+    /// <exception cref="ArgumentException">Thrown when the selector is empty or names a name that several cameras share.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is invalid.</exception>
     /// <exception cref="CameraNotFoundException">Thrown when no camera matches.</exception>
     /// <exception cref="CameraOpenException">Thrown when the camera cannot be opened.</exception>
@@ -183,9 +187,9 @@ internal sealed class CameraRegistry : IDisposable
 
         // Fast path: the camera that the selector names (from the cached list) is already open
         var (camera, index, refreshed) = Resolve(selector, forceRefresh: false);
-        if (TryGetHot(camera.Id) is { } hot)
+        if (TryGetHot(camera.GroupKeyOrId) is { } hot)
         {
-            return new OpenedCamera(hot, index, AlreadyOpen: true);
+            return new OpenedCamera(EnsureSameBackend(camera, hot, index), index, AlreadyOpen: true);
         }
 
         // Cold path: read the list again, because the camera may have been attached or the order may have changed
@@ -195,18 +199,21 @@ internal sealed class CameraRegistry : IDisposable
             (camera, index, _) = Resolve(selector, forceRefresh: true);
         }
 
-        var entry = GetEntry(camera.Id);
+        var entry = GetEntry(camera.GroupKeyOrId);
         lock (entry.Gate)
         {
             // Another request may have opened the camera while this one waited for the gate
             ThrowIfClosed();
             if (entry.Session is { IsClosed: false } existing)
             {
-                return new OpenedCamera(existing, index, AlreadyOpen: true);
+                return new OpenedCamera(EnsureSameBackend(camera, existing, index), index, AlreadyOpen: true);
             }
 
             options.Validate(nameof(options));
-            var session = new CameraOpener(_source, _timeProvider).Open(camera, options);
+
+            // A camera that several backends report falls back to the next backend when the preferred one does not
+            // open or delivers no frame; the entry that works is the one that stays hot
+            var session = new CameraOpener(_source, _timeProvider).OpenWithFirstFrame(camera, options);
             entry.Options = options;
             entry.Session = session;
             return new OpenedCamera(session, index, AlreadyOpen: false);
@@ -219,7 +226,7 @@ internal sealed class CameraRegistry : IDisposable
     /// <param name="selector">The index, identifier, or name of the camera.</param>
     /// <returns>The camera that was closed, or <see langword="null"/> when the selector names a camera that is not open.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="selector"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the selector is empty or names several cameras of one backend.</exception>
+    /// <exception cref="ArgumentException">Thrown when the selector is empty or names a name that several cameras share.</exception>
     /// <exception cref="CameraNotFoundException">Thrown when no camera matches.</exception>
     /// <remarks>
     ///     When the camera is being opened, the call waits for the open to finish and then closes it, so the result
@@ -234,7 +241,7 @@ internal sealed class CameraRegistry : IDisposable
         Entry? entry;
         lock (_gate)
         {
-            _entries.TryGetValue(camera.Id, out entry);
+            _entries.TryGetValue(camera.GroupKeyOrId, out entry);
         }
 
         return entry == null ? null : CloseEntry(entry, index);
@@ -335,7 +342,7 @@ internal sealed class CameraRegistry : IDisposable
             result.Add(new CameraStatusEntry(
                 session.Camera,
                 session.Format,
-                IndexOf(list, session.Camera.Id),
+                IndexOf(list, session.Camera),
                 session.OpenedAt,
                 session.FramesReceived,
                 age,
@@ -345,6 +352,33 @@ internal sealed class CameraRegistry : IDisposable
         return result
             .OrderBy(status => status.Index ?? int.MaxValue)
             .ThenBy(status => status.Camera.Id, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    ///     Gets the sessions of every camera that is open and has delivered a frame.
+    /// </summary>
+    /// <returns>One entry per such camera, ordered by index and then identifier; empty when none is open.</returns>
+    /// <remarks>
+    ///     Used by the snap of all cameras. The call never waits for a camera that is being opened and never
+    ///     enumerates devices; the index is the one of the latest camera list.
+    /// </remarks>
+    public IReadOnlyList<OpenedCamera> GetOpenSessions()
+    {
+        List<Entry> entries;
+        IReadOnlyList<CameraInfo>? list;
+        lock (_gate)
+        {
+            entries = _entries.Values.ToList();
+            list = _cameras;
+        }
+
+        return entries
+            .Select(entry => Volatile.Read(ref entry.Session))
+            .Where(session => session is { IsClosed: false, IsReady: true })
+            .Select(session => new OpenedCamera(session!, IndexOf(list, session!.Camera), AlreadyOpen: true))
+            .OrderBy(opened => opened.Index ?? int.MaxValue)
+            .ThenBy(opened => opened.Session.Camera.Id, StringComparer.Ordinal)
             .ToList();
     }
 
@@ -415,7 +449,7 @@ internal sealed class CameraRegistry : IDisposable
     private static (CameraInfo Camera, int? Index) Select(IReadOnlyList<CameraInfo> list, string selector)
     {
         var camera = CameraSelector.SelectCamera(list, selector);
-        return (camera, IndexOf(list, camera.Id));
+        return (camera, IndexOf(list, camera));
     }
 
     /// <summary>
@@ -437,9 +471,13 @@ internal sealed class CameraRegistry : IDisposable
     ///     Finds the index of a camera in a list.
     /// </summary>
     /// <param name="list">The list, or <see langword="null"/> when none is known.</param>
-    /// <param name="id">The identifier of the camera.</param>
+    /// <param name="camera">The camera, as any of its backend entries.</param>
     /// <returns>The index, or <see langword="null"/> when the camera is not in the list.</returns>
-    private static int? IndexOf(IReadOnlyList<CameraInfo>? list, string id)
+    /// <remarks>
+    ///     Cameras are compared by their group key, so a camera is found whichever of its backend entries the value
+    ///     describes.
+    /// </remarks>
+    private static int? IndexOf(IReadOnlyList<CameraInfo>? list, CameraInfo camera)
     {
         if (list == null)
         {
@@ -448,7 +486,7 @@ internal sealed class CameraRegistry : IDisposable
 
         for (var index = 0; index < list.Count; index++)
         {
-            if (string.Equals(list[index].Id, id, StringComparison.Ordinal))
+            if (string.Equals(list[index].GroupKeyOrId, camera.GroupKeyOrId, StringComparison.Ordinal))
             {
                 return index;
             }
@@ -458,9 +496,38 @@ internal sealed class CameraRegistry : IDisposable
     }
 
     /// <summary>
+    ///     Checks that a request that names one exact backend entry does not meet a camera that is open through
+    ///     another backend.
+    /// </summary>
+    /// <param name="requested">The camera that the selector named; an exact backend entry has no alternatives.</param>
+    /// <param name="hot">The open session of that camera.</param>
+    /// <param name="index">The index of the camera, or <see langword="null"/>.</param>
+    /// <returns>The open session.</returns>
+    /// <exception cref="CameraOpenException">
+    ///     Thrown when the request names a backend entry that is not the one the camera is open through.
+    /// </exception>
+    /// <remarks>
+    ///     A request by index or name accepts the camera as it is open, whichever backend it opened through, because it
+    ///     does not care. A request by the identifier of a backend entry does, and one physical camera must never be
+    ///     opened twice, so it fails and says how to proceed. A camera with no other backend entry always matches.
+    /// </remarks>
+    private static CameraSession EnsureSameBackend(CameraInfo requested, CameraSession hot, int? index)
+    {
+        if (requested.Alternatives.Count == 0 && !string.Equals(hot.Camera.Id, requested.Id, StringComparison.Ordinal))
+        {
+            var label = index == null ? $"'{requested.Name}'" : $"{index} ('{requested.Name}')";
+            throw new CameraOpenException(
+                $"Camera {label} is open through {hot.Camera.Backend}, not through {requested.Backend}. " +
+                "Close it first, or select it by index or name.");
+        }
+
+        return hot;
+    }
+
+    /// <summary>
     ///     Gets the open session of a camera, if there is one.
     /// </summary>
-    /// <param name="id">The identifier of the camera.</param>
+    /// <param name="id">The group key of the camera.</param>
     /// <returns>The session, or <see langword="null"/> when the camera is not open.</returns>
     private CameraSession? TryGetHot(string id)
     {
@@ -479,7 +546,7 @@ internal sealed class CameraRegistry : IDisposable
     /// <summary>
     ///     Gets the entry of a camera, creating it when the camera was never opened.
     /// </summary>
-    /// <param name="id">The identifier of the camera.</param>
+    /// <param name="id">The group key of the camera.</param>
     /// <returns>The entry.</returns>
     private Entry GetEntry(string id)
     {
@@ -549,7 +616,7 @@ internal sealed class CameraRegistry : IDisposable
         var result = new ClosedCamera(
             session.Camera,
             session.Format,
-            index ?? IndexOf(list ?? Volatile.Read(ref _cameras), session.Camera.Id));
+            index ?? IndexOf(list ?? Volatile.Read(ref _cameras), session.Camera));
         session.Dispose();
         return result;
     }

@@ -71,7 +71,7 @@ at the whole frame small and with a grid, then ask for only the part
 that matters. Below, `<n>` is the camera number.
 
 1. **List the cameras.** `{{tool}} cameras` prints every camera with its
-   number and formats, and exits 0 when there is none. Use that number as
+   number and best format, and exits 0 when there is none. Use that number as
    `<n>`. It is the position in the list and can change; the `Id` or the
    name also select a camera.
 2. **Start the daemon.** Opening a camera takes several seconds, so keep
@@ -107,6 +107,8 @@ that matters. Below, `<n>` is the camera number.
 
 The steps are also in the script that [[#workflow]] prints.
 
+Steps 3 and 4 can be one command: repeat `--output` (see [[snap-output]]).
+
 **Without the daemon**, `snap` opens the camera itself and closes it
 again, which takes a few seconds per picture:
 
@@ -116,34 +118,18 @@ again, which takes a few seconds per picture:
 
 **What size do I get?** `--output` is always required. With no region,
 scale, or grid option, the picture is the whole capture frame, such as
-3840x2160 on a 4K camera. `--cell`, `--region`, and
-`--crop` without `--max-size` or `--scale` give full-resolution pixels. The
-cells follow the full-frame grid: on 3840x2160 with the default 8x6 grid
-every cell is 480x360 pixels, so `C3:E5`, three by three cells, is
-1440x1080. Add `--max-size <px>` (the longer side) or `--scale <f>` to
-shrink a picture; a picture is never enlarged. See [[snap-output]] for
-regions, cells, the grid size, and the other options.
+3840x2160 on a 4K camera; `--cell`, `--region`, and `--crop` without
+`--max-size` or `--scale` give full-resolution pixels, and a picture is never
+enlarged. See [[snap-output]] for the cell sizes, regions, the grid size, and
+the other options, and for opening the camera smaller for faster overviews.
 
-**Slow overviews?** The default capture is the highest resolution (such as
-4K): full detail for `--cell` zooms, but every snap decodes the full
-frame. Open the camera smaller, such as
-`{{tool}} open --camera <n> --capture-width 1920 --capture-height 1080`,
-for faster overviews and less zoom detail; see [[snap-output]]. A very dark
-picture gets a warning; see [[snap]].
-
-**Sharing a machine.** The daemon is per user, so every agent that runs as
-the same user shares one daemon and its cameras. Agents that share a
+**Sharing a machine.** The daemon is per user, so agents that share a
 machine each set the environment variable `AGENTVISION_INSTANCE` to their
-own name before `start`, and use the same value for every command. In
-bash, that is `export AGENTVISION_INSTANCE=agent1`; in PowerShell, it is
-`$env:AGENTVISION_INSTANCE = 'agent1'`. The `status` command prints the
-instance name in use, `default` when the variable is not set. See
+own name before `start`, and use the same value for every command; see
 [[daemon]].
 
-**Quote values with commas.** PowerShell splits an unquoted comma list
-into separate arguments, so write `--crop "100,50,400,300"` and
-`--region "0.25,0.25,0.5,0.5"` with quotes. Quotes are right in every
-shell.
+**Quote values with commas** (`--crop "100,50,400,300"`): PowerShell
+splits an unquoted comma list into separate arguments.
 
 **Install it.** The tool needs the .NET 10 SDK or later. For one machine,
 install it globally and run it as `{{tool}}`:

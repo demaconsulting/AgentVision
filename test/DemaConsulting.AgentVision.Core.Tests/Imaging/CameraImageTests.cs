@@ -565,6 +565,24 @@ public class CameraImageTests
     }
 
     /// <summary>
+    ///     Test that the size of an image stays readable after it is disposed (it is metadata fixed at creation) while
+    ///     every operation on the pixels fails.
+    /// </summary>
+    [Fact]
+    public void CameraImage_Dispose_SizeProperties_StayAvailableAfterDisposal()
+    {
+        // Arrange: a picture whose size is known, which is then disposed
+        var image = GradientImage();
+        var (width, height) = (image.Width, image.Height);
+        image.Dispose();
+
+        // Act / Assert: the size is still reported, and the pixels are gone
+        Assert.True(width > 0 && height > 0);
+        Assert.Equal((width, height), (image.Width, image.Height));
+        Assert.Throws<ObjectDisposedException>(() => image.Crop(new CropRectangle(0, 0, 1, 1)));
+    }
+
+    /// <summary>
     ///     Test that the brightness of a picture of one gray level is that level as a fraction of full scale, for a small
     ///     picture that is read pixel by pixel and for a large one that is sampled.
     /// </summary>

@@ -116,9 +116,8 @@ public class ProgramTests
         {
             $"{HelpCommand.ToolName} cameras",
             $"{HelpCommand.ToolName} start",
-            $"{HelpCommand.ToolName} open --camera <n>",
-            $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid",
-            $"{HelpCommand.ToolName} snap --camera <n> --output detail.png --cell C3:D4",
+            $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid --output detail.png --cell C3:D4",
+            $"{HelpCommand.ToolName} snap --camera all --output room.png --max-size 1280",
             $"{HelpCommand.ToolName} stop",
             $"{HelpCommand.ToolName} snap --camera <n> --output frame.png"
         };
@@ -130,14 +129,24 @@ public class ProgramTests
             position = found + step.Length;
         }
 
-        // Assert: the first-snap cost and its remedy, the cross-backend name rule, and the resolution trade-off are stated
-        Assert.Contains("the first snap opens a camera (several seconds); open pre-warms it", output);
-        Assert.Contains("A name on several backends picks the first (DirectShow)", output);
-        Assert.Contains("full zoom detail, slower overviews", output);
+        // Assert: the no-daemon cost, the pre-warm, the several outputs from one frame, the JSON option, the camera
+        // selection, and the resolution trade-off are stated
+        Assert.Contains("No daemon? snap opens the camera itself (several seconds)", output);
+        Assert.Contains("'open' pre-warms one", output);
+        Assert.Contains("several --output = several pictures of ONE frame", output);
+        Assert.Contains("Every camera in one labeled picture (no region or grid)", output);
+        Assert.Contains("--json                  Any command: one JSON object", output);
+        Assert.Contains("each once however many backends report it", output);
+        Assert.Contains("a name shared by two cameras needs the number", output);
+        Assert.Contains("full resolution without a scale", output);
+        Assert.Contains("--output <file>            The file to write", output);
+        Assert.Contains("give it once per picture", output);
+        Assert.Contains("--json", output);
+        Assert.Contains("lower is faster, higher keeps zoom detail", output);
         Assert.Contains($"{HelpCommand.ToolName} help cameras ", output);
+        Assert.Contains($"{HelpCommand.ToolName} help json-output", output);
 
-        // Assert: the size and the quoting rules are stated, and the pointers to the topics follow the options
-        Assert.Contains("full resolution", output);
+        // Assert: the quoting rule is stated, and the pointers to the topics follow the options
         Assert.Contains("quote it", output);
         Assert.Contains($"{HelpCommand.ToolName} help getting-started", output);
         Assert.Contains($"{HelpCommand.ToolName} help snap-output", output);
@@ -235,9 +244,9 @@ public class ProgramTests
             // Act: execute the operation being tested
             Program.Run(context, new FakeCameraSource([DeskCamera]));
 
-            // Assert: the banner is printed, the camera of the source is listed, and the run succeeds
+            // Assert: no banner is printed, the camera of the source is listed, and the run succeeds
             var output = outWriter.ToString();
-            Assert.Contains("AgentVision Tool version", output);
+            Assert.DoesNotContain("AgentVision Tool version", output);
             Assert.Contains("Cameras found: 1", output);
             Assert.Contains("Camera 0: Desk Camera", output);
             Assert.Equal(0, context.ExitCode);
@@ -246,6 +255,36 @@ public class ProgramTests
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    /// <summary>
+    ///     Test that Run with the cameras command and <c>--all-backends</c> lists the backend entries of the source,
+    ///     where the normal list shows one camera.
+    /// </summary>
+    [Fact]
+    public void Program_Run_CamerasAllBackends_ListsBackendEntries()
+    {
+        // Arrange: one device that two backends report, and a legacy entry
+        CameraInfo[] entries =
+        [
+            new("DirectShow:\\\\?\\usb#vid_1&pid_1#6&aa&0&0000#{65e8773d}\\global", "Webcam", "Webcam", "DirectShow", []),
+            new("MediaFoundation:\\\\?\\usb#vid_1&pid_1#6&aa&0&0000#{e5323777}\\global", "Webcam", "Webcam", "MediaFoundation", []),
+            new("VideoForWindows:0", "Default", "Default", "VideoForWindows", [])
+        ];
+
+        // Act: run the command with and without the option
+        var normal = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource(entries)), "cameras");
+        var all = CommandCapture.Run(
+            context => Program.Run(context, new FakeCameraSource(entries)),
+            "cameras",
+            "--all-backends");
+
+        // Assert: one camera in the normal list, three entries with the option, and both succeed
+        Assert.Contains("Cameras found: 1", normal.Output);
+        Assert.Contains("Backend entries found: 3", all.Output);
+        Assert.Contains("Backend entry: Default (VideoForWindows)", all.Output);
+        Assert.Equal(0, normal.ExitCode);
+        Assert.Equal(0, all.ExitCode);
     }
 
     /// <summary>
@@ -276,8 +315,8 @@ public class ProgramTests
         var result = RunWithOwnInstance(
             context => Program.Run(context, source), "snap", "--camera", "99", "--output", path);
 
-        // Assert: the banner is printed on stdout, the snap command ran and reported the camera on stderr, and the run failed
-        Assert.Contains("AgentVision Tool version", result.Output);
+        // Assert: no banner is on stdout, the snap command ran and reported the camera on stderr, and the run failed
+        Assert.DoesNotContain("AgentVision Tool version", result.Output);
         Assert.Contains("Error: Camera '99' was not found", result.Error);
         Assert.Equal(1, result.ExitCode);
         Assert.False(File.Exists(path));
@@ -335,9 +374,9 @@ public class ProgramTests
 
         // Assert: the snap options state that --output is required, and the old contradictory wording is gone
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Snap options (--output is required;", result.Output);
+        Assert.Contains("Snap options (--output is required, and repeatable", result.Output);
         Assert.Contains("--output <file>", result.Output);
-        Assert.Contains("(required)", result.Output);
+        Assert.DoesNotContain("(required)", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("no output option", result.Output, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -582,9 +621,9 @@ public class ProgramTests
         // Act: run the status command against an instance that nobody serves
         var result = RunWithOwnInstance("status");
 
-        // Assert: the banner and the plain fact, with exit code 0, and the instance that was asked
+        // Assert: the plain fact without a banner, with exit code 0, and the instance that was asked
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("AgentVision Tool version", result.Output);
+        Assert.DoesNotContain("AgentVision Tool version", result.Output);
         Assert.Contains("The AgentVision daemon is not running.", result.Output);
         Assert.Contains("  Instance:  t", result.Output);
     }
@@ -629,6 +668,94 @@ public class ProgramTests
         // Assert: nothing is open, which is no error
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("no camera is open", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that the cameras command prints no banner.
+    /// </summary>
+    [Fact]
+    public void Program_Run_CamerasCommand_PrintsNoBanner()
+    {
+        // Act: run the command over a source with one camera, and over a source without cameras
+        var withCamera = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource([DeskCamera])), "cameras");
+        var withoutCamera = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource([])), "cameras");
+
+        // Assert: neither output has a banner line, and each starts with the answer
+        foreach (var result in new[] { withCamera, withoutCamera })
+        {
+            Assert.Equal(0, result.ExitCode);
+            Assert.DoesNotContain("AgentVision Tool version", result.Output);
+            Assert.DoesNotContain("Copyright", result.Output);
+        }
+
+        Assert.StartsWith("Cameras found: 1", withCamera.Output.TrimStart());
+        Assert.StartsWith("No cameras found.", withoutCamera.Output.TrimStart());
+    }
+
+    /// <summary>
+    ///     Test that the snap command prints no banner, neither when it fails nor when its arguments are rejected.
+    /// </summary>
+    [Fact]
+    public void Program_Run_SnapCommand_PrintsNoBanner()
+    {
+        // Arrange: a camera that the fake source lacks, and a daemon instance of its own
+        var path = Path.Combine(Path.GetTempPath(), $"program_snap_banner_{Guid.NewGuid()}.png");
+        var source = new FakeCameraSource([DeskCamera]);
+
+        // Act: run the snap command, which fails because the camera does not exist
+        var result = RunWithOwnInstance(
+            context => Program.Run(context, source), "snap", "--camera", "99", "--output", path);
+
+        // Assert: neither channel has a banner, and the error is the first thing on the error channel
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("AgentVision Tool version", result.Output + result.Error);
+        Assert.DoesNotContain("Copyright", result.Output + result.Error);
+        Assert.StartsWith("Error:", result.Error.TrimStart());
+        Assert.False(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     Test that the daemon control commands print no banner.
+    /// </summary>
+    [Fact]
+    public void Program_Run_DaemonControlCommands_PrintNoBanner()
+    {
+        // Act and Assert: each command, against an instance that nobody serves, prints no banner on either channel
+        foreach (var arguments in new[]
+                 {
+                     new[] { "status" },
+                     ["stop"],
+                     ["open", "--camera", "0"],
+                     ["close", "--all"]
+                 })
+        {
+            var result = RunWithOwnInstance(arguments);
+
+            Assert.DoesNotContain("AgentVision Tool version", result.Output + result.Error);
+            Assert.DoesNotContain("Copyright", result.Output + result.Error);
+        }
+    }
+
+    /// <summary>
+    ///     Test that help, self-validation, and a run without arguments print the banner first.
+    /// </summary>
+    [Fact]
+    public void Program_Run_HelpValidateNoArguments_PrintBanner()
+    {
+        // Act: run the three, self-validation over a source without cameras
+        var help = CommandCapture.Run(Program.Run, "--help");
+        var validate = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource([])), "--validate");
+        var none = CommandCapture.Run(Program.Run);
+
+        // Assert: each output starts with the three banner lines, once
+        foreach (var result in new[] { help, validate, none })
+        {
+            Assert.Equal(0, result.ExitCode);
+            var lines = result.Output.TrimStart().Split('\n');
+            Assert.StartsWith("AgentVision Tool version", lines[0]);
+            Assert.StartsWith("Copyright (c) DEMA Consulting", lines[1]);
+            Assert.Equal(1, result.Output.Split("AgentVision Tool version").Length - 1);
+        }
     }
 }
 

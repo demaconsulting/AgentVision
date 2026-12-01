@@ -184,6 +184,109 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a camera that several backends report is one camera that the index, the name, and the identifier of
+    ///     a backend entry all select, and that opens through the preferred backend.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId()
+    {
+        // Arrange: a streaming source that reports one webcam through DirectShow and Media Foundation, and a legacy
+        // Video for Windows entry that cannot be opened
+        const string directShowId = @"DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global";
+        const string mediaFoundationId = @"MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global";
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        CameraFormat[] formats = [new(TestCameras.FrameWidth, TestCameras.FrameHeight, "JPEG", 30)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("VideoForWindows:0", "Default", "Default", "VideoForWindows", formats),
+            new CameraInfo(directShowId, "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo(mediaFoundationId, "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+        var enumerator = new CameraEnumerator(source);
+        var opener = new CameraOpener(source);
+
+        // Act: list the cameras, find the camera three ways and by the other backend's identifier, and open it by index
+        // and by name
+        var cameras = enumerator.Enumerate();
+        var byIndex = enumerator.Find(0);
+        var byName = enumerator.Find("desk webcam");
+        var byId = enumerator.Find(mediaFoundationId);
+        var byOtherId = enumerator.Find(directShowId);
+        using var openedByIndex = opener.Open("0", TestCameras.QuickOptions());
+        using var openedByName = opener.Open("Desk Webcam", TestCameras.QuickOptions());
+
+        // Assert: one camera is listed, the three selectors find it, the other identifier finds that entry alone, and
+        // both ways of opening use the preferred backend
+        var camera = Assert.Single(cameras);
+        Assert.Equal(mediaFoundationId, camera.Id);
+        Assert.Equal(camera.Id, byIndex.Id);
+        Assert.Equal(camera.Id, byName.Id);
+        Assert.Equal(camera.Id, byId.Id);
+        Assert.Equal(directShowId, byOtherId.Id);
+        Assert.Empty(byOtherId.Alternatives);
+        Assert.Equal(mediaFoundationId, openedByIndex.Camera.Id);
+        Assert.Equal(mediaFoundationId, openedByName.Camera.Id);
+    }
+
+    /// <summary>
+    ///     Test that a camera whose preferred backend fails to open is still snapped, through the other backend, and
+    ///     that the identifier of the failing backend is refused as it is.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther()
+    {
+        // Arrange: one webcam that Media Foundation and DirectShow report; Media Foundation fails to open
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        var snapper = new CameraSnapper(source);
+
+        // Act: snap the camera by index, and snap it again through the identifier of the failing backend
+        var result = snapper.Snap(new SnapRequest("0", folder.File("desk.png")) { Options = TestCameras.QuickOptions() });
+        var exact = Assert.Throws<CameraOpenException>(
+            () => snapper.Snap(new SnapRequest("MediaFoundation:desk", folder.File("exact.png")) { Options = TestCameras.QuickOptions() }));
+
+        // Assert: the picture came through DirectShow; the exact request failed with the backend's own reason
+        Assert.True(File.Exists(folder.File("desk.png")));
+        Assert.Equal("DirectShow:desk", result.Frames[0].Camera.Id);
+        Assert.Contains("Media Foundation says no", exact.Message);
+        Assert.False(File.Exists(folder.File("exact.png")));
+    }
+
+    /// <summary>
+    ///     Test that a camera that several backends report reads as one line with its name, its backends, and its
+    ///     formats, and that each format reads as one line.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats()
+    {
+        // Arrange: a source that reports one webcam through DirectShow and Media Foundation, with the formats of
+        // the backend that is preferred
+        CameraFormat[] formats = [new(1920, 1080, "JPEG", 30), new(640, 480, "YUYV", 15)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [formats[0]]),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ]);
+
+        // Act: list the cameras and describe the camera and its formats
+        var camera = Assert.Single(new CameraEnumerator(source).Enumerate());
+
+        // Assert: the preferred backend leads, the other follows, and the count is the one of the preferred entry
+        Assert.Equal("Desk Webcam (MediaFoundation + DirectShow, 2 formats)", camera.ToString());
+        Assert.Equal(["1920x1080 JPEG 30 fps", "640x480 YUYV 15 fps"], camera.Formats.Select(format => format.ToString()));
+    }
+
+    /// <summary>
     ///     Test that the default enumerator, which asks the real FlashCap of this machine, completes with
     ///     or without a camera.
     /// </summary>
@@ -536,6 +639,76 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a captured frame is saved in one call, in the format that the extension names, with the options of
+    ///     the glance-then-focus flow, and that the call reports what it wrote.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions()
+    {
+        // Arrange: a captured 640x480 frame, a folder, and the options of a small overview with the grid
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(640, 480, 128, 1));
+        var frame = session.Snapshot();
+        var overview = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(160), ShowGrid = true };
+
+        // Act: save the whole frame as a PNG and a BMP, and the overview as a JPEG; then try another extension
+        var whole = frame.Save(folder.File("whole.png"));
+        frame.Save(folder.File("whole.bmp"));
+        var small = frame.Save(folder.File("overview.jpg"), overview);
+        var refused = Assert.Throws<ArgumentException>(() => frame.Save(folder.File("whole.tiff")));
+
+        // Assert: the sizes are reported and read back from the files, the overview is smaller, and nothing was
+        // written for the other extension
+        Assert.Equal((640, 480), (whole.Width, whole.Height));
+        Assert.Equal((160, 120), (small.Width, small.Height));
+        Assert.Equal(new CropRectangle(0, 0, 640, 480), small.Region);
+        using var reloaded = CameraImage.Decode(File.ReadAllBytes(folder.File("overview.jpg")));
+        Assert.Equal((160, 120), (reloaded.Width, reloaded.Height));
+        using var bitmap = CameraImage.Decode(File.ReadAllBytes(folder.File("whole.bmp")));
+        Assert.Equal((640, 480), (bitmap.Width, bitmap.Height));
+        Assert.Contains(".tiff", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(folder.File("whole.tiff")));
+    }
+
+    /// <summary>
+    ///     Test that one call saves several views of one frame, and the camera all composes every camera, in one call and
+    ///     through a daemon, with the real image libraries on every platform.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Snap_FakeCameras_SeveralOutputsAndAllCameras_InProcessAndThroughDaemon()
+    {
+        // Arrange: a daemon with both cameras open, a snapper over the same cameras, and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        daemon.Client.Open("1", TestCameras.QuickOptions());
+        var snapper = new CameraSnapper(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+        SnapOutput[] Views(string prefix) =>
+        [
+            new SnapOutput(folder.File(prefix + "-overview.png"), new ImageOutputOptions { Scale = ImageScale.FromMaxSize(32), ShowGrid = true }),
+            new SnapOutput(folder.File(prefix + "-detail.png"), new ImageOutputOptions { Region = ImageRegion.FromCells("A1:B2") })
+        ];
+
+        // Act: two views of one camera and the picture of all cameras, both ways
+        var coldViews = snapper.Snap(new SnapRequest("Alpha", Views("cold")) { Options = TestCameras.QuickOptions() });
+        var hotViews = daemon.Client.Snap(new SnapRequest("Alpha", Views("hot")));
+        var coldRoom = snapper.Snap(new SnapRequest("all", folder.File("cold-room.png")) { Options = TestCameras.QuickOptions() });
+        var hotRoom = daemon.Client.Snap(new SnapRequest("all", folder.File("hot-room.png")));
+
+        // Assert: one frame for the views, the same files both ways, and both cameras labeled in the same picture
+        Assert.Single(coldViews.Frames);
+        Assert.Single(hotViews.Frames);
+        Assert.Equal(
+            await File.ReadAllBytesAsync(folder.File("cold-detail.png"), TestContext.Current.CancellationToken),
+            await File.ReadAllBytesAsync(folder.File("hot-detail.png"), TestContext.Current.CancellationToken));
+        Assert.Equal(["Alpha", "Beta"], coldRoom.Frames.Select(frame => frame.Camera.Name));
+        Assert.Equal(["Alpha", "Beta"], hotRoom.Frames.Select(frame => frame.Camera.Name));
+        Assert.Equal((coldRoom.Outputs[0].Width, coldRoom.Outputs[0].Height), (hotRoom.Outputs[0].Width, hotRoom.Outputs[0].Height));
+    }
+
+    /// <summary>
     ///     Test that one call opens a camera, saves one cropped picture, and closes the camera, with the
     ///     real image libraries on every platform.
     /// </summary>
@@ -545,9 +718,9 @@ public class AgentVisionCoreTests
         // Arrange: a streaming camera, and a request that crops a region and saves a PNG
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
-        var request = new SnapRequest("0", folder.File("snap.png"))
+        var path = folder.File("snap.png");
+        var request = new SnapRequest("0", path, TestCameras.CropOutput(new CropRectangle(4, 4, 24, 16)))
         {
-            Output = TestCameras.CropOutput(new CropRectangle(4, 4, 24, 16)),
             Options = TestCameras.QuickOptions()
         };
 
@@ -555,8 +728,8 @@ public class AgentVisionCoreTests
         var result = new CameraSnapper(source).Snap(request);
 
         // Assert: the picture was saved with the size of the crop, and the camera was closed
-        Assert.Equal((24, 16), (result.Width, result.Height));
-        Assert.True(File.Exists(request.OutputPath));
+        Assert.Equal((24, 16), (result.Outputs[0].Width, result.Outputs[0].Height));
+        Assert.True(File.Exists(path));
         Assert.True(source.LastDevice.IsDisposed);
     }
 
@@ -578,25 +751,23 @@ public class AgentVisionCoreTests
 
         // Act: take both pictures both ways
         var oneShot = new[] { glance, focus }
-            .Select((output, index) => snapper.Snap(new SnapRequest("0", folder.File($"cold{index}.png"))
+            .Select((output, index) => snapper.Snap(new SnapRequest("0", folder.File($"cold{index}.png"), output)
             {
-                Output = output,
                 Options = TestCameras.QuickOptions()
-            }))
+            }).Outputs[0])
             .ToArray();
         var hot = new[] { glance, focus }
-            .Select((output, index) => daemon.Client.Snap(new SnapRequest("0", folder.File($"hot{index}.png")) { Output = output }))
+            .Select((output, index) => daemon.Client.Snap(new SnapRequest("0", folder.File($"hot{index}.png"), output)).Outputs[0])
             .ToArray();
 
         // Assert: the glance is small and shows the whole frame, the focus shows the cells at their own size, and the
         // daemon saved the very same bytes and reported the very same frame and region
-        Assert.Equal((160, 120, new CropRectangle(0, 0, 320, 240)), (oneShot[0].Width, oneShot[0].Height, oneShot[0].Region));
-        Assert.Equal((80, 80, new CropRectangle(80, 80, 80, 80)), (oneShot[1].Width, oneShot[1].Height, oneShot[1].Region));
+        Assert.Equal((160, 120, new CropRectangle(0, 0, 320, 240)), (oneShot[0].Width, oneShot[0].Height, oneShot[0].Region!.Value));
+        Assert.Equal((80, 80, new CropRectangle(80, 80, 80, 80)), (oneShot[1].Width, oneShot[1].Height, oneShot[1].Region!.Value));
         for (var index = 0; index < oneShot.Length; index++)
         {
             Assert.Equal((oneShot[index].SourceWidth, oneShot[index].SourceHeight), (hot[index].SourceWidth, hot[index].SourceHeight));
             Assert.Equal(oneShot[index].Region, hot[index].Region);
-            Assert.False(hot[index].OpenedNow);
             Assert.Equal(
                 await File.ReadAllBytesAsync(folder.File($"cold{index}.png"), TestContext.Current.CancellationToken),
                 await File.ReadAllBytesAsync(folder.File($"hot{index}.png"), TestContext.Current.CancellationToken));
@@ -628,12 +799,12 @@ public class AgentVisionCoreTests
         var litHot = litDaemon.Client.Snap(new SnapRequest("0", folder.File("lit-hot.png")));
 
         // Assert: only the dark camera is very dark, and the daemon reports what the one-shot snapshot reports
-        Assert.True(CameraImage.IsDark(darkOneShot.MeanBrightness));
-        Assert.True(CameraImage.IsDark(darkHot.MeanBrightness));
-        Assert.False(CameraImage.IsDark(litOneShot.MeanBrightness));
-        Assert.False(CameraImage.IsDark(litHot.MeanBrightness));
-        Assert.Equal(darkOneShot.MeanBrightness, darkHot.MeanBrightness);
-        Assert.Equal(litOneShot.MeanBrightness, litHot.MeanBrightness);
+        Assert.True(CameraImage.IsDark(darkOneShot.Outputs[0].MeanBrightness));
+        Assert.True(CameraImage.IsDark(darkHot.Outputs[0].MeanBrightness));
+        Assert.False(CameraImage.IsDark(litOneShot.Outputs[0].MeanBrightness));
+        Assert.False(CameraImage.IsDark(litHot.Outputs[0].MeanBrightness));
+        Assert.Equal(darkOneShot.Outputs[0].MeanBrightness, darkHot.Outputs[0].MeanBrightness);
+        Assert.Equal(litOneShot.Outputs[0].MeanBrightness, litHot.Outputs[0].MeanBrightness);
     }
 
     /// <summary>
@@ -650,13 +821,13 @@ public class AgentVisionCoreTests
         // Act: snap three times, the last one cropped
         var first = daemon.Client.Snap(new SnapRequest("0", folder.File("1.png")));
         var second = daemon.Client.Snap(new SnapRequest("0", folder.File("2.jpg")));
-        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png")) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 16, 16)) });
+        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 16, 16))));
 
         // Assert: the camera was opened once, no snap had to open it, and the crop was applied
         Assert.Single(daemon.Source.Devices);
-        Assert.All(new[] { first, second, third }, result => Assert.False(result.OpenedNow));
-        Assert.Equal((64, 48), (first.Width, first.Height));
-        Assert.Equal((16, 16), (third.Width, third.Height));
+        Assert.All(new[] { first, second, third }, result => Assert.False(result.Frames[0].OpenedNow));
+        Assert.Equal((64, 48), (first.Outputs[0].Width, first.Outputs[0].Height));
+        Assert.Equal((16, 16), (third.Outputs[0].Width, third.Outputs[0].Height));
     }
 
     /// <summary>
@@ -677,7 +848,7 @@ public class AgentVisionCoreTests
         var plain = daemon.Client.Snap(new SnapRequest("0", folder.File("b.png")));
 
         // Assert: the picture came from the open format, the request's format is reported, the camera was opened once
-        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflicting.Camera.Format);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflicting.Frames[0].Camera.Format);
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), conflicting.RequestedFormat);
         Assert.True(File.Exists(folder.File("a.png")));
         Assert.Null(plain.RequestedFormat);
@@ -695,13 +866,13 @@ public class AgentVisionCoreTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
 
         // Act: send hand-written lines
-        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"ping\"}");
+        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":3,\"cmd\":\"ping\"}");
         var other = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"status\"}");
 
         // Assert: the answers are single JSON lines that carry the version, and the other version is refused
-        Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":3,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
         Assert.Contains("\"processId\":" + Environment.ProcessId, ping, StringComparison.Ordinal);
-        Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":3,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -728,8 +899,8 @@ public class AgentVisionCoreTests
         // Assert: each operation reported what it did, and the pictures and the devices agree
         Assert.False(opened.AlreadyOpen);
         Assert.Equal("Fake:a", Assert.Single(listed.Cameras).Camera.Id);
-        Assert.Equal("Fake:a", snapped.Camera.Id);
-        Assert.False(snapped.OpenedNow);
+        Assert.Equal("Fake:a", snapped.Frames[0].Camera.Id);
+        Assert.False(snapped.Frames[0].OpenedNow);
         Assert.True(File.Exists(folder.File("alpha.png")));
         Assert.Equal("Fake:a", Assert.Single(closedOne.Closed).Id);
         Assert.Equal(2, closedAll.Closed.Count);
@@ -756,9 +927,9 @@ public class AgentVisionCoreTests
 
         // Assert: ping answers as the daemon with its own version, status is refused, and shutdown stops the daemon
         // after it closed the camera and released the endpoint
-        Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
-        Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", status, StringComparison.Ordinal);
-        Assert.StartsWith("{\"v\":2,\"ok\":true,\"close\":{", shutdown, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":3,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":3,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", status, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":3,\"ok\":true,\"close\":{", shutdown, StringComparison.Ordinal);
         Assert.Equal(DaemonRunOutcome.Stopped, outcome);
         Assert.True(daemon.Source.LastDevice.IsDisposed);
         Assert.False(daemon.Endpoint.IsDaemonLockHeld());

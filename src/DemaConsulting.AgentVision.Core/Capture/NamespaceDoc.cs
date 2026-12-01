@@ -36,8 +36,10 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     <para>
 ///         <b>The flow.</b> Choose a camera (see the <c>Cameras</c> namespace), open it with
 ///         <see cref="CameraOpener.Open(string, CameraOpenOptions?)"/>, call <see cref="CameraSession.Snapshot"/>
-///         as often as needed, turn the <see cref="CameraFrame"/> into pixels with
-///         <see cref="CameraFrame.ToImage"/> only when pixels are needed (see the <c>Imaging</c> namespace), and
+///         as often as needed, write the <see cref="CameraFrame"/> to a file with <see cref="CameraFrame.Save"/> (the
+///         extension chooses the format; options select a region, a scale, and the grid), save several pictures of
+///         the same frame with <c>CameraFrame.SaveAll</c> (the frame is decoded only once), or turn it into pixels with
+///         <see cref="CameraFrame.ToImage"/> when pixels are needed (see the <c>Imaging</c> namespace), and
 ///         dispose the session. The capture settings of <see cref="CameraOpenOptions"/> (the size and frame rate) and
 ///         its warm-up are used when the camera is opened and cannot change on an open session: to capture in another
 ///         format, dispose the session and open the camera again. A high capture resolution (the default is the highest
@@ -58,18 +60,22 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     </para>
 ///     <para>
 ///         <b>Choosing the camera.</b> A selector is an index in the list that <c>CameraEnumerator.Enumerate</c>
-///         returns, an identifier, or a name. Windows reports one physical camera through several backends under one
-///         name (for example <c>DirectShow</c> and <c>MediaFoundation</c>), and a name that matches entries of
-///         different backends selects the first one in the order of the list (<c>DirectShow</c>,
-///         <c>MediaFoundation</c>, <c>V4L2</c>, <c>VideoForWindows</c>); it neither fails nor tries the other entries
-///         when that one cannot be opened. Only several entries of one backend with one name are rejected. The index
-///         and the identifier select exactly one entry. On Windows prefer the <c>DirectShow</c> entry, which a name
-///         selects by itself, so the same name always means the same entry.
+///         returns, a name, or the identifier of a backend entry. The list has one camera for each physical camera:
+///         Windows reports one device through several backends (for example <c>MediaFoundation</c> and
+///         <c>DirectShow</c>), and those entries are merged into one camera that opens through the preferred backend
+///         (Media Foundation, then DirectShow). The index and the name select the camera; when its preferred backend
+///         cannot be opened or delivers no frame, the next backend of the same camera is tried, and the session reports
+///         the backend that opened. The identifier of one backend
+///         entry selects exactly that backend and never falls back, which is how to ask for it explicitly. A name that
+///         two different cameras
+///         share is rejected, and the message lists their indexes; the legacy <c>VideoForWindows</c> entry is not listed
+///         because it cannot be opened. The daemon keeps one session for each physical camera, so every selector of a
+///         camera reaches the same session.
 ///     </para>
 ///     <para>
 ///         <b>Troubleshooting pictures.</b> A camera can deliver valid pictures that show nothing useful. Check the
-///         mean brightness of the result (<c>SnapResult.MeanBrightness</c>, or <c>RenderedImage.MeanBrightness</c> of
-///         the Imaging namespace) with <c>CameraImage.IsDark</c>: a picture below 8% of full scale usually means a dark
+///         mean brightness of the result (<c>SavedImageInfo.MeanBrightness</c>, or <c>RenderedImage.MeanBrightness</c> of
+///         the Imaging namespace) with <c>CameraImage.IsDark</c> (or <c>SavedImageInfo.IsDark</c>): a picture below 8% of full scale usually means a dark
 ///         room, a closed privacy shutter, or a covered lens. Some integrated webcams send real frames for about the
 ///         first second and then a "camera off" placeholder picture when a privacy shutter or the camera privacy setting
 ///         of the operating system has turned the camera off; the placeholder is not dark and the library does not try
@@ -98,9 +104,9 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     var frame = session.Snapshot();
 ///     Console.WriteLine($"Frame {frame.Sequence}: {frame.EncodedData.Length} bytes");
 ///
-///     // Decode only when pixels are needed; the image is owned by the caller.
-///     using var image = frame.ToImage();
-///     image.Save("frame.png");
+///     // Save decodes the frame and writes it; the extension chooses the format (png, jpg, jpeg, or bmp).
+///     var saved = frame.Save("frame.png");
+///     Console.WriteLine($"Saved {saved.Width}x{saved.Height} to {saved.Path}");
 /// }
 /// catch (CameraNotFoundException ex)
 /// {
@@ -119,12 +125,35 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     Console.WriteLine($"The camera stopped delivering: {ex.Message}");
 /// }
 /// ]]></code>
-///     Take one picture without keeping the camera:
+///     Take one picture without keeping the camera, and make several views of that one frame:
 ///     <code language="csharp"><![CDATA[
 /// using DemaConsulting.AgentVision.Core.Capture;
+/// using DemaConsulting.AgentVision.Core.Imaging;
 ///
 /// var result = new CameraSnapper().Snap(new SnapRequest("0", "once.png"));
-/// Console.WriteLine($"Saved {result.Width}x{result.Height} from {result.Camera.Name}");
+/// Console.WriteLine($"Saved {result.Outputs[0].Width}x{result.Outputs[0].Height} from {result.Frames[0].Camera.Name}");
+///
+/// // Several files from one frame, each with its own options; "all" would compose every camera into one picture.
+/// var views = new CameraSnapper().Snap(new SnapRequest("0",
+/// [
+///     new SnapOutput("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+///     new SnapOutput("detail.png", new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+/// ]));
+/// Console.WriteLine($"{views.Outputs.Count} files from one frame");
+/// ]]></code>
+///     Save several views of one frame with the options of the Imaging namespace (a small overview with the grid and a
+///     detail), decoding the frame only once:
+///     <code language="csharp"><![CDATA[
+/// using DemaConsulting.AgentVision.Core.Capture;
+/// using DemaConsulting.AgentVision.Core.Imaging;
+///
+/// using var session = new CameraOpener().Open("0");
+/// var saved = session.Snapshot().SaveAll(
+/// [
+///     ("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }),
+///     ("detail.png", new ImageOutputOptions { Region = ImageRegion.FromCells("A3:C5") })
+/// ]);
+/// Console.WriteLine(saved[0].IsDark ? "Very dark picture." : $"Saved {saved[0].Width}x{saved[0].Height}.");
 /// ]]></code>
 /// </example>
 internal static class NamespaceDoc

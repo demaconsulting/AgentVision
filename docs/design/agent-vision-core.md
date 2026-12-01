@@ -11,18 +11,20 @@ the *AgentVisionTool* design) is a thin front-end for it, and any other .NET app
 The library consists of four subsystems:
 
 - **Cameras** enumerates the video capture devices of the host and starts a camera streaming (see *Cameras Design*).
-  **CameraEnumerator** owns the policy of the camera list and the public camera types, **FlashCapCameraSource** is
+  **CameraEnumerator** owns the policy of the camera list and the public camera types, **CameraGrouper** merges the
+  backend entries of one physical camera into one camera, **FlashCapCameraSource** is
   the default source that finds and opens the devices, and **FlashCapCameraDevice** is one streaming FlashCap device.
   The last two are the only units that talk to the FlashCap OTS library.
 - **Capture** keeps cameras open ("hot") so that their newest frame can be read with almost no delay (see *Capture
   Design*). **CameraSelector** decides which camera and format a request means, **CameraOpener** opens a camera,
   **CameraSession** is the open camera that holds the newest frame and serves snapshots from any thread, and
   **CameraSnapper** takes one picture with one call.
-- **Imaging** turns a frame into a picture that can be cropped, scaled, given a labeled grid, and saved as PNG, JPEG,
-  or BMP (see *Imaging Design*). **FrameDecoder** decodes the frame and repairs the defects of camera frames,
+- **Imaging** turns a frame into a picture that can be cropped, scaled, given a labeled grid, and saved as PNG, JPEG, or
+  BMP (see *Imaging Design*). **FrameDecoder** decodes the frame and repairs the defects of camera frames,
   **CameraImage** is the picture, **ImageGrid** names the cells of a grid over the full frame, **ImageOutput** describes
-  the region, scale, and grid of a picture and applies them in order, and **GridOverlay** draws the grid. Only
-  *FrameDecoder*, *CameraImage*, and *GridOverlay* talk to the CanvasNet OTS library.
+  the region, scale, and grid of a picture and applies them in order, **GridOverlay** draws the grid, and
+  **ImageMontage** composes the pictures of several cameras into one labeled picture. Only *FrameDecoder*,
+  *CameraImage*, *GridOverlay*, and *ImageMontage* talk to the CanvasNet OTS library.
 - **Daemon** keeps cameras open for other processes (see *Daemon Design*). **DaemonEndpoint** names the pipe, lock, and
   log of one daemon per user, **DaemonProtocol** is the versioned JSON-line protocol, **CameraRegistry** holds the open
   cameras, **DaemonRequestHandler** turns one request into one response, **DaemonServer** is the transport and the
@@ -53,32 +55,36 @@ to carry camera logic of its own.
 
 - *Type*: .NET assembly.
 - *Role*: Provider.
-- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in five namespaces, 45 types
-  in all (Cameras 5, Capture 12, Imaging 10, Daemon 10, and Daemon.Protocol 8), and `Capture` declares the most of them,
-  so that the generated API reference, which starts at the namespace with the most types, starts at the natural entry
-  point. Each namespace is documented by an internal `NamespaceDoc` carrier class with a summary, remarks (when to use
+- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in five namespaces (Cameras,
+  Capture, Imaging, Daemon, and Daemon.Protocol), and `Capture` declares the most of them, so that the generated API
+  reference, which starts at the namespace with the most types, starts at the natural entry point (a structural decision
+  of this design, guarded by the test `AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes` and not a
+  requirement of a consumer; the numbers of types are deliberately not stated here, because they change with every added
+  type). Each namespace is documented by an internal `NamespaceDoc` carrier class with a summary, remarks (when to use
   it, thread safety, disposal), and a getting-started example that the test suite compiles (and runs, except the example
-  that hosts the daemon, which would start a daemon of the user).
-  `DemaConsulting.AgentVision.Core.Cameras`: `CameraEnumerator` lists the cameras, `CameraInfo` and `CameraFormat` are
-  the plain values it returns, `ICameraSource` is the seam through which an application supplies its own cameras (and
-  through which tests, including those of the tool, run without hardware, which is why it stays public), and
-  `EncodedFrame` is one frame as the bytes of an image file. `DemaConsulting.AgentVision.Core.Capture`: `CameraOpener`
-  opens a camera, `CameraSession` is the open camera (`Snapshot` returns a `CameraFrame`, `Dispose` stops the camera,
-  and `OpenedAt`, `FramesReceived`, and `LastFrameAge` report its statistics), `CameraOpenOptions` carries the requested
-  format, the warm-up, and the timeouts (read when the camera is opened), `CameraSnapper` takes one picture
-  (`SnapRequest` and `SnapResult`), and `CameraException` with its four derived types reports failures.
+  that hosts the daemon, which would start a daemon of the user). `DemaConsulting.AgentVision.Core.Cameras`:
+  `CameraEnumerator` lists the cameras, `CameraInfo` and `CameraFormat` are the plain values it returns, `ICameraSource`
+  is the seam through which an application supplies its own cameras (and through which tests, including those of the
+  tool, run without hardware, which is why it stays public), and `EncodedFrame` is one frame as the bytes of an image
+  file. `DemaConsulting.AgentVision.Core.Capture`: `CameraOpener` opens a camera, `CameraSession` is the open camera
+  (`Snapshot` returns a `CameraFrame`, `Dispose` stops the camera, and `OpenedAt`, `FramesReceived`, and `LastFrameAge`
+  report its statistics), `CameraOpenOptions` carries the requested format, the warm-up, and the timeouts (read when the
+  camera is opened), `CameraSnapper` takes one picture or several pictures of one frame, or one picture of all cameras
+  (`SnapRequest`, `SnapOutput`, and `SnapResult`), and `CameraException` with its four derived types reports failures.
   `DemaConsulting.AgentVision.Core.Imaging`: `CameraImage` (decode, crop, scale, grid, and save), `CropRectangle`, and
   `ImageFileFormat`, and the output description `ImageOutputOptions` with `ImageRegion`, `ImageScale`, `ImageGrid`,
-  `GridCell`, `GridCellRange`, and the result `RenderedImage`. `CameraImage.Decode` stays public because it is the only
-  way to load a picture that a daemon wrote, and `ImageRegion.Resolve` and `ImageScale.Resolve` stay public because they
-  are the only way to ask what an opaque region or scale selects for a frame size.
-  `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer` runs a daemon over an `ICameraSource`, `DaemonClient` asks
-  one (and publishes `ProtocolVersion`), `DaemonEndpoint` names where a daemon lives, and `DaemonException` with its
-  three derived types reports failures. `DemaConsulting.AgentVision.Core.Daemon.Protocol`: `DaemonErrorKind` and the
-  answer records of the client (`DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
-  `DaemonOpenResult`, `DaemonCloseResult`, and `DaemonSnapResult`). The wire format (`DaemonProtocol`, `DaemonRequest`,
-  `DaemonResponse`, `DaemonError`, and `DaemonFractionRegion`) and implementation helpers (`CameraImage.TryGetFormat`,
-  `CameraOpenOptions.MaxDuration`, and `ImageGrid.ColumnEdge` and `RowEdge`) are internal.
+  `GridCell`, `GridCellRange`, the result `RenderedImage`, `SavedImageInfo`, and `ImageMontage` with `MontageTile`.
+  `CameraImage.Decode` stays public because it is the only way to load a picture that a daemon wrote, and
+  `ImageRegion.Resolve` and `ImageScale.Resolve` stay public because they are the only way to ask what an opaque region
+  or scale selects for a frame size. `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer` runs a daemon over an
+  `ICameraSource`, `DaemonClient` asks one (and publishes `ProtocolVersion`), `DaemonEndpoint` names where a daemon
+  lives, and `DaemonException` with its three derived types reports failures.
+  `DemaConsulting.AgentVision.Core.Daemon.Protocol`: `DaemonErrorKind` and the answer records of the client
+  (`DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`, `DaemonOpenResult`, and
+  `DaemonCloseResult`; the answer to a snap is the `SnapResult` of the Capture namespace). The wire format
+  (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonOutputRequest`, and
+  `DaemonFractionRegion`) and implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, and
+  `ImageGrid.ColumnEdge` and `RowEdge`) are internal.
 - *Constraints*: The assembly never references the tool assembly, and no FlashCap or CanvasNet type appears in any
   public signature.
 
@@ -112,8 +118,11 @@ N/A - not a safety-classified software item.
 
 *Listing.* A caller creates a `CameraEnumerator`, optionally with its own `ICameraSource`, and calls `Enumerate`. The
 enumerator asks the source for the cameras that are present now. The default source asks FlashCap for its device
-descriptors and translates each into a `CameraInfo` with its `CameraFormat` values. The enumerator copies, orders, and
-de-duplicates what the source returned and hands the list back.
+descriptors and translates each into a `CameraInfo` with its `CameraFormat` values. The enumerator copies and orders the
+formats and de-duplicates what the source returned, the grouper merges the entries of one physical camera (Windows
+reports one webcam once for each backend) into one camera with the preferred backend first and hides the entries that
+cannot be opened, and the enumerator hands the list back; `EnumerateBackends` hands back every raw entry instead, and
+`Find` resolves an index, a name, or the identifier of a backend entry to one camera.
 
 *Capturing.* A caller creates a `CameraOpener` and opens a camera by index, identifier, or name. The opener selects the
 camera and a format, and asks the source to start the camera; FlashCap delivers every frame to the `CameraSession` on

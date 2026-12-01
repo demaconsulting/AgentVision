@@ -96,14 +96,12 @@ internal static class Program
         catch (ArgumentException ex)
         {
             // Print expected argument exceptions and return error code
-            Console.Error.WriteLine($"Error: {ex.Message}");
-            return 1;
+            return ReportParseFailure(args, ex.Message);
         }
         catch (InvalidOperationException ex)
         {
             // Print expected operation exceptions and return error code
-            Console.Error.WriteLine($"Error: {ex.Message}");
-            return 1;
+            return ReportParseFailure(args, ex.Message);
         }
         catch (Exception ex)
         {
@@ -114,6 +112,36 @@ internal static class Program
     }
 
     /// <summary>
+    ///     Reports a failure that happened before a context existed, such as invalid arguments.
+    /// </summary>
+    /// <param name="args">The command-line arguments, which say whether <c>--json</c> was asked for.</param>
+    /// <param name="message">The message of the failure.</param>
+    /// <returns>Exit code 1.</returns>
+    /// <remarks>
+    ///     With <c>--json</c> among the arguments the failure is one JSON object on stdout with the kind
+    ///     <c>invalidArguments</c> and the first command word that was given; otherwise it is <c>Error: ...</c> on stderr.
+    /// </remarks>
+    private static int ReportParseFailure(string[] args, string message)
+    {
+        if (args.Contains("--json", StringComparer.Ordinal))
+        {
+            var commands = new[] { "cameras", "snap", "start", "stop", "status", "open", "close" };
+            var result = new System.Text.Json.Nodes.JsonObject
+            {
+                ["ok"] = false,
+                ["command"] = args.FirstOrDefault(arg => commands.Contains(arg, StringComparer.Ordinal)),
+                ["error"] = new System.Text.Json.Nodes.JsonObject { ["kind"] = "invalidArguments", ["message"] = message },
+                ["warnings"] = new System.Text.Json.Nodes.JsonArray()
+            };
+            Console.WriteLine(JsonOutput.Serialize(result));
+            return 1;
+        }
+
+        Console.Error.WriteLine($"Error: {message}");
+        return 1;
+    }
+
+    /// <summary>
     ///     Runs the program logic based on the provided context.
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
@@ -121,7 +149,9 @@ internal static class Program
     ///     Dispatch is priority-ordered: the hidden daemon host argument first (it prints no banner), then the version
     ///     check, then help, then self-validation, then the <c>cameras</c> command, then the <c>snap</c> command, then
     ///     the daemon commands (<c>start</c>, <c>stop</c>, <c>status</c>, <c>open</c>, and <c>close</c>), then the
-    ///     default tool behavior. Only the highest-priority matching action is executed per invocation.
+    ///     default tool behavior. Only the highest-priority matching action is executed per invocation. The banner is
+    ///     printed only for help, self-validation, and the default behavior; the version query and every command
+    ///     print no banner, so that their output is only what was asked for.
     /// </remarks>
     public static void Run(Context context) => Run(context, null);
 
@@ -153,19 +183,18 @@ internal static class Program
             return;
         }
 
-        // Print application banner
-        PrintBanner(context);
-
-        // Priority 2: Help
+        // Priority 2: Help; the banner introduces the usage text
         if (context.Help)
         {
+            PrintBanner(context);
             PrintHelp(context);
             return;
         }
 
-        // Priority 3: Self-Validation
+        // Priority 3: Self-Validation; the banner heads the validation report
         if (context.Validate)
         {
+            PrintBanner(context);
             Validation.Run(context, cameraSource);
             return;
         }
@@ -263,52 +292,50 @@ internal static class Program
         context.WriteLine($"Usage: {tool} [options] <command>");
         context.WriteLine($"       {tool} help [topic]");
         context.WriteLine("");
-        context.WriteLine("Quick start (glance, then focus):");
-        context.WriteLine($"  {tool} cameras                   List the cameras; <n> below is the number it shows");
-        context.WriteLine($"  {tool} start                     Keep the cameras open, so that later snaps are instant");
-        context.WriteLine($"  {tool} open --camera <n>         Optional: the first snap opens a camera (several seconds); open pre-warms it");
-        context.WriteLine($"  {tool} snap --camera <n> --output overview.png --max-size 640 --grid");
-        context.WriteLine($"  {tool} snap --camera <n> --output detail.png --cell C3:D4");
+        context.WriteLine("Quick start (glance, then focus; several --output = several pictures of ONE frame):");
+        context.WriteLine($"  {tool} cameras                   List the cameras, each once however many backends report it; <n> is its number");
+        context.WriteLine($"  {tool} start                     Keep the cameras open, so that later snaps are instant ('open' pre-warms one)");
+        context.WriteLine($"  {tool} snap --camera <n> --output overview.png --max-size 640 --grid --output detail.png --cell C3:D4");
+        context.WriteLine($"  {tool} snap --camera all --output room.png --max-size 1280      Every camera in one labeled picture (no region or grid)");
+        context.WriteLine($"  {tool} snap --camera <n> --output a.png --json                  Any command: one JSON object, not text (help json-output)");
         context.WriteLine($"  {tool} stop                      Close the cameras and end the daemon");
-        context.WriteLine("  No daemon? snap opens the camera itself, which takes a few seconds:");
-        context.WriteLine($"  {tool} snap --camera <n> --output frame.png");
+        context.WriteLine($"  No daemon? snap opens the camera itself (several seconds): {tool} snap --camera <n> --output frame.png");
         context.WriteLine("");
         context.WriteLine("Commands:");
-        context.WriteLine("  cameras                    List the available cameras and the formats they support");
-        context.WriteLine("  snap                       Save one picture of a camera to a file");
+        context.WriteLine("  cameras                    Compact list of the cameras (--formats: every format; --all-backends: every backend entry)");
+        context.WriteLine("  snap                       Save one frame of a camera as one or several pictures");
         context.WriteLine("  start                      Start the background daemon that keeps cameras open");
         context.WriteLine("  stop                       Stop the daemon and close its cameras");
         context.WriteLine("  status                     Show the daemon, its instance name, and its open cameras");
-        context.WriteLine("  open                       Open a camera in the daemon so that snap is instant");
+        context.WriteLine("  open                       Pre-warm a camera in the daemon: the first snap of a camera otherwise opens it");
         context.WriteLine("  close                      Close one camera (--camera) or every camera (--all) in the daemon");
         context.WriteLine("");
-        context.WriteLine("Snap options (--output is required; without a region or scale option the picture is full resolution):");
-        context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (also open and close)");
-        context.WriteLine("                             A name on several backends picks the first (DirectShow); see help cameras");
-        context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
-        context.WriteLine("  --crop <x,y,w,h>           Keep this region, in pixels; quote it: --crop \"x,y,w,h\"");
+        context.WriteLine("Snap options (--output is required, and repeatable: the options below it apply to that output):");
+        context.WriteLine("  --camera <camera>          The camera's number, identifier, or name (a name shared by two cameras needs the number)");
+        context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp; give it once per picture");
+        context.WriteLine("  --crop <x,y,w,h>           Keep this region, in pixels (full resolution without a scale); quote it: --crop \"x,y,w,h\"");
         context.WriteLine("  --region <x,y,w,h>         Keep this region, as fractions of the frame from 0 to 1; quote it too");
         context.WriteLine("  --cell <c>[:<c>]           Keep one grid cell such as C3, or a block of cells such as C3:D4");
         context.WriteLine("  --max-size <px>            Shrink so the longer side is at most this many pixels (--scale <f>: by a factor)");
-        context.WriteLine("                             A crop, region, or cell alone keeps full-resolution pixels");
         context.WriteLine("  --grid                     Draw a labeled grid (A1 at the top left); --grid-size <cols>x<rows>, default 8x6");
         context.WriteLine("");
-        context.WriteLine("Capture options of snap and open (the capture format is decided when a camera is opened):");
+        context.WriteLine("Capture options of snap and open (once; the format is decided when a camera is opened):");
         context.WriteLine("  --capture-width <px>       Capture at this width (default: the highest resolution with 15+ fps)");
-        context.WriteLine("  --capture-height <px>      Capture at this height");
-        context.WriteLine("                             High (the default, e.g. 4K): full zoom detail, slower overviews; lower: faster");
+        context.WriteLine("  --capture-height <px>      Capture at this height (lower is faster, higher keeps zoom detail)");
         context.WriteLine("  --fps <n>, --warmup <ms>   Prefer this frame rate; discard frames after start (default: 1000 ms)");
         context.WriteLine("");
         context.WriteLine("Options:");
         context.WriteLine("  -v, --version              Display version information");
         context.WriteLine("  -?, -h, --help             Display this help message");
+        context.WriteLine("  --json                     Write one JSON object instead of text (every command but help)");
         context.WriteLine("  --silent, --log <file>     Suppress console output; write the output to a log file");
         context.WriteLine("  --validate                 Run self-validation (--results <file> writes .trx or .xml; --depth <#> sets headings)");
         context.WriteLine("");
         context.WriteLine($"More: {tool} help getting-started   the whole workflow, step by step");
-        context.WriteLine($"      {tool} help snap-output       regions, cells, scale, grid, and the size you get");
+        context.WriteLine($"      {tool} help snap-output       several pictures, regions, cells, scale, grid, and all cameras");
+        context.WriteLine($"      {tool} help json-output       the --json result of every command");
         context.WriteLine($"      {tool} help daemon            sharing a machine: set AGENTVISION_INSTANCE per agent");
-        context.WriteLine($"      {tool} help cameras           which entry a name picks; dark pictures, \"camera off\" placeholders");
+        context.WriteLine($"      {tool} help cameras           one entry per camera and its backends; dark pictures");
         context.WriteLine(HelpCommand.Default.Footer);
     }
 
@@ -322,6 +349,7 @@ internal static class Program
     /// </remarks>
     private static void RunToolLogic(Context context)
     {
+        PrintBanner(context);
         context.WriteLine($"No command given. Run '{HelpCommand.ToolName} --help' for usage or '{HelpCommand.ToolName} help' for help topics.");
     }
 }

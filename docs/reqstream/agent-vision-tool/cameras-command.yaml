@@ -11,15 +11,43 @@ sections:
         requirements:
           - id: AgentVisionTool-CamerasCommand-List
             title: >-
-              The CamerasCommand class shall print each camera with its index, name, identifier, backend,
-              description, and its supported formats (resolution, pixel format, and frame rate).
+              The CamerasCommand class shall print each camera with its index, name, backends, and its best
+              resolution, pixel format, and frame rate, and, when the `--formats` option is given, also its identifier,
+              backend, description, and every supported format (resolution, pixel format, and frame rate).
             justification: |
-              A person or an AI agent chooses a camera from this listing, so it must show everything needed
-              to tell the cameras apart and to see what each can deliver. The index is the position in the
-              list, the identifier is the stable name for the camera, and the formats say what it supports.
+              A person or an AI agent chooses a camera from this listing, so the default must be short enough to read
+              at a glance: the index is the position in the list, and the best format says what the camera can
+              deliver. The identifier, the description, and the full list of formats are details that a camera with
+              dozens of formats would bury, so they are one option away.
             tests:
+              - CamerasCommand_Run_WithoutFormatsOption_ListsCompactSummary
               - CamerasCommand_Run_WithCameras_ListsCamerasAndFormats
               - CamerasCommand_Run_FractionalFrameRate_FormatsWithoutTrailingZeros
+
+          - id: AgentVisionTool-CamerasCommand-Grouped
+            title: >-
+              The CamerasCommand class shall print a camera that several backends report once, under one index, naming
+              its backends with the preferred one first, and shall not print the entries that the library hides.
+            justification: |
+              A person or an AI agent types the index it reads. Printing a webcam once for each backend would show the
+              same camera several times and shift every later index. The backends line says which backends report the
+              camera, without turning each into a camera.
+            tests:
+              - CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends
+
+          - id: AgentVisionTool-CamerasCommand-AllBackends
+            title: >-
+              The CamerasCommand class shall, when the `--all-backends` option is given, print every backend entry that
+              the library reports with its identifier, backend, description, formats, and the camera it belongs to, or
+              a note that the entry is not listed, and shall print a message and succeed when there is none.
+            justification: |
+              The grouping is a decision of the library, and a user who doubts it needs the evidence: every entry that
+              each backend reports, which camera it was merged into, and the entries that are not listed at all. An
+              empty answer is as ordinary here as in the normal list.
+            tests:
+              - CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne
+              - CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds
+              - CamerasCommand_Run_AllBackendsSourceChangesBetweenReads_UsesOneSnapshot
 
           - id: AgentVisionTool-CamerasCommand-NoCameras
             title: >-
@@ -42,3 +70,14 @@ sections:
             tests:
               - CamerasCommand_Run_SilentContext_WritesNothingToConsole
               - CamerasCommand_Run_LogFile_ReceivesOutput
+
+          - id: AgentVisionTool-CamerasCommand-Json
+            title: >-
+              The CamerasCommand shall write with `--json` the cameras with their index, name, identifier, formats, and
+              backends, and with `--all-backends` also the formats of every backend and the entries that cannot be
+              opened.
+            justification: |
+              The index is what a program passes back to choose a camera, and the backends show why a camera is
+              listed as it is.
+            tests:
+              - CamerasCommand_Run_Json_ListsCamerasWithIndexNameBackendsAndFormats
