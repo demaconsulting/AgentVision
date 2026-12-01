@@ -213,6 +213,32 @@ public class GridOverlayTests
     }
 
     /// <summary>
+    ///     Test that on a large picture, where the strokes are wider, every changed pixel is still near a cell boundary or
+    ///     inside the label corner of a cell, so the wider lines change nothing elsewhere.
+    /// </summary>
+    [Fact]
+    public void GridOverlay_Draw_LargeFrame_RealCanvasNet_ChangesOnlyWideLineAndLabelPixels()
+    {
+        // Arrange: a 1280x960 frame with the default grid: cells of 160x160 pixels, and strokes 2.4 times as wide as at 400
+        using var frame = ImagePixels.Solid(1280, 960, 128);
+        using var before = ImagePixels.Read(frame);
+
+        // Act: draw the grid and find every changed pixel
+        using var drawn = DrawWholeFrame(frame);
+        using var after = ImagePixels.Read(drawn);
+        var changed = ImagePixels.Differences(before, after);
+
+        // Assert: the lines are wider than on the small picture (a pixel three away from a boundary changes), and every
+        // changed pixel is within the stroke width of a boundary or inside the label corner (the top-left 120x80 pixels)
+        Assert.Contains(changed, pixel => pixel.Y == 300 && Math.Abs(pixel.X - 320) == 3);
+        Assert.All(changed, pixel => Assert.True(
+            Math.Abs(pixel.X - (Math.Round(pixel.X / 160.0) * 160)) <= 5
+            || Math.Abs(pixel.Y - (Math.Round(pixel.Y / 160.0) * 160)) <= 5
+            || ((pixel.X % 160) < 120 && (pixel.Y % 160) < 80),
+            $"Pixel {pixel} is neither near a boundary nor in a label."));
+    }
+
+    /// <summary>
     ///     Test that a cell label is drawn at the top-left of the cell, and that it has a light fill and a dark
     ///     outline so that it can be read on any background.
     /// </summary>

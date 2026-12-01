@@ -449,13 +449,21 @@ public class DaemonServerTests
         using var folder = new TempDirectory();
         var endpoint = TestDaemon.NewEndpoint(folder);
         var calls = 0;
+        using var thirdWait = new ManualResetEventSlim(false);
         var log = new ConcurrentQueue<string>();
         var options = new DaemonServerOptions
         {
             AcceptRetryDelay = TimeSpan.FromMilliseconds(1),
-            ConnectionWaiter = (pipe, token) => Interlocked.Increment(ref calls) <= 2
-                ? throw new UnauthorizedAccessException("accept denied today")
-                : pipe.WaitForConnectionAsync(token)
+            ConnectionWaiter = (pipe, token) =>
+            {
+                if (Interlocked.Increment(ref calls) <= 2)
+                {
+                    throw new UnauthorizedAccessException("accept denied today");
+                }
+
+                thirdWait.Set();
+                return pipe.WaitForConnectionAsync(token);
+            }
         };
         var server = new DaemonServer(TestCameras.StreamingSource(), endpoint, options, log.Enqueue);
         using var cancel = new CancellationTokenSource();
@@ -463,7 +471,9 @@ public class DaemonServerTests
 
         try
         {
-            // Act: ping the daemon, which only answers once the third accept waits for real
+            // Act: wait until the third wait is on a live pipe (a client that connected to a pipe that is about to be
+            // disposed after a denial would fail for a reason that is not under test), then ping the daemon
+            Assert.True(thirdWait.Wait(Patience, TestContext.Current.CancellationToken));
             var ping = new DaemonClient(endpoint).Ping();
 
             // Assert: it answers, the denial was logged, and the daemon did not end

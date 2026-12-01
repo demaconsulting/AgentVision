@@ -135,9 +135,11 @@ public sealed class CameraOpener
     ///     </para>
     ///     <para>
     ///         <b>Recommendation on Windows:</b> use the DirectShow entry. A name already selects it, so the same
-    ///         name means the same entry in every call and every process, and a program that keeps cameras hot per
-    ///         entry (the daemon does) never holds one physical camera through two entries by mixing a name with the
-    ///         index of another entry. The Media Foundation entry opens as well and is chosen by its index or
+    ///         name means the same entry in every call and every process. One physical camera can appear under several
+    ///         backend entries, and the index and the identifier can select another entry of it, so a program that keeps
+    ///         cameras hot per entry (the daemon does) can hold one physical camera through two entries when it mixes
+    ///         names with indexes or identifiers; staying with one form of selector avoids that. The Media Foundation
+    ///         entry opens as well and is chosen by its index or
     ///         identifier, for example when a format is offered only there; the Video for Windows entry (often named
     ///         <c>Default</c>) cannot be opened.
     ///     </para>

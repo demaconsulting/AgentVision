@@ -78,6 +78,27 @@ public class CaptureSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a name that several cameras of one backend share is refused with guidance, and that no camera is
+    ///     opened for it.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened()
+    {
+        // Arrange: two cameras of one backend with the same name
+        var source = new FakeCameraSource(
+        [
+            TestCameras.Camera("Fake:a", "Twin"),
+            TestCameras.Camera("Fake:b", "Twin")
+        ]);
+        var opener = new CameraOpener(source);
+
+        // Act / Assert: the name is refused and says to use the index or the identifier; nothing was opened
+        var exception = Assert.Throws<ArgumentException>(() => opener.Open("Twin", TestCameras.QuickOptions()));
+        Assert.Contains("index or the identifier", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(source.Devices);
+    }
+
+    /// <summary>
     ///     Test that a requested format and the default are passed to the source.
     /// </summary>
     [Fact]
@@ -104,6 +125,24 @@ public class CaptureSubsystemTests
         // Assert: the request got HD, the default got the highest resolution (full HD)
         Assert.Equal(new CameraFormat(1280, 720, "JPEG", 30), source.Devices[0].Format);
         Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), source.Devices[1].Format);
+    }
+
+    /// <summary>
+    ///     Test that options that make no sense are refused before any camera is touched.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_FormatSelection_InvalidOptions_RefusedBeforeAnyCameraIsOpened()
+    {
+        // Arrange: a source with one camera
+        var source = TestCameras.Source();
+        var opener = new CameraOpener(source);
+
+        // Act / Assert: a zero width, a negative frame rate, and a negative warm-up are all refused, and the source was
+        // not asked to open anything
+        Assert.Throws<ArgumentOutOfRangeException>(() => opener.Open("0", new CameraOpenOptions { Width = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => opener.Open("0", new CameraOpenOptions { FramesPerSecond = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => opener.Open("0", new CameraOpenOptions { WarmUp = TimeSpan.FromSeconds(-1) }));
+        Assert.Empty(source.Devices);
     }
 
     /// <summary>
@@ -258,6 +297,57 @@ public class CaptureSubsystemTests
         using var saved = CameraImage.Decode(File.ReadAllBytes(path));
         Assert.Equal((32, 24), (saved.Width, saved.Height));
         Assert.Equal((32, 24), (result.Width, result.Height));
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap closes the camera when a step after the open fails, and that it saves nothing.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_StepFails_ClosesCameraAndSavesNothing()
+    {
+        // Arrange: a camera that delivers frames that cannot be decoded, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.StreamingSource();
+        source.FrameFactory = index => SyntheticFrames.OpaqueFrame(index);
+        var path = folder.File("failed.png");
+        var request = new SnapRequest("0", path) { Options = TestCameras.QuickOptions() };
+
+        // Act / Assert: the frame is damaged, so the snap fails; the camera was opened and is closed again
+        Assert.Throws<InvalidDataException>(() => new CameraSnapper(source).Snap(request));
+        Assert.Single(source.Devices);
+        Assert.True(source.LastDevice.IsDisposed);
+        Assert.False(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap draws the grid on the picture after the region and the scale: the grid lines are at
+    ///     the cell boundaries of the scaled region, and nothing else of the picture changes.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_Grid_IsDrawnOnTheSavedPicture()
+    {
+        // Arrange: a camera that delivers a gray 64x48 picture, the whole frame with a 2x2 grid
+        using var folder = new TempDirectory();
+        var source = TestCameras.StreamingSource(128);
+        var output = new ImageOutputOptions { ShowGrid = true, Grid = new ImageGrid(2, 2) };
+        var withGrid = new SnapRequest("0", folder.File("grid.png")) { Output = output, Options = TestCameras.QuickOptions() };
+        var plain = withGrid with { OutputPath = folder.File("plain.png"), Output = ImageOutputOptions.None };
+
+        // Act: take both pictures
+        new CameraSnapper(source).Snap(withGrid);
+        new CameraSnapper(source).Snap(plain);
+        using var gridImage = CameraImage.Decode(File.ReadAllBytes(withGrid.OutputPath));
+        using var plainImage = CameraImage.Decode(File.ReadAllBytes(plain.OutputPath));
+        using var gridPixels = ImagePixels.Read(gridImage);
+        using var plainPixels = ImagePixels.Read(plainImage);
+        var differences = ImagePixels.Differences(plainPixels, gridPixels);
+
+        // Assert: the pictures have the same size, the cell boundary (x=32 and y=24) is drawn along its whole length
+        // inside the picture, and the border is as it was
+        Assert.Equal((plainImage.Width, plainImage.Height), (gridImage.Width, gridImage.Height));
+        Assert.Contains(differences, difference => difference.X == 32 && difference.Y == 10);
+        Assert.Contains(differences, difference => difference.X == 10 && difference.Y == 24);
+        Assert.DoesNotContain(differences, difference => difference.X == 0 || difference.Y == 0 || difference.X == 63 || difference.Y == 47);
     }
 
     /// <summary>

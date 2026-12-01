@@ -289,7 +289,7 @@ public class DaemonProtocolTests
         }
 
         // Names are read without regard to case, but a list of names is not a name
-        Assert.Equal(DaemonErrorKind.CameraNotFound, new DaemonError("CAMERANOTFOUND", "m").ErrorKind);
+        Assert.Equal(DaemonErrorKind.CameraNotFound, new DaemonError("CameraNotFound".ToUpperInvariant(), "m").ErrorKind);
         Assert.Equal(DaemonErrorKind.Internal, new DaemonError("cameraNotFound,internal", "m").ErrorKind);
         Assert.Equal(DaemonErrorKind.Internal, new DaemonError("", "m").ErrorKind);
     }
