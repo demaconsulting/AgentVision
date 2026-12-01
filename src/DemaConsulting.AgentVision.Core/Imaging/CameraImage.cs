@@ -83,6 +83,11 @@ public sealed class CameraImage : IDisposable
     ///     Thrown when the bytes are not a supported image or are damaged (for example a frame cut short). A
     ///     JPEG that lacks Huffman tables, as many webcams send, is repaired and decodes normally.
     /// </exception>
+    /// <remarks>
+    ///     This is the way to load a picture that did not come from a <see cref="Capture.CameraFrame"/>, for example
+    ///     the file that a daemon wrote for <c>DaemonClient.Snap</c>, so that it can be cropped, scaled, or given a
+    ///     grid. Decoding costs time in proportion to the pixel count: see <see cref="Capture.CameraFrame.ToImage"/>.
+    /// </remarks>
     public static CameraImage Decode(ReadOnlyMemory<byte> encoded) => new(FrameDecoder.Decode(encoded));
 
     /// <summary>
@@ -98,10 +103,10 @@ public sealed class CameraImage : IDisposable
     ///     (any letter case); otherwise <see langword="false"/>.
     /// </returns>
     /// <remarks>
-    ///     Applications use the method to reject an output path before they spend time on capturing a picture
-    ///     that could not be saved.
+    ///     <see cref="CameraImage.Save(string)"/> and the snapper validate the extension themselves and report an
+    ///     unsupported one with an exception before a picture is taken.
     /// </remarks>
-    public static bool TryGetFormat(string? path, out ImageFileFormat format)
+    internal static bool TryGetFormat(string? path, out ImageFileFormat format)
     {
         // A missing or extension-less path has no format
         var extension = string.IsNullOrEmpty(path) ? string.Empty : Path.GetExtension(path);

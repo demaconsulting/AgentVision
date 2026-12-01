@@ -495,9 +495,24 @@ The daemon is a local service of your account and is built to refuse everybody e
 
 ## Using the Library
 
-The `DemaConsulting.AgentVision.Core` library lists the same cameras to any .NET application. `CameraEnumerator`
-returns plain values, `CameraInfo` for each camera and `CameraFormat` for each format, and no type of the capture
-library appears in its public API:
+The `DemaConsulting.AgentVision.Core` library gives any .NET application what the tool gives a command line. Its public
+API is in five namespaces, and `DemaConsulting.AgentVision.Core.Capture` is the natural entry point:
+
+| Namespace | Use it to |
+| --- | --- |
+| `Cameras` | List the cameras and their formats (`CameraEnumerator`); `ICameraSource` is the seam for your cameras |
+| `Capture` | Open a camera, keep it hot, take snapshots (`CameraOpener`, `CameraSession`); `CameraSnapper` takes one |
+| `Imaging` | Turn a frame into a picture: region, scale, grid, and save (`CameraImage`, `ImageOutputOptions`) |
+| `Daemon` | Use a running daemon from another process (`DaemonClient`), host one (`DaemonServer`), name one |
+| `Daemon.Protocol` | Read the answers of the daemon client and react to the kind of a failure (`DaemonErrorKind`) |
+
+Every namespace is documented with when to use it, how it is used from several threads, what to dispose, and a
+getting-started example, which the generated API reference shows on the page of the namespace. The wire format of the
+daemon (the JSON lines and their request and response records) is not public; `DaemonClient.ProtocolVersion` is the
+version number that a program can compare with the version of a running daemon.
+
+`CameraEnumerator` returns plain values, `CameraInfo` for each camera and `CameraFormat` for each format, and no type of
+the capture library appears in the public API:
 
 ```csharp
 using DemaConsulting.AgentVision.Core.Cameras;
@@ -557,7 +572,7 @@ using DemaConsulting.AgentVision.Core.Capture;
 
 var opener = new CameraOpener();
 
-// "0" is the index that the camera listing shows; an identifier or a name works too
+// "0" is the index in the list that CameraEnumerator.Enumerate returns; an identifier or a name works too
 using var session = opener.Open("0");
 
 // The first snapshot waits for the warm-up (one second by default); later snapshots return at once
@@ -568,15 +583,26 @@ using var image = frame.ToImage();
 image.Save("desk.png");
 ```
 
-`Open` accepts the index of the camera as `agentvision cameras` lists it (a number), the identifier of the camera (the
+`Open` accepts the index of the camera in the list that `CameraEnumerator.Enumerate` returns (the number that the
+`agentvision cameras` command prints for the same list), the identifier of the camera (the
 stable form), or the name of the camera (letter case does not matter). A number is always an index. When Windows
 reports one camera through several backends under one name, the first backend of the list is used, and two cameras of
 one backend that share a name must be told apart by index or identifier.
 
 A `CameraFrame` is immutable and stays valid after the session is disposed. `Sequence` is the frame number, so two
-snapshots with the same number are the same frame; `Age` says how long ago the frame arrived; and `ToImage()` decodes
-it (tens of milliseconds for a full-HD picture) on the thread that calls it, so a service can forward the
-`EncodedData` bytes without decoding them at all.
+snapshots with the same number are the same frame, and `ToImage()` decodes it on the thread that calls it, so a service
+can forward the `EncodedData` bytes without decoding them at all. A camera that streams JPEG or PNG delivers its frames
+as the device encoded them, and every other pixel format (such as `YUYV` or `NV12`) arrives converted to an
+uncompressed 24-bit BMP, which is much larger; `session.Format.PixelFormat` names the camera format.
+
+Decoding costs time that grows with the pixel count: measured on a laptop, about 160 ms for a 720p JPEG, about 350 ms
+for 1080p, and about 1.1 seconds for 4K. The decode happens after the snapshot, so it adds to the `Age` of the frame,
+which keeps growing for as long as your code holds the frame: read `Age` right after `Snapshot()` to judge how fresh the
+frame is, and do not read it after decoding or saving.
+
+The capture settings of `CameraOpenOptions` (`Width`, `Height`, and `FramesPerSecond`) and the warm-up are read when the
+camera is opened. They cannot change on an open session: to capture in another format, dispose the session and open the
+camera again.
 
 ### Cropping, Scaling, and Saving
 

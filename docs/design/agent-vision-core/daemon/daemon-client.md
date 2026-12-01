@@ -4,15 +4,18 @@
 
 #### Purpose
 
-`DaemonClient` turns the protocol into method calls, so that every consumer, including the command-line tool, gets the
-same behavior: a missing daemon is reported at once, every wait is bounded, the protocol version is checked, and every
-failure is a documented exception with a message for a person. It is the library's way to reach a daemon from another
-process.
+`DaemonClient` turns the protocol into method calls, so that every consumer, such as a program or an agent host, gets
+the same behavior: a missing daemon is reported at once, every wait is bounded, the protocol version is checked, and
+every failure is a documented exception with a message for a person. It is the library's way to reach a daemon from
+another process.
 
 #### Data Model
 
+- **ProtocolVersion** (public const, `DaemonProtocol.ProtocolVersion`): the version that the client speaks, published
+  so that a consumer can compare it with the version of a daemon without access to the internal wire types.
 - **endpoint** (`DaemonEndpoint`) and **options** (`DaemonClientOptions`): the daemon to ask and the limits.
-- **DaemonClientOptions** (record): `ConnectTimeout` (5 s), `ResponseTimeout` (10 s, for `ping` and `status`), and
+- **DaemonClientOptions** (record, with an explicit documented constructor): `ConnectTimeout` (5 s), `ResponseTimeout`
+  (10 s, for `ping` and `status`), and
   `LongResponseTimeout` (120 s, for `open`, `close`, `snap`, and `shutdown`, because a cold open takes about seven
   seconds and can take longer). `Probe` is a static option set with a 1 s connect and a 2 s answer limit, for asking
   "does a daemon answer" where a stale endpoint must not be waited for.

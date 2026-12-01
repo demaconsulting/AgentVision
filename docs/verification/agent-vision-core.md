@@ -10,8 +10,11 @@ System-level verification combines two kinds of evidence:
   documentation, and the publisher, license, README, and icon metadata. This is the evidence for the NuGet package
   requirement, because it inspects the artifact that is actually published.
 - **Assembly inspection**: tests in `AgentVisionCoreTests.cs` load the compiled `DemaConsulting.AgentVision.Core`
-  assembly by name and inspect its identity, metadata, target framework, and referenced assemblies through
-  reflection.
+  assembly by name and inspect its identity, metadata, target framework, referenced assemblies, public surface, and the
+  XML documentation file that the build writes next to it, through reflection and an XML reader.
+- **Example execution**: `NamespaceExampleTests.cs` holds a line-for-line copy of every getting-started example of the
+  namespace documentation and runs it against fake cameras and an in-process daemon, so that an example that no longer
+  compiles or no longer does what it says fails the build.
 
 The library has four subsystems, **Cameras**, **Capture**, **Imaging**, and **Daemon**, verified in their own documents
 (see *Cameras Verification*, *Capture Verification*, *Imaging Verification*, and *Daemon Verification*), and the system
@@ -49,6 +52,11 @@ after another.
 - A custom source is listed through the public API, no camera gives an empty list, and enumeration with the default
   source completes with or without a camera.
 - No FlashCap and no CanvasNet type appears in a public signature of the library.
+- The wire plumbing (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonFractionRegion`) and the
+  implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, `ImageGrid.ColumnEdge` and
+  `RowEdge`) are not public, and `Capture` declares more public types than any other namespace.
+- Every namespace has a documented summary, remarks, and example, every constructible public type documents its
+  constructor, no documentation refers to the command line, and every example runs.
 - A hot camera serves its newest frame to repeated snapshots, opens by index, identifier, and name, opens the requested
   or the default format, discards the warm-up frames, keeps two cameras independent, serves concurrent snapshots, and
   stops its device when it is closed.
@@ -106,6 +114,52 @@ by `AgentVisionCore_Assembly_Loaded_PublicApiExposesNoFlashCapTypes`.
 **AgentVisionCore_Assembly_Loaded_PublicApiExposesNoCanvasNetTypes**: Every type in a public signature of the library is
 checked, and none belongs to CanvasNet; a guard like the one for FlashCap, not linked to a requirement. This scenario is
 tested by `AgentVisionCore_Assembly_Loaded_PublicApiExposesNoCanvasNetTypes`.
+
+**AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing**: The five wire types exist in the assembly but are
+not exported, the helper members `TryGetFormat`, `MaxDuration`, `ColumnEdge`, and `RowEdge` are not public, and
+`DaemonClient.ProtocolVersion` is. This scenario is tested by
+`AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing`.
+
+**AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes**: The exported types are in exactly the five
+documented namespaces, and `Capture` has strictly more types than each of the others, which is the rule by which the
+API reference picks its start page. This scenario is tested by
+`AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes`.
+
+**AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample**: The XML documentation file next to the assembly
+holds a `NamespaceDoc` entry for each of the five namespaces, and each has a summary, remarks, and example code with
+text. This scenario is tested by `AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample`.
+
+**AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor**: Every exported type with a public or
+protected constructor has a constructor entry with a summary in the XML documentation, which includes the records whose
+constructor would otherwise be implicit. This scenario is tested by
+`AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor`.
+
+**AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine**: The text of the XML documentation file contains neither the
+command of the tool (`agentvision` followed by a space), nor the words command line and command-line, nor CLI. This
+scenario is tested by `AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine`.
+
+**NamespaceExample_Cameras_OneCamera_ListsItAndChoosesIt** and **NamespaceExample_Cameras_NoCamera_SaysSo**: The
+example of the `Cameras` namespace lists a one-camera source with its index and largest format and names the camera to
+open, and says that nothing can be captured for an empty source. Each scenario is tested by the test of the same name.
+
+**NamespaceExample_Capture_StreamingCamera_SavesTheFrameAndReleasesTheCamera**,
+**NamespaceExample_Capture_MissingOrBusyCamera_ReportsTheFailure**, and
+**NamespaceExample_CaptureSnapper_StreamingCamera_SavesOnePicture**: The examples of the `Capture` namespace save a
+frame and stop the device, report a missing camera and a camera that cannot be opened, and take one picture. Each
+scenario is tested by the test of the same name.
+
+**NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail**: The example of the `Imaging` namespace saves
+the glance (the whole 320x240 frame with the grid) and the focus (cells `C3:D4`, 80x80 pixels at full resolution). This
+scenario is tested by `NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail`.
+
+**NamespaceExample_Daemon_RunningDaemon_OpensSnapsAndCloses**,
+**NamespaceExample_Daemon_NoDaemonOrBrokenCamera_ReportsTheFailure**,
+**NamespaceExample_DaemonProtocol_SnapAndUnknownCamera_ReadsAnswerAndReactsToKind**, and
+**NamespaceExample_DaemonHosting_Compiled_TakesTheCancellationToken**: The examples of the `Daemon` and
+`Daemon.Protocol` namespaces open, snap, and close through a running in-process daemon, report that no daemon runs and
+that a camera cannot be opened, read the answer of a snap and react to the kind of a failure, and the hosting example
+compiles with the shape that the documentation shows (it is not run, because it would serve the daemon of the user who
+runs the tests). Each scenario is tested by the test of the same name.
 
 **AgentVisionCore_Capture_FakeCamera_Snapshot_ReturnsLatestFrameImmediately**: An open camera delivers a dark and then a
 bright frame; two snapshots are the newest frame, and it decodes to the delivered size. This scenario is tested by

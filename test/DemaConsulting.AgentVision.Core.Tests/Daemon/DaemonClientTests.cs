@@ -39,6 +39,26 @@ public class DaemonClientTests
     private const int OtherVersion = 1;
 
     /// <summary>
+    ///     Test that the protocol version that the client publishes is the one that its requests carry and that a
+    ///     real daemon reports, so a program can compare the two to explain a mismatch.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon()
+    {
+        // Arrange: a running daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: ask the daemon for its version
+        var ping = daemon.Client.Ping();
+
+        // Assert: the constant is the wire version 2 and equals the version of the protocol and the daemon
+        Assert.Equal(2, DaemonClient.ProtocolVersion);
+        Assert.Equal(DaemonProtocol.ProtocolVersion, DaemonClient.ProtocolVersion);
+        Assert.Equal(DaemonClient.ProtocolVersion, ping.ProtocolVersion);
+    }
+
+    /// <summary>
     ///     Test that a client reports a missing daemon at once, from the lock file, without trying to connect.
     /// </summary>
     [Fact]

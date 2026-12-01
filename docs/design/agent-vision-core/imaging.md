@@ -8,7 +8,9 @@ The `Imaging` subsystem turns the bytes of a camera frame into a picture that ca
 grid, and saved. It separates three responsibilities: *decoding*, which deals with what cameras really send (and which
 depends on the CanvasNet OTS library), *the picture*, the library's own image type with the operations that applications
 use, and *the output description*, which says which part of the frame to keep, how small to make it, and whether to draw
-the grid (the part that an agent uses to take a quick look first and a closer look afterwards). The subsystem contains
+the grid (the part that an agent uses to take a quick look first and a closer look afterwards). The namespace is
+documented by the internal `NamespaceDoc` class (`NamespaceDoc.cs`), which also states the size rule (full resolution
+unless scaled, grid over the full frame). The subsystem contains
 five units:
 
 - `FrameDecoder` (internal) decodes JPEG, PNG, and BMP frames to pixels, and repairs the defects of camera frames.

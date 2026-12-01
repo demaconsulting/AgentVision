@@ -6,8 +6,10 @@
 
 The `Capture` subsystem keeps cameras open ("hot") and hands out their newest frame with almost no delay. It is the
 capability that the product exists for: opening a camera takes a second or more, so a long-running application opens
-each camera once and then reads frames from memory, from any thread, as often as it wishes. It separates four
-responsibilities so that each can be tested without a camera:
+each camera once and then reads frames from memory, from any thread, as often as it wishes. It is the natural entry
+point of the public API: its namespace declares the most public types and is documented by the internal `NamespaceDoc`
+class (`NamespaceDoc.cs`) with the open, keep hot, snapshot, and dispose flow and the exceptions to catch. It separates
+four responsibilities so that each can be tested without a camera:
 
 - `CameraSelector` decides *which* camera and *which* format a request means (pure functions).
 - `CameraOpener` opens a camera: it checks the options, asks the selector, starts the device through an

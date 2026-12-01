@@ -6,13 +6,17 @@
 
 `DaemonProtocol` defines what a client and the daemon say to each other and how it is written on a stream: one JSON
 object per line, with a version, a command, and flat options. It exists so that the format is in one place, can be
-tested without a pipe, and can be spoken by any program. It also owns the request, response, and error records of the
-protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRunningException`,
+tested without a pipe, and can be spoken by any program. The wire format is internal to the library: the type and its
+request, response, error, and fraction-region records are `internal`, and the version is published to consumers as
+`DaemonClient.ProtocolVersion`. It also owns the public answer records and error kinds that the client returns (in
+`DaemonResults.cs`, in the child namespace `Daemon.Protocol`, so that they do not bury the entry points of the
+`Daemon` namespace), and the exception types of the daemon (`DaemonException`, `DaemonNotRunningException`,
 `DaemonProtocolException`, and `DaemonRequestException`), which are the failure vocabulary of the whole subsystem.
 
 #### Data Model
 
-- **ProtocolVersion** (const, 2) and **MaxLineBytes** (const, 65536).
+- **ProtocolVersion** (const, 2; the public mirror is `DaemonClient.ProtocolVersion`) and **MaxLineBytes** (const,
+  65536).
 - **Commands** (consts): `ping`, `status`, `open`, `close`, `snap`, `shutdown`.
 - **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, the region of a
   snap in one of three alternative forms (`Crop` as `CropRectangle?` in pixels, `Region` as `DaemonFractionRegion?` in

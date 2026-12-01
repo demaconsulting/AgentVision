@@ -913,10 +913,9 @@ public class SnapCommandTests
         // Arrange: a daemon that records the request and answers with a snap result
         using var folder = new TempFolder();
         var endpoint = folder.NewEndpoint();
-        var answer = DaemonProtocol.Serialize(new DaemonResponse
-        {
-            Ok = true,
-            Snap = new DaemonSnapResult(
+        var answer = WireJson.Success(
+            "snap",
+            new DaemonSnapResult(
                 "unused",
                 10,
                 8,
@@ -924,8 +923,7 @@ public class SnapCommandTests
                 16,
                 new CropRectangle(2, 4, 10, 8),
                 new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
-                false)
-        });
+                false));
         string? received = null;
         using var scripted = new ScriptedDaemon(endpoint, answer, line => received = line);
 
@@ -935,7 +933,7 @@ public class SnapCommandTests
         // Assert: the request carries the absolute path, and the line shows what the user typed
         Assert.Equal(0, result.ExitCode);
         Assert.NotNull(received);
-        var output = DaemonProtocol.ParseRequest(received).Output;
+        var output = WireJson.Output(received);
         Assert.NotNull(output);
         Assert.True(Path.IsPathFullyQualified(output));
         Assert.Equal(Path.GetFullPath(Path.Combine("sub", "rel.png")), output);
@@ -989,12 +987,7 @@ public class SnapCommandTests
         // Arrange: a daemon that answers every request with a protocol version error, as a version 1 daemon would
         using var folder = new TempFolder();
         var endpoint = folder.NewEndpoint();
-        var answer = DaemonProtocol.Serialize(new DaemonResponse
-        {
-            Version = 1,
-            Ok = false,
-            Error = DaemonError.Create(DaemonErrorKind.ProtocolVersion, "other version")
-        });
+        var answer = WireJson.Failure(DaemonErrorKind.ProtocolVersion, "other version", version: 1);
         using var scripted = new ScriptedDaemon(endpoint, answer);
         var local = CreateSource();
 

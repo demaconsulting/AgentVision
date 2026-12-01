@@ -69,6 +69,7 @@ reviews:
       - "docs/verification/introduction.md"
       - "docs/verification/agent-vision-core.md"
       - "test/**/AgentVisionCoreTests.cs"
+      - "test/**/Documentation/NamespaceExampleTests.cs"
 
   - id: AgentVisionCore-Design
     title: Review that AgentVisionCore Design is Consistent and Complete
@@ -109,6 +110,7 @@ reviews:
       - "docs/reqstream/agent-vision-core/cameras.yaml"
       - "docs/design/agent-vision-core/cameras.md"
       - "docs/verification/agent-vision-core/cameras.md"
+      - "src/DemaConsulting.AgentVision.Core/Cameras/NamespaceDoc.cs"
       - "test/**/Cameras/CamerasSubsystemTests.cs"
 
   - id: AgentVisionCore-Cameras-CameraEnumerator
@@ -167,6 +169,7 @@ reviews:
       - "docs/reqstream/agent-vision-core/capture.yaml"
       - "docs/design/agent-vision-core/capture.md"
       - "docs/verification/agent-vision-core/capture.md"
+      - "src/DemaConsulting.AgentVision.Core/Capture/NamespaceDoc.cs"
       - "test/**/Capture/CaptureSubsystemTests.cs"
       - "test/**/Hardware/CameraHardwareSmokeTests.cs"
 
@@ -239,6 +242,8 @@ reviews:
       - "docs/reqstream/agent-vision-core/daemon.yaml"
       - "docs/design/agent-vision-core/daemon.md"
       - "docs/verification/agent-vision-core/daemon.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/NamespaceDoc.cs"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/ProtocolNamespaceDoc.cs"
       - "test/**/Daemon/DaemonSubsystemTests.cs"
       - "test/**/Hardware/DaemonHardwareSmokeTests.cs"
 
@@ -338,6 +343,7 @@ reviews:
       - "docs/reqstream/agent-vision-core/imaging.yaml"
       - "docs/design/agent-vision-core/imaging.md"
       - "docs/verification/agent-vision-core/imaging.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/NamespaceDoc.cs"
       - "test/**/Imaging/ImagingSubsystemTests.cs"
 
   - id: AgentVisionCore-Imaging-FrameDecoder

@@ -349,3 +349,45 @@ sections:
           - AgentVisionCore-Daemon-StaleEndpoint
         tests:
           - AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts
+
+      - id: AgentVisionCore-System-PublicApi
+        title: >-
+          The library shall expose only the types and members that a consumer can use, shall keep the wire format of
+          the daemon and other implementation helpers internal, and shall group its public types in namespaces so that
+          the Capture namespace, the natural entry point, declares the most of them.
+        tags: [system]
+        justification: |
+          A consumer, and an agent that reads the generated API reference, finds the right type faster when the
+          public surface holds only what can be used and the reference starts at the namespace that opens, keeps, and
+          reads cameras. The wire format is plumbing that has to be free to change, and the answers that a client
+          returns live in their own namespace so that they do not bury the entry point.
+        tests:
+          - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing
+          - AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes
+          - DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon
+
+      - id: AgentVisionCore-System-ApiDocumentation
+        title: >-
+          The library shall document every public namespace with a summary, remarks that say when to use it and how it
+          is used from several threads and disposed, and a getting-started example that compiles and runs, shall
+          document every public constructor, and shall not refer to the command line in its documentation.
+        tags: [system]
+        justification: |
+          The generated API reference is the first thing that a consumer reads, and its namespace pages must answer
+          what the namespace is for, when to choose it, and what to dispose without reading the source. Examples that
+          are compiled and run in the test suite cannot rot, and a library that is used by programs without a console
+          must not send its readers to a tool that they do not have.
+        tests:
+          - AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample
+          - AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor
+          - AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine
+          - NamespaceExample_Cameras_OneCamera_ListsItAndChoosesIt
+          - NamespaceExample_Cameras_NoCamera_SaysSo
+          - NamespaceExample_Capture_StreamingCamera_SavesTheFrameAndReleasesTheCamera
+          - NamespaceExample_Capture_MissingOrBusyCamera_ReportsTheFailure
+          - NamespaceExample_CaptureSnapper_StreamingCamera_SavesOnePicture
+          - NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail
+          - NamespaceExample_Daemon_RunningDaemon_OpensSnapsAndCloses
+          - NamespaceExample_Daemon_NoDaemonOrBrokenCamera_ReportsTheFailure
+          - NamespaceExample_DaemonProtocol_SnapAndUnknownCamera_ReadsAnswerAndReactsToKind
+          - NamespaceExample_DaemonHosting_Compiled_TakesTheCancellationToken

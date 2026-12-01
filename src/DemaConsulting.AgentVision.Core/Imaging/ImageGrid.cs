@@ -327,7 +327,7 @@ public readonly record struct ImageGrid
     /// <param name="frameWidth">The width of the full frame in pixels.</param>
     /// <returns>The column of pixels at which the edge lies: <c>floor(index * frameWidth / Columns)</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the index is outside 0 to <see cref="Columns"/>.</exception>
-    public int ColumnEdge(int index, int frameWidth)
+    internal int ColumnEdge(int index, int frameWidth)
     {
         EnsureValid();
         if (index < 0 || index > Columns)
@@ -345,7 +345,7 @@ public readonly record struct ImageGrid
     /// <param name="frameHeight">The height of the full frame in pixels.</param>
     /// <returns>The row of pixels at which the edge lies: <c>floor(index * frameHeight / Rows)</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the index is outside 0 to <see cref="Rows"/>.</exception>
-    public int RowEdge(int index, int frameHeight)
+    internal int RowEdge(int index, int frameHeight)
     {
         EnsureValid();
         if (index < 0 || index > Rows)

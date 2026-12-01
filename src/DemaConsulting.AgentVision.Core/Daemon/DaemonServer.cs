@@ -43,6 +43,17 @@ public enum DaemonRunOutcome
 public sealed record DaemonServerOptions
 {
     /// <summary>
+    ///     Initializes a new instance of the <see cref="DaemonServerOptions"/> class with the default timing limits.
+    /// </summary>
+    /// <remarks>
+    ///     Set only the limits to change with an object initializer; every limit has a default.
+    /// </remarks>
+    public DaemonServerOptions()
+    {
+        // The defaults are set on the properties.
+    }
+
+    /// <summary>
     ///     Gets how long a client may take to send its request line after it connected. A client that connects
     ///     and sends nothing is dropped after this time. The default is 10 seconds.
     /// </summary>
@@ -179,7 +190,8 @@ public sealed class DaemonServer
     /// <returns>The server; nothing runs before <see cref="RunAsync"/>.</returns>
     /// <exception cref="ArgumentException">Thrown when the default endpoint is used and the instance environment variable is invalid.</exception>
     /// <remarks>
-    ///     This is how a host of the daemon, such as the command-line tool, gets a server with the real cameras: the
+    ///     This is how a host of the daemon, such as a program that only starts it, gets a server with the real
+    ///     cameras: the
     ///     capture library that finds and opens them is an implementation detail of this library, so a host needs no
     ///     knowledge of it, as for <see cref="Capture.CameraSnapper"/>. It is a factory and not a constructor, so that it
     ///     can never be mistaken for the constructor that takes a source. No device is touched before a client asks for a

@@ -53,20 +53,31 @@ to carry camera logic of its own.
 
 - *Type*: .NET assembly.
 - *Role*: Provider.
-- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in four namespaces.
+- *Contract*: The assembly is named `DemaConsulting.AgentVision.Core`. Its public types are in five namespaces, 45 types
+  in all (Cameras 5, Capture 12, Imaging 10, Daemon 10, and Daemon.Protocol 8), and `Capture` declares the most of them,
+  so that the generated API reference, which starts at the namespace with the most types, starts at the natural entry
+  point. Each namespace is documented by an internal `NamespaceDoc` carrier class with a summary, remarks (when to use
+  it, thread safety, disposal), and a getting-started example that the test suite compiles and runs.
   `DemaConsulting.AgentVision.Core.Cameras`: `CameraEnumerator` lists the cameras, `CameraInfo` and `CameraFormat` are
-  the plain values it returns, `ICameraSource` is the seam through which an application supplies its own cameras, and
+  the plain values it returns, `ICameraSource` is the seam through which an application supplies its own cameras (and
+  through which tests, including those of the tool, run without hardware, which is why it stays public), and
   `EncodedFrame` is one frame as the bytes of an image file. `DemaConsulting.AgentVision.Core.Capture`: `CameraOpener`
   opens a camera, `CameraSession` is the open camera (`Snapshot` returns a `CameraFrame`, `Dispose` stops the camera,
   and `OpenedAt`, `FramesReceived`, and `LastFrameAge` report its statistics), `CameraOpenOptions` carries the requested
-  format, the warm-up, and the timeouts, `CameraSnapper` takes one picture (`SnapRequest` and `SnapResult`), and
-  `CameraException` with its four derived types reports failures.
+  format, the warm-up, and the timeouts (read when the camera is opened), `CameraSnapper` takes one picture
+  (`SnapRequest` and `SnapResult`), and `CameraException` with its four derived types reports failures.
   `DemaConsulting.AgentVision.Core.Imaging`: `CameraImage` (decode, crop, scale, grid, and save), `CropRectangle`, and
   `ImageFileFormat`, and the output description `ImageOutputOptions` with `ImageRegion`, `ImageScale`, `ImageGrid`,
-  `GridCell`, `GridCellRange`, and the result `RenderedImage`. `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer`
-  runs a daemon over an `ICameraSource`,
-  `DaemonClient` asks one, `DaemonEndpoint` names where a daemon lives, `DaemonProtocol` with its request, response, and
-  error records defines the wire protocol, and `DaemonException` with its three derived types reports failures.
+  `GridCell`, `GridCellRange`, and the result `RenderedImage`. `CameraImage.Decode` stays public because it is the only
+  way to load a picture that a daemon wrote, and `ImageRegion.Resolve` and `ImageScale.Resolve` stay public because they
+  are the only way to ask what an opaque region or scale selects for a frame size.
+  `DemaConsulting.AgentVision.Core.Daemon`: `DaemonServer` runs a daemon over an `ICameraSource`, `DaemonClient` asks
+  one (and publishes `ProtocolVersion`), `DaemonEndpoint` names where a daemon lives, and `DaemonException` with its
+  three derived types reports failures. `DemaConsulting.AgentVision.Core.Daemon.Protocol`: `DaemonErrorKind` and the
+  answer records of the client (`DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
+  `DaemonOpenResult`, `DaemonCloseResult`, and `DaemonSnapResult`). The wire format (`DaemonProtocol`, `DaemonRequest`,
+  `DaemonResponse`, `DaemonError`, and `DaemonFractionRegion`) and implementation helpers (`CameraImage.TryGetFormat`,
+  `CameraOpenOptions.MaxDuration`, and `ImageGrid.ColumnEdge` and `RowEdge`) are internal.
 - *Constraints*: The assembly never references the tool assembly, and no FlashCap or CanvasNet type appears in any
   public signature.
 
@@ -133,4 +144,7 @@ cancellation closes every camera and releases the lock. See *Daemon Design*.
   saving cost time that depends on the frame size and are done on the thread of the caller, never on the device thread.
 - Packaging: CanvasNet is a pre-release package, so the NuGet warning that a stable package must not depend on a
   pre-release one is suppressed in the library project, with the reason documented there, until CanvasNet is stable.
-- Documentation: every public member carries XML documentation, which the build treats as an error when missing.
+- Documentation: every public member carries XML documentation, which the build treats as an error when missing, and
+  every public constructor, including the one of a record, is written out and documented (so that the API reference has
+  no gap). The documentation of the library never refers to the command line: the library is used by programs that have
+  none.

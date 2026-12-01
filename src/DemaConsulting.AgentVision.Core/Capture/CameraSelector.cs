@@ -29,7 +29,8 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 /// <remarks>
 ///     <para>
 ///         The unit holds the policy that is easy to get wrong and tedious to test through hardware: how a user's
-///         words map to one camera (an index as <c>agentvision cameras</c> prints it, an identifier, or a name),
+///         words map to one camera (an index in the list that <c>CameraEnumerator.Enumerate</c> returns, an
+///         identifier, or a name),
 ///         and which of the formats a camera offers is the best match for a request. Both are pure functions of
 ///         their arguments, so every rule can be tested exactly.
 ///     </para>

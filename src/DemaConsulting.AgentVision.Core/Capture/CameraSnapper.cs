@@ -30,7 +30,8 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     The values are checked by <see cref="CameraSnapper.Snap"/> before any camera is touched.
 /// </remarks>
 /// <param name="Camera">
-///     The camera to use: its index as <c>agentvision cameras</c> lists it, its identifier, or its name.
+///     The camera to use: its index in the list that <c>CameraEnumerator.Enumerate</c> returns, its identifier, or
+///     its name.
 /// </param>
 /// <param name="OutputPath">
 ///     The file to write. The extension (<c>.png</c>, <c>.jpg</c>, <c>.jpeg</c>, or <c>.bmp</c>) chooses the format.
@@ -89,8 +90,8 @@ public sealed record SnapResult(
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The unit exists so that "take a picture" is one library call and the command-line tool stays a thin
-///         front-end. It is the cold path: every call pays the camera's start-up and warm-up time. Applications that
+///         The unit exists so that "take a picture" is one library call and a front-end stays thin. It is the cold
+///         path: every call pays the camera's start-up and warm-up time. Applications that
 ///         need many pictures use <see cref="CameraOpener"/> and keep the <see cref="CameraSession"/>.
 ///     </para>
 ///     <para>

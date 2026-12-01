@@ -97,7 +97,8 @@ public sealed class CameraOpener
     ///     Opens the camera that a selector names.
     /// </summary>
     /// <param name="camera">
-    ///     The index of the camera as <c>agentvision cameras</c> lists it (a number), the identifier of the camera,
+    ///     The index of the camera in the list that <see cref="CameraEnumerator.Enumerate"/> returns (a number), the
+    ///     identifier of the camera,
     ///     or its name (letter case does not matter). A purely numeric value is always an index.
     /// </param>
     /// <param name="options">The format request, warm-up, and timeouts; <see langword="null"/> for the defaults.</param>

@@ -34,62 +34,69 @@ namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
 public class DaemonProtocolTests
 {
     /// <summary>
-    ///     Gets one request for every command, with the options that the command uses.
+    ///     One request for every command, with the options that the command uses. The request type is internal, so the
+    ///     theory addresses the requests by their position, <see cref="RequestIndexes"/>.
     /// </summary>
-    public static TheoryData<DaemonRequest> RequestsOfEveryCommand =>
-        new()
+    private static readonly DaemonRequest[] RequestsOfEveryCommand =
+    [
+        new DaemonRequest { Command = DaemonProtocol.PingCommand },
+        new DaemonRequest { Command = DaemonProtocol.StatusCommand },
+        new DaemonRequest
         {
-            new DaemonRequest { Command = DaemonProtocol.PingCommand },
-            new DaemonRequest { Command = DaemonProtocol.StatusCommand },
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.OpenCommand,
-                Camera = "Integrated Webcam",
-                CaptureWidth = 1280,
-                CaptureHeight = 720,
-                FramesPerSecond = 29.97,
-                WarmUpMilliseconds = 500
-            },
-            new DaemonRequest { Command = DaemonProtocol.CloseCommand, Camera = "1" },
-            new DaemonRequest { Command = DaemonProtocol.CloseCommand, All = true },
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.SnapCommand,
-                Camera = "0",
-                Output = "C:\\pictures\\a \"quoted\" name.png",
-                Crop = new CropRectangle(10, 20, 30, 40)
-            },
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.SnapCommand,
-                Camera = "0",
-                Output = "C:\\pictures\\region.png",
-                Region = new DaemonFractionRegion(0.25, 0.125, 0.5, 0.75),
-                Scale = 0.5,
-                Grid = true,
-                GridSize = "4x3"
-            },
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.SnapCommand,
-                Camera = "0",
-                Output = "C:\\pictures\\cells.png",
-                Cells = "C3:D4",
-                MaxSize = 800,
-                Grid = true
-            },
-            new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
-        };
+            Command = DaemonProtocol.OpenCommand,
+            Camera = "Integrated Webcam",
+            CaptureWidth = 1280,
+            CaptureHeight = 720,
+            FramesPerSecond = 29.97,
+            WarmUpMilliseconds = 500
+        },
+        new DaemonRequest { Command = DaemonProtocol.CloseCommand, Camera = "1" },
+        new DaemonRequest { Command = DaemonProtocol.CloseCommand, All = true },
+        new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\pictures\\a \"quoted\" name.png",
+            Crop = new CropRectangle(10, 20, 30, 40)
+        },
+        new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\pictures\\region.png",
+            Region = new DaemonFractionRegion(0.25, 0.125, 0.5, 0.75),
+            Scale = 0.5,
+            Grid = true,
+            GridSize = "4x3"
+        },
+        new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\pictures\\cells.png",
+            Cells = "C3:D4",
+            MaxSize = 800,
+            Grid = true
+        },
+        new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
+    ];
+
+    /// <summary>
+    ///     Gets the positions of the requests of <see cref="RequestsOfEveryCommand"/>.
+    /// </summary>
+    public static TheoryData<int> RequestIndexes =>
+        new(Enumerable.Range(0, RequestsOfEveryCommand.Length));
 
     /// <summary>
     ///     Test that every request survives the trip through its JSON line unchanged.
     /// </summary>
-    /// <param name="request">The request.</param>
+    /// <param name="index">The position of the request.</param>
     [Theory]
-    [MemberData(nameof(RequestsOfEveryCommand))]
-    public void DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips(DaemonRequest request)
+    [MemberData(nameof(RequestIndexes))]
+    public void DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips(int index)
     {
         // Arrange / Act: write and read the request
+        var request = RequestsOfEveryCommand[index];
         var line = DaemonProtocol.Serialize(request);
         var parsed = DaemonProtocol.ParseRequest(line);
 

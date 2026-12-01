@@ -198,7 +198,9 @@ public sealed class ImageRegion
     ///     A fraction rectangle is resolved with <c>left = round(x * width)</c> and <c>right = round((x + w) *
     ///     width)</c> (halves round away from zero), so that a region that ends at 1 ends exactly at the frame's
     ///     edge; the result is at least one pixel wide and high and is clamped to the frame. A cell region is the
-    ///     union of its cells with the edges of <see cref="ImageGrid"/>.
+    ///     union of its cells with the edges of <see cref="ImageGrid"/>. An <see cref="ImageRegion"/> does not expose
+    ///     its values, so this method is the way to learn which pixels a region selects on a frame of a given size,
+    ///     without decoding or cropping a picture.
     /// </remarks>
     public CropRectangle Resolve(int frameWidth, int frameHeight, ImageGrid grid)
     {
@@ -271,7 +273,7 @@ public sealed class ImageRegion
     }
 
     /// <summary>
-    ///     Formats the region the way it is written on a command line.
+    ///     Formats the region as text.
     /// </summary>
     /// <returns>
     ///     The pixel rectangle as <c>x,y,width,height</c>, the fractions as <c>x,y,width,height</c> in the

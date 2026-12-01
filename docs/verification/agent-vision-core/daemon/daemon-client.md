@@ -28,8 +28,13 @@ names.
   afterwards; an unreadable answer is a protocol failure.
 - Every command returns its typed result; the options, including the output options of a snap, reach the daemon as the
   members of the protocol; a relative output path and null values are refused.
+- The public `ProtocolVersion` of the client equals the version of the protocol and of a running daemon.
 
 #### Test Scenarios
+
+**DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon**: The public constant `DaemonClient.ProtocolVersion` is
+2, equals the version of the internal wire protocol, and equals the version that a running in-process daemon reports to
+a ping. This scenario is tested by the test of the same name.
 
 **DaemonClient_Ping_NoDaemon_ThrowsNotRunning** and **DaemonClient_Ping_StaleLeftovers_ThrowsNotRunning**: An endpoint
 that nobody serves, and one with a stale lock file and socket file, are reported as not running, with the advice to run

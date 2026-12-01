@@ -384,13 +384,21 @@ Run `agentvision help daemon` for the same information in the built-in help.
 The library keeps a camera open ("hot"): opening takes a second or more, but every snapshot after the first is a read of
 the newest frame that is already in memory, so it is safe and cheap to take snapshots from many threads.
 
+The public API is in five namespaces, and the natural entry point is `DemaConsulting.AgentVision.Core.Capture`
+(`CameraOpener`, `CameraSession`, `CameraFrame`, and `CameraSnapper`). `Cameras` lists the cameras and defines the
+`ICameraSource` seam for your own cameras, `Imaging` turns a frame into a picture (region, scale, grid, and save),
+`Daemon` hosts or calls the background daemon, and `Daemon.Protocol` holds the answers of the daemon client. Every
+namespace is documented with when to use it, thread safety, disposal, and a getting-started example. The wire format of
+the daemon is not public; `DaemonClient.ProtocolVersion` is the version number that a program can show.
+
 ```csharp
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 
 var opener = new CameraOpener();
 
-// Open by the index that `agentvision cameras` prints, by identifier, or by name; open as many cameras as you like.
+// Open by the index in the list that CameraEnumerator.Enumerate returns (the number that `agentvision cameras` prints),
+// by identifier, or by name; open as many cameras as you like.
 // The capture format is decided here: without Width, Height, and FramesPerSecond the camera opens at its highest
 // resolution that offers at least 15 frames per second
 using var session = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720 });
@@ -402,6 +410,12 @@ using var image = session.Snapshot().ToImage();
 using var detail = image.Crop(new CropRectangle(100, 50, 320, 240));
 detail.Save("detail.png");
 ```
+
+A frame is the bytes of a JPEG, PNG, or BMP file (a JPEG or PNG as the camera delivers it, every other pixel format
+converted to a BMP), so `CameraFrame.EncodedData` can be forwarded as it is. `CameraFrame.Age` is the time since the
+library received the frame, and it keeps growing while your code works on the frame: read it right after
+`Snapshot()` to judge freshness. Decoding with `ToImage()` takes about 160 ms for a 720p JPEG, 350 ms for 1080p, and
+1.1 seconds for 4K, measured on a laptop.
 
 For one picture with one call, `new CameraSnapper().Snap(new SnapRequest("0", "picture.jpg"))` opens the camera, saves a
 frame, and closes the camera again, also when something fails. The `Output` property of the request chooses what happens

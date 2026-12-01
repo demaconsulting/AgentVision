@@ -31,6 +31,17 @@ sections:
                   - DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers
                   - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException
 
+              - id: AgentVisionCore-DaemonClient-ProtocolVersion
+                title: >-
+                  The DaemonClient shall publish the protocol version that it speaks as a public constant that equals
+                  the version of the wire protocol and of the daemon of the same release, so that a consumer can compare
+                  it with the version of a running daemon without access to the wire types.
+                justification: |
+                  The wire types are internal, but a program that finds a daemon of another version must be able to
+                  name both versions in its message to the user.
+                tests:
+                  - DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon
+
               - id: AgentVisionCore-DaemonClient-NotRunning
                 title: >-
                   The DaemonClient shall report that no daemon runs, without trying to connect, when no process holds

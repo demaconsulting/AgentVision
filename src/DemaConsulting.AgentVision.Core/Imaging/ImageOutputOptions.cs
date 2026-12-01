@@ -39,6 +39,18 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 public sealed record ImageOutputOptions
 {
     /// <summary>
+    ///     Initializes a new instance of the <see cref="ImageOutputOptions"/> class with no region, no scale, and no
+    ///     grid: the same as <see cref="None"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Set only the parts to apply with an object initializer, for example
+    ///     <c>new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }</c>.
+    /// </remarks>
+    public ImageOutputOptions()
+    {
+        // The defaults are set on the properties.
+    }
+    /// <summary>
     ///     Gets the options that change nothing: the whole frame, unscaled, without a grid.
     /// </summary>
     public static ImageOutputOptions None { get; } = new();

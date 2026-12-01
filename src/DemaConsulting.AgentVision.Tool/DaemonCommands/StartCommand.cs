@@ -190,11 +190,11 @@ internal static class StartCommand
 
             // Step 3: a daemon of another version cannot serve this tool; saying so beats failing later
             var ping = wait.Ping;
-            if (ping.ProtocolVersion != DaemonProtocol.ProtocolVersion)
+            if (ping.ProtocolVersion != DaemonClient.ProtocolVersion)
             {
                 context.WriteError(
                     $"Error: The running AgentVision daemon (process {ping.ProcessId}) speaks protocol version " +
-                    $"{ping.ProtocolVersion}, but this tool speaks version {DaemonProtocol.ProtocolVersion}. " +
+                    $"{ping.ProtocolVersion}, but this tool speaks version {DaemonClient.ProtocolVersion}. " +
                     $"Run '{HelpCommand.ToolName} stop' and then '{HelpCommand.ToolName} start'.");
                 return;
             }

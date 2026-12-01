@@ -320,12 +320,7 @@ public class StartCommandTests
         // Arrange: a daemon that answers every request as version 1, the protocol of the previous release
         using var folder = new TempFolder();
         var endpoint = folder.NewEndpoint();
-        var answer = DaemonProtocol.Serialize(new DaemonResponse
-        {
-            Version = 1,
-            Ok = true,
-            Ping = new DaemonPingResult(1, 77, DateTimeOffset.UtcNow)
-        });
+        var answer = WireJson.Success("ping", new DaemonPingResult(1, 77, DateTimeOffset.UtcNow), version: 1);
         using var scripted = new ScriptedDaemon(endpoint, answer);
 
         // Act: run the command with a spawner that must not be called

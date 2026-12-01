@@ -117,6 +117,11 @@ public sealed class ImageScale
     ///     rounds each side to the nearest pixel (halves round up).
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the width or the height is not positive.</exception>
+    /// <remarks>
+    ///     An <see cref="ImageScale"/> does not expose its values, so this method is the way to learn what a scale
+    ///     makes of a frame size without decoding or scaling a picture, for example to tell a caller the size of the
+    ///     picture that <see cref="ImageOutputOptions.Apply"/> will produce.
+    /// </remarks>
     public (int Width, int Height) Resolve(int width, int height)
     {
         if (width < 1 || height < 1)
@@ -168,7 +173,7 @@ public sealed class ImageScale
     }
 
     /// <summary>
-    ///     Formats the scale the way it is written on a command line.
+    ///     Formats the scale as text.
     /// </summary>
     /// <returns>The longest side in pixels, or the factor in the invariant culture.</returns>
     public override string ToString() =>

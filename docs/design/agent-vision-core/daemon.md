@@ -10,15 +10,19 @@ long-lived process (the daemon) that holds the cameras hot, and a client that as
 open and close cameras, to report what is open, and to save pictures. Every picture after the first of a camera is a
 read of the frame that the daemon already holds, so it costs milliseconds instead of seconds. The subsystem is part of
 the library, so that any .NET application can host a daemon or talk to one; the command-line tool only starts the
-process that hosts a daemon and maps its commands to client calls (see the *AgentVisionTool* design).
+process that hosts a daemon and maps its commands to client calls (see the *AgentVisionTool* design). The namespace is
+documented by the internal `NamespaceDoc` class (`NamespaceDoc.cs`), which says when to use a client, a server, or
+in-process capture, and its child namespace `Daemon.Protocol` (the answer records and `DaemonErrorKind`) by a second
+carrier (`ProtocolNamespaceDoc.cs`).
 
 It separates six responsibilities so that each can be tested without a camera, and most without a pipe:
 
 - `DaemonEndpoint` names the places where one daemon lives for one user and an optional instance: the pipe, the lock
   file, and the log file. The lock file is the single authority for "a daemon runs".
-- `DaemonProtocol` defines the versioned protocol: one JSON object per line, the request and response records, the
-  error kinds, the size limit, and the part of the format that every version shares. It also owns the exception types
-  of the daemon (`DaemonException` and its three derived types).
+- `DaemonProtocol` defines the versioned protocol: one JSON object per line, the (internal) request and response
+  records, the size limit, and the part of the format that every version shares. It also owns the public answer
+  records and error kinds (child namespace `Daemon.Protocol`) and the exception types of the daemon (`DaemonException`
+  and its three derived types).
 - `CameraRegistry` holds the open cameras: one session per camera, opened once, with the camera list cached.
 - `DaemonRequestHandler` turns one request into one response with no input or output of its own, and maps every failure
   to an error response.

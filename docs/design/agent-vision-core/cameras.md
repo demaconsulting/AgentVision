@@ -7,7 +7,10 @@
 The `Cameras` subsystem lists the video capture devices of the host and the video formats each one supports, and it
 starts a camera streaming so that the Capture subsystem can take its frames. It separates two responsibilities so that
 each can change and be tested on its own: *discovering and driving* the devices, which depends on the operating system
-and on the FlashCap OTS library, and *listing* them, which is policy.
+and on the FlashCap OTS library, and *listing* them, which is policy. The namespace is documented by the internal
+`NamespaceDoc` class (`NamespaceDoc.cs`), whose summary, remarks, and getting-started example the API reference shows;
+the example is compiled and run by `NamespaceExampleTests`. `ICameraSource` and `EncodedFrame` stay public as the
+supported seam for custom cameras and for tests without hardware.
 
 The subsystem contains three units:
 

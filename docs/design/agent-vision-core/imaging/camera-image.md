@@ -23,10 +23,12 @@ An image is not thread-safe.
 
 #### Key Methods
 
-**Decode** (static): Creates an image from the bytes of a JPEG, PNG, or BMP file through `FrameDecoder`.
+**Decode** (static): Creates an image from the bytes of a JPEG, PNG, or BMP file through `FrameDecoder`. It is public
+because it is the only way to load a picture that did not come from a frame, such as the file that a daemon wrote.
 
-**TryGetFormat** (static): Maps a path to a format by its extension (`.png`, `.jpg`, `.jpeg`, `.bmp`; letter case does
-not matter); false for anything else, including a null, empty, or extension-less path.
+**TryGetFormat** (static, internal): Maps a path to a format by its extension (`.png`, `.jpg`, `.jpeg`, `.bmp`; letter
+case does not matter); false for anything else, including a null, empty, or extension-less path. `Save(path)` and
+`CameraSnapper` use it; consumers get the same check through their failure.
 
 **Crop**: Copies a region into a new image.
 

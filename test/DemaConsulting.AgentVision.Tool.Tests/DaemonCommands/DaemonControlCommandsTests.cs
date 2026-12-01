@@ -166,7 +166,7 @@ public class DaemonControlCommandsTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("AgentVision daemon is running.", result.Output);
         Assert.Contains($"Process:   {Environment.ProcessId}", result.Output);
-        Assert.Contains($"Protocol:  {DaemonProtocol.ProtocolVersion}", result.Output);
+        Assert.Contains($"Protocol:  {DaemonClient.ProtocolVersion}", result.Output);
         Assert.Contains("Started:   ", result.Output);
         Assert.Contains("Open cameras: none", result.Output);
     }
@@ -492,12 +492,7 @@ public class DaemonControlCommandsTests
         // Arrange: a daemon that answers every request as version 1, the protocol of the previous release
         var endpoint = IdleEndpoint(out var folder);
         using var _ = folder;
-        var answer = DaemonProtocol.Serialize(new DaemonResponse
-        {
-            Version = 1,
-            Ok = false,
-            Error = DaemonError.Create(DaemonErrorKind.ProtocolVersion, "other version")
-        });
+        var answer = WireJson.Failure(DaemonErrorKind.ProtocolVersion, "other version", version: 1);
         using var scripted = new ScriptedDaemon(endpoint, answer);
 
         // Act: ask for the status

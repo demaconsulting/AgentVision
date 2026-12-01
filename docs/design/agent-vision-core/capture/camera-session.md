@@ -32,8 +32,11 @@ derived exceptions.
 (monotonic time since arrival, computed on every read), `EncodedData` (the bytes of a complete image file, shared and
 read-only), and `ToImage()`, which decodes on demand through the Imaging subsystem.
 
-`CameraOpenOptions` (immutable record): the requested `Width`, `Height`, and `FramesPerSecond` (all optional), `WarmUp`
-(default 1000 ms), `FirstFrameTimeout` (default 5 s), `StaleFrameTimeout` (default 5 s), and `MaxDuration` (one hour).
+`CameraOpenOptions` (immutable record, with an explicit documented constructor): the requested `Width`, `Height`, and
+`FramesPerSecond` (all optional), `WarmUp` (default 1000 ms), `FirstFrameTimeout` (default 5 s), and
+`StaleFrameTimeout` (default 5 s), and the internal `MaxDuration` (one hour, stated in the documentation of the
+options). The options are read once when the camera is opened: the capture settings choose the format that the camera
+streams in and the warm-up is spent at open, so none of them can change on an open session.
 Its internal `Validate` method rejects a size or rate that is not positive, a rate that is not finite, a negative
 warm-up, a wait that is not positive, and any duration above one hour.
 

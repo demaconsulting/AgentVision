@@ -21,6 +21,7 @@
 using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Xml.Linq;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
@@ -44,6 +45,23 @@ public class AgentVisionCoreTests
     ///     The simple name of the AgentVisionCore library assembly, which is also its NuGet package ID.
     /// </summary>
     private const string LibraryAssemblyName = "DemaConsulting.AgentVision.Core";
+
+    /// <summary>
+    ///     The namespace of the natural entry point of the library, which must declare the most public types.
+    /// </summary>
+    private const string CaptureNamespace = "DemaConsulting.AgentVision.Core.Capture";
+
+    /// <summary>
+    ///     The namespaces of the public API: Cameras, Capture, Imaging, Daemon, and Daemon.Protocol.
+    /// </summary>
+    private static readonly string[] ExpectedNamespaces =
+    [
+        "DemaConsulting.AgentVision.Core.Cameras",
+        CaptureNamespace,
+        "DemaConsulting.AgentVision.Core.Imaging",
+        "DemaConsulting.AgentVision.Core.Daemon",
+        "DemaConsulting.AgentVision.Core.Daemon.Protocol"
+    ];
 
     /// <summary>
     ///     Loads the AgentVisionCore library assembly by name.
@@ -742,6 +760,151 @@ public class AgentVisionCoreTests
         // Assert: none are exposed
         Assert.Empty(leaked);
     }
+
+    /// <summary>
+    ///     Test that the wire plumbing and the implementation helpers are not part of the public API, so a consumer sees
+    ///     only what it can use and the protocol can change without breaking anyone.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing()
+    {
+        // Arrange: the library and the names of the types and members that must stay internal
+        var assembly = LoadLibrary();
+        var exported = assembly.GetExportedTypes().Select(type => type.Name).ToList();
+        var plumbing = new[] { "DaemonProtocol", "DaemonRequest", "DaemonResponse", "DaemonError", "DaemonFractionRegion" };
+
+        // Act: look the types up by name and read the visibility of the members
+        var plumbingTypes = plumbing.Select(name => assembly.GetType($"{typeof(DaemonClient).Namespace}.{name}")).ToList();
+        var publicStatic = BindingFlags.Public | BindingFlags.Static;
+
+        // Assert: the types exist but are not exported, and the helper members are not public
+        Assert.All(plumbing, name => Assert.DoesNotContain(name, exported));
+        Assert.All(plumbingTypes, type => Assert.NotNull(type));
+        Assert.Null(typeof(CameraImage).GetMethod("TryGetFormat", publicStatic));
+        Assert.Null(typeof(CameraOpenOptions).GetField("MaxDuration", publicStatic));
+        Assert.Null(typeof(ImageGrid).GetMethod("ColumnEdge", BindingFlags.Public | BindingFlags.Instance));
+        Assert.Null(typeof(ImageGrid).GetMethod("RowEdge", BindingFlags.Public | BindingFlags.Instance));
+
+        // The protocol version is available to consumers through the client
+        Assert.NotNull(typeof(DaemonClient).GetField(nameof(DaemonClient.ProtocolVersion), publicStatic));
+    }
+
+    /// <summary>
+    ///     Test that the Capture namespace declares the most public types and that the public API has exactly the five
+    ///     documented namespaces, so that an API reference that starts at the namespace with the most types starts at
+    ///     the natural entry point of the library.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes()
+    {
+        // Arrange / Act: count the exported types of each namespace
+        var counts = LoadLibrary().GetExportedTypes()
+            .GroupBy(type => type.Namespace)
+            .ToDictionary(group => group.Key!, group => group.Count());
+        var capture = counts[CaptureNamespace];
+
+        // Assert: these five namespaces, and Capture has more types than each of the others
+        Assert.Equal(ExpectedNamespaces.Order(StringComparer.Ordinal), counts.Keys.Order(StringComparer.Ordinal));
+        Assert.All(
+            counts.Where(pair => pair.Key != CaptureNamespace),
+            pair => Assert.True(capture > pair.Value, $"{pair.Key} has {pair.Value} public types, Capture has {capture}."));
+    }
+
+    /// <summary>
+    ///     Test that every namespace of the public API is documented with a summary, remarks, and an example, because
+    ///     the namespace page is the first thing that a consumer reads.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample()
+    {
+        // Arrange: the documentation file that the build writes next to the assembly
+        var members = LoadDocumentationMembers();
+
+        // Act: find the documentation carrier of every namespace
+        var carriers = ExpectedNamespaces.ToDictionary(name => name, name => members.GetValueOrDefault($"T:{name}.NamespaceDoc"));
+
+        // Assert: each carrier exists and has the three parts, each with text, and the example has code
+        Assert.All(
+            carriers,
+            pair =>
+            {
+                var carrier = pair.Value;
+                Assert.NotNull(carrier);
+                Assert.False(string.IsNullOrWhiteSpace(carrier.Element("summary")?.Value), $"{pair.Key} has no summary.");
+                Assert.False(string.IsNullOrWhiteSpace(carrier.Element("remarks")?.Value), $"{pair.Key} has no remarks.");
+                Assert.False(string.IsNullOrWhiteSpace(carrier.Element("example")?.Element("code")?.Value), $"{pair.Key} has no example code.");
+            });
+    }
+
+    /// <summary>
+    ///     Test that every public type that can be constructed documents its constructor, including the records whose
+    ///     constructor is implicit unless it is written out, so that the API reference has no undocumented members.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor()
+    {
+        // Arrange: the documentation members, and the exported types that have a public or protected constructor
+        var members = LoadDocumentationMembers();
+        var types = LoadLibrary().GetExportedTypes()
+            .Where(type => type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Any(constructor => constructor.IsPublic || constructor.IsFamily))
+            .ToList();
+
+        // Act: find the types whose constructor has no documentation with a summary
+        var undocumented = types
+            .Where(type =>
+            {
+                var prefix = $"M:{type.FullName!.Replace('+', '.')}.#ctor";
+                return !members.Any(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal)
+                                            && !string.IsNullOrWhiteSpace(pair.Value.Element("summary")?.Value));
+            })
+            .Select(type => type.FullName)
+            .ToList();
+
+        // Assert: none, and the check looked at a meaningful number of types
+        Assert.Empty(undocumented);
+        Assert.True(types.Count > 20, $"Only {types.Count} constructible types were found.");
+    }
+
+    /// <summary>
+    ///     Test that the documentation of the library does not refer to the command line, because the library is used
+    ///     by programs that have none, and a consumer must not be sent to a tool that it does not have.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine()
+    {
+        // Arrange: the whole text of the documentation file
+        var text = File.ReadAllText(LibraryDocumentationPath());
+
+        // Act: look for the command of the tool and the words that describe it
+        var found = new[] { "agentvision ", "command line", "command-line", " CLI" }
+            .Where(phrase => text.Contains(phrase, StringComparison.Ordinal))
+            .ToList();
+
+        // Assert: none appears
+        Assert.Empty(found);
+    }
+
+    /// <summary>
+    ///     Gets the path of the XML documentation file that the build writes next to the library.
+    /// </summary>
+    /// <returns>The full path of the file.</returns>
+    private static string LibraryDocumentationPath()
+    {
+        // The documentation file has the name of the assembly and lies next to it in the output folder
+        var path = Path.ChangeExtension(LoadLibrary().Location, ".xml");
+        Assert.True(File.Exists(path), $"The documentation file '{path}' does not exist.");
+        return path;
+    }
+
+    /// <summary>
+    ///     Reads the members of the XML documentation file of the library.
+    /// </summary>
+    /// <returns>The member elements by their documentation identifier, such as <c>T:Namespace.Type</c>.</returns>
+    private static Dictionary<string, XElement> LoadDocumentationMembers() =>
+        XDocument.Load(LibraryDocumentationPath())
+            .Descendants("member")
+            .ToDictionary(member => member.Attribute("name")!.Value, member => member);
 
     /// <summary>
     ///     Finds the types of a third-party namespace that appear in the public signatures of the library.

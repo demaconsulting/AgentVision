@@ -37,7 +37,7 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 ///     Every other member is optional and a command ignores the ones it does not use. Unknown members in the JSON
 ///     are ignored, so a newer client can add options without breaking an older daemon.
 /// </remarks>
-public sealed record DaemonRequest
+internal sealed record DaemonRequest
 {
     /// <summary>
     ///     Gets the protocol version of the sender; <see cref="DaemonProtocol.ProtocolVersion"/> by default.
@@ -144,7 +144,7 @@ public sealed record DaemonRequest
 /// <param name="Y">The top edge as a fraction of the height.</param>
 /// <param name="Width">The width as a fraction of the width of the frame.</param>
 /// <param name="Height">The height as a fraction of the height of the frame.</param>
-public sealed record DaemonFractionRegion(double X, double Y, double Width, double Height);
+internal sealed record DaemonFractionRegion(double X, double Y, double Width, double Height);
 
 /// <summary>
 ///     A failure as it travels in a response: a kind and a message.
@@ -155,7 +155,7 @@ public sealed record DaemonFractionRegion(double X, double Y, double Width, doub
 /// </remarks>
 /// <param name="Kind">The kind as text: the name of a <see cref="DaemonErrorKind"/> with a lower-case first letter.</param>
 /// <param name="Message">The message for a person: it names the camera or file and says what to do.</param>
-public sealed record DaemonError(string Kind, string Message)
+internal sealed record DaemonError(string Kind, string Message)
 {
     /// <summary>
     ///     Gets the kind as the enumeration; <see cref="DaemonErrorKind.Internal"/> when the text is not a known kind.
@@ -183,7 +183,7 @@ public sealed record DaemonError(string Kind, string Message)
 ///     <see cref="Version"/>, <see cref="Ok"/>, and <see cref="Error"/> are the frozen envelope. Exactly the payload
 ///     that belongs to the command is set on success; the others are absent from the JSON.
 /// </remarks>
-public sealed record DaemonResponse
+internal sealed record DaemonResponse
 {
     /// <summary>
     ///     Gets the protocol version of the sender; <see cref="DaemonProtocol.ProtocolVersion"/> by default.
@@ -246,7 +246,7 @@ public sealed record DaemonResponse
 ///         The type is stateless and thread-safe.
 ///     </para>
 /// </remarks>
-public static class DaemonProtocol
+internal static class DaemonProtocol
 {
     /// <summary>
     ///     The version of the protocol that this library speaks.

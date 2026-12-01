@@ -2,8 +2,9 @@
 # DaemonProtocol Unit Requirements
 #
 # PURPOSE:
-# - Define requirements for the DaemonProtocol unit of the Daemon subsystem (which also owns the request, response, and
-#   error records of the protocol, and the exception types of the daemon)
+# - Define requirements for the DaemonProtocol unit of the Daemon subsystem (which also owns the internal request,
+#   response, and error records of the wire format, the public answer records and error kinds of the child namespace
+#   Daemon.Protocol, and the exception types of the daemon)
 # - The unit turns requests and responses into single JSON lines and back, frames the lines on a stream with a size
 #   limit, and defines the version and the part of the format that every version shares
 # - Unit requirements are validated by DaemonProtocolTests.cs, which uses memory streams, so no pipe is needed

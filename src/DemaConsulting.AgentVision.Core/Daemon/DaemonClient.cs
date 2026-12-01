@@ -37,6 +37,17 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 public sealed record DaemonClientOptions
 {
     /// <summary>
+    ///     Initializes a new instance of the <see cref="DaemonClientOptions"/> class with the default time limits.
+    /// </summary>
+    /// <remarks>
+    ///     Set only the limits to change with an object initializer; every limit has a default.
+    /// </remarks>
+    public DaemonClientOptions()
+    {
+        // The defaults are set on the properties.
+    }
+
+    /// <summary>
     ///     Gets how long to wait for the daemon to accept the connection. The default is 5 seconds.
     /// </summary>
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(5);
@@ -69,7 +80,8 @@ public sealed record DaemonClientOptions
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The client turns the protocol into method calls so that every consumer, including the command-line tool,
+///         The client turns the protocol into method calls so that every consumer, such as a program or an agent
+///         host,
 ///         gets the same behavior: a connection that is attempted only when the lock file shows a daemon (so a
 ///         missing daemon is reported at once and a stale pipe is never waited for), bounded waits for the
 ///         connection and the answer, a check of the protocol version, and failures reported as documented
@@ -83,6 +95,16 @@ public sealed record DaemonClientOptions
 /// </remarks>
 public sealed class DaemonClient
 {
+    /// <summary>
+    ///     The version of the daemon protocol that this client speaks.
+    /// </summary>
+    /// <remarks>
+    ///     A client and a daemon of different versions refuse each other, except for <see cref="Ping"/> and
+    ///     <see cref="Shutdown"/>, which work across versions. Compare this value with
+    ///     <see cref="DaemonPingResult.ProtocolVersion"/> to explain a mismatch to a person: the daemon of the other
+    ///     version has to be stopped and started again.
+    /// </remarks>
+    public const int ProtocolVersion = DaemonProtocol.ProtocolVersion;
     /// <summary>
     ///     The pipe options of the client: asynchronous I/O, and only a server of the current user is accepted. The
     ///     server uses the same restriction, which is checked on both ends.
@@ -377,7 +399,7 @@ public sealed class DaemonClient
     /// <remarks>
     ///     The connect blocks the calling thread itself. <c>NamedPipeClientStream.ConnectAsync</c> is no real
     ///     asynchronous operation on Windows: it runs the blocking connect on a thread-pool thread. Many clients that
-    ///     connect at once (agents calling the tool concurrently, or a host that uses the client from many tasks) would
+    ///     connect at once (agents calling concurrently, or a host that uses the client from many tasks) would
     ///     then occupy the pool for up to the connect timeout, and a process that also hosts the daemon would starve the
     ///     accept loop that they wait for.
     /// </remarks>

@@ -23,7 +23,10 @@ package AgentVisionCore {
         doc /* The DemaConsulting.AgentVision.Core library system as a whole: the home of all camera logic. */
 
         metadata info : SoftwareInfo {
-            testFiles = ("test/DemaConsulting.AgentVision.Core.Tests/AgentVisionCoreTests.cs");
+            testFiles = (
+                "test/DemaConsulting.AgentVision.Core.Tests/AgentVisionCoreTests.cs",
+                "test/DemaConsulting.AgentVision.Core.Tests/Documentation/NamespaceExampleTests.cs"
+            );
             designFiles = ("docs/design/agent-vision-core.md");
             verificationFiles = ("docs/verification/agent-vision-core.md");
             requirementFiles = ("docs/reqstream/agent-vision-core.yaml");

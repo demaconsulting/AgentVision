@@ -41,7 +41,8 @@ corners of a range are normalized to top-left and bottom-right, whichever order 
 
 **Contains**: True when a cell exists in the grid.
 
-**ColumnEdge / RowEdge**: The pixel position of an edge on a frame of a given size, `floor(index * size / count)`.
+**ColumnEdge / RowEdge** (internal): The pixel position of an edge on a frame of a given size,
+`floor(index * size / count)`. They are drawing helpers of `GetRange` and the grid overlay and not public.
 
 **GetCellBounds / GetRange**: The rectangle, in full-frame pixels, of one cell or of a block of cells (from the left and
 top edge of the first cell to the right and bottom edge of the last).

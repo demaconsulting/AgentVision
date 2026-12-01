@@ -38,7 +38,8 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 public readonly record struct CropRectangle(int X, int Y, int Width, int Height)
 {
     /// <summary>
-    ///     Formats the rectangle as <c>x,y,width,height</c>, the form that the command line accepts.
+    ///     Formats the rectangle as <c>x,y,width,height</c>, the text form that <see cref="ImageRegion"/> and the
+    ///     daemon accept.
     /// </summary>
     /// <returns>The four values separated by commas, in the invariant culture.</returns>
     public override string ToString() =>
