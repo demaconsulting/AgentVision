@@ -96,6 +96,53 @@ public class ProgramTests
     }
 
     /// <summary>
+    ///     Test that the usage text shows the quick start first and fits one screen.
+    /// </summary>
+    [Fact]
+    public void Program_Run_Help_QuickStartComesFirstAndFitsOneScreen()
+    {
+        // Act: print the usage text
+        var result = CommandCapture.Run(Program.Run, "--help");
+        var output = result.Output;
+
+        // Assert: the quick start comes before the commands and the options, and has the whole workflow in order
+        Assert.Equal(0, result.ExitCode);
+        var quickStart = output.IndexOf("Quick start", StringComparison.Ordinal);
+        Assert.True(quickStart >= 0, "The usage text has no quick start.");
+        Assert.True(quickStart < output.IndexOf("Commands:", StringComparison.Ordinal));
+        Assert.True(quickStart < output.IndexOf("Options:", StringComparison.Ordinal));
+        var steps = new[]
+        {
+            $"{HelpCommand.ToolName} cameras",
+            $"{HelpCommand.ToolName} start",
+            $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid",
+            $"{HelpCommand.ToolName} snap --camera <n> --output detail.png --cell C3:D4",
+            $"{HelpCommand.ToolName} stop",
+            $"{HelpCommand.ToolName} snap --camera <n> --output frame.png"
+        };
+        var position = quickStart;
+        foreach (var step in steps)
+        {
+            var found = output.IndexOf(step, position, StringComparison.Ordinal);
+            Assert.True(found >= 0, $"The quick start lacks '{step}' in order.");
+            position = found + step.Length;
+        }
+
+        // Assert: the size and the quoting rules are stated, and the pointers to the topics follow the options
+        Assert.Contains("full resolution", output);
+        Assert.Contains("quote it", output);
+        Assert.Contains($"{HelpCommand.ToolName} help getting-started", output);
+        Assert.Contains($"{HelpCommand.ToolName} help snap-output", output);
+        Assert.Contains($"{HelpCommand.ToolName} help daemon", output);
+        Assert.True(output.IndexOf("Options:", StringComparison.Ordinal) < output.IndexOf("More:", StringComparison.Ordinal));
+        Assert.EndsWith(HelpCommand.Default.Footer, output.TrimEnd());
+
+        // Assert: the body, after the three banner lines, fits one screen
+        var body = output.TrimEnd().Split('\n').Length - 3;
+        Assert.True(body <= 50, $"The usage text has {body} lines after the banner; the maximum is 50.");
+    }
+
+    /// <summary>
     ///     Test that Run with validate flag runs validation.
     /// </summary>
     [Fact]
@@ -490,10 +537,11 @@ public class ProgramTests
         // Act: run the status command against an instance that nobody serves
         var result = RunWithOwnInstance("status");
 
-        // Assert: the banner and the plain fact, with exit code 0
+        // Assert: the banner and the plain fact, with exit code 0, and the instance that was asked
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("AgentVision Tool version", result.Output);
         Assert.Contains("The AgentVision daemon is not running.", result.Output);
+        Assert.Contains("  Instance:  t", result.Output);
     }
 
     /// <summary>

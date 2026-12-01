@@ -23,10 +23,13 @@ examples:
 it holds open, as the command that [[#status]] prints does. It only looks:
 it opens and changes nothing. With no daemon it prints
 `The AgentVision daemon is not running.` and exits 0, so a script can ask
-before it decides to [[start]] one.
+before it decides to [[start]] one. Both answers name the instance in use,
+which is `default` unless the environment variable `AGENTVISION_INSTANCE`
+selects another one; see [[daemon]].
 
 ```text
 AgentVision daemon is running.
+  Instance:  default
   Process:   1234
   Protocol:  1
   Started:   2026-01-15 09:30:00 (up 00:12:34)
@@ -42,7 +45,9 @@ Camera 1: USB Webcam
   State:       streaming
 ```
 
-**Reading it.** `Frames` counts every frame the camera delivered since it
+**Reading it.** `Instance` is the name that `AGENTVISION_INSTANCE` selects, or `default`; with no daemon the answer is
+`The AgentVision daemon is not running.` followed by the same `Instance:` line. `Frames` counts every frame the camera
+delivered since it
 was opened, and `Last frame` is the age of the newest. A `Last frame` that
 keeps growing means that the camera has stopped delivering; close it with
 [[close]] and open it again. The number after `Camera` is the index

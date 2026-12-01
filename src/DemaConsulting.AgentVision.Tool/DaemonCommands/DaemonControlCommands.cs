@@ -135,7 +135,9 @@ internal static class DaemonControlCommands
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <remarks>
     ///     No daemon is a valid answer, not an error: the command says so and exits 0, so a script can ask before it
-    ///     decides to start one.
+    ///     decides to start one. Both answers name the instance in use (<c>default</c> when the
+    ///     <c>AGENTVISION_INSTANCE</c> environment variable is not set), so that an agent that shares the machine
+    ///     can see which daemon it is talking to.
     /// </remarks>
     public static void Status(Context context, DaemonEndpoint endpoint)
     {
@@ -146,7 +148,7 @@ internal static class DaemonControlCommands
         {
             if (!endpoint.IsDaemonLockHeld())
             {
-                context.WriteLine("The AgentVision daemon is not running.");
+                WriteNotRunning(context, endpoint);
                 return;
             }
 
@@ -157,11 +159,11 @@ internal static class DaemonControlCommands
             }
             catch (DaemonNotRunningException)
             {
-                context.WriteLine("The AgentVision daemon is not running.");
+                WriteNotRunning(context, endpoint);
                 return;
             }
 
-            WriteStatus(context, status);
+            WriteStatus(context, status, endpoint);
         });
     }
 
@@ -317,13 +319,33 @@ internal static class DaemonControlCommands
     }
 
     /// <summary>
+    ///     Writes the answer of <c>status</c> when no daemon runs: the plain fact and the instance that was asked.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="endpoint">The endpoint of the daemon, which names the instance.</param>
+    private static void WriteNotRunning(Context context, DaemonEndpoint endpoint)
+    {
+        context.WriteLine("The AgentVision daemon is not running.");
+        context.WriteLine($"  Instance:  {InstanceName(endpoint)}");
+    }
+
+    /// <summary>
+    ///     Gets the instance name to show for an endpoint.
+    /// </summary>
+    /// <param name="endpoint">The endpoint.</param>
+    /// <returns>The instance name, or <c>default</c> for the user's one daemon.</returns>
+    private static string InstanceName(DaemonEndpoint endpoint) => endpoint.Instance ?? "default";
+
+    /// <summary>
     ///     Writes the status of the daemon and its cameras, in the style of the <c>cameras</c> command.
     /// </summary>
     /// <param name="context">The context that receives the output.</param>
     /// <param name="status">The status.</param>
-    private static void WriteStatus(Context context, DaemonStatusResult status)
+    /// <param name="endpoint">The endpoint of the daemon, which names the instance.</param>
+    private static void WriteStatus(Context context, DaemonStatusResult status, DaemonEndpoint endpoint)
     {
         context.WriteLine("AgentVision daemon is running.");
+        context.WriteLine($"  Instance:  {InstanceName(endpoint)}");
         context.WriteLine($"  Process:   {status.ProcessId}");
         context.WriteLine($"  Protocol:  {status.ProtocolVersion}");
         context.WriteLine(

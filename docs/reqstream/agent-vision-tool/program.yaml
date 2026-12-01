@@ -47,6 +47,19 @@ sections:
             tests:
               - Program_Main_WithHelpVerb_PrintsHelpIndex
 
+          - id: AgentVisionTool-Program-HelpQuickStart
+            title: >-
+              The Program class shall start its usage text with a quick start of the common workflow, before the
+              commands and the options, keep the usage text to at most 50 lines after the banner, state that a
+              region without a scale keeps full-resolution pixels and that comma lists are quoted, and follow the
+              options with one-line pointers to the help topics.
+            justification: |
+              The most common use must be reachable in the fewest steps. The quick start is what a user or an AI
+              agent sees first and may be all that it reads, so it comes first and the whole text stays short enough
+              to read at once, and the details are pointers to the topics.
+            tests:
+              - Program_Run_Help_QuickStartComesFirstAndFitsOneScreen
+
           - id: AgentVisionTool-Program-HelpFooter
             title: The Program class shall end its usage information with a pointer to the help command.
             justification: |

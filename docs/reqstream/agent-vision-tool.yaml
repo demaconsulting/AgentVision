@@ -38,6 +38,25 @@ sections:
         tests:
           - AgentVisionTool_HelpFlag_Provided_OutputsUsageInformation
 
+      - id: AgentVisionTool-System-HelpQuickStart
+        title: >-
+          The tool shall start its usage text with a quick start of the common workflow (list the cameras, start
+          the daemon, take an overview picture, take a detail picture, stop the daemon, and take a picture without
+          the daemon), within one screen, followed by the commands, the options, and one-line pointers to the help
+          topics, and shall make the `getting-started` topic hold the whole basic workflow.
+        tags: [system]
+        justification: |
+          The most common use must be reachable in the fewest steps. An AI agent that runs `agentvision --help` once
+          should be able to take its first pictures from what it sees first, without reading further, and should
+          learn from short pointers where the rest is. The `getting-started` topic must be enough on its own for
+          the basic workflow, the sizes it returns, sharing a machine, and quoting, so that no pointer needs to be
+          followed for it.
+        children:
+          - AgentVisionTool-Program-HelpQuickStart
+          - AgentVisionTool-HelpCommand-SelfContainedTopics
+        tests:
+          - AgentVisionTool_HelpFlag_Provided_ShowsQuickStartFirst
+
       - id: AgentVisionTool-System-HelpTopics
         title: The tool shall list its help topics when run with the `help` command.
         tags: [system]
@@ -226,7 +245,8 @@ sections:
           frame rate, and the warm-up (`--capture-width`, `--capture-height`, `--fps`, and `--warmup`), shall refuse
           two ways to name the region, two scales, and a grid size without a grid or a cell, shall not accept the
           former `--width` and `--height` options, and shall reject missing required options and invalid values with
-          an error message and a non-zero exit code.
+          an error message and a non-zero exit code, with the hint to quote the value when a crop or region arrives
+          as a single number.
         tags: [system]
         justification: |
           The defaults suit a typical webcam, but an agent often needs a small first look at the whole frame with a
@@ -234,13 +254,16 @@ sections:
           when several cameras share a USB hub), or a longer warm-up for a camera that settles slowly. A picture has
           one region and one scale, so asking for two is a mistake that must be said. The capture options carry the
           word "capture" because they decide how the camera is opened and not the size of the saved picture. A wrong
-          option must fail at once with a message that names it, before a camera is switched on.
+          option must fail at once with a message that names it, before a camera is switched on. PowerShell splits an
+          unquoted comma list into separate arguments, so a crop or region then arrives as a single number, and the
+          message must say how to write it.
         children:
           - AgentVisionTool-Context-Snap
           - AgentVisionTool-Context-SnapValidation
           - AgentVisionTool-Context-SnapOutputValidation
         tests:
           - AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero
+          - AgentVisionTool_Snap_CropSingleNumber_HintsToQuoteTheValue
           - AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero
           - AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero
           - AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero
@@ -370,13 +393,16 @@ sections:
 
       - id: AgentVisionTool-System-Status
         title: >-
-          The tool shall show the daemon and every camera it holds open, with the format, the time open, the frames
-          received, and the age of the newest frame, when run with the `status` command, and shall report that no
-          daemon runs, with exit code 0, when there is none.
+          The tool shall show the daemon, the instance in use (`default` when no instance is selected), and every
+          camera it holds open, with the format, the time open, the frames received, and the age of the newest
+          frame, when run with the `status` command, and shall report that no daemon runs, naming the instance and
+          with exit code 0, when there is none.
         tags: [system]
         justification: |
           An AI agent or a script must be able to tell whether a daemon runs and whether a camera is delivering
-          frames before it relies on them. Asking must never fail only because the daemon is not there.
+          frames before it relies on them. Asking must never fail only because the daemon is not there. Agents that
+          share a machine each select their own daemon by an instance name, so the answer must name the instance in
+          use, whether or not a daemon runs, for an agent to see which daemon it talks to.
         children:
           - AgentVisionTool-DaemonControlCommands-Status
           - AgentVisionTool-DaemonControlCommands-StatusNotRunning

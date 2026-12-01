@@ -66,6 +66,90 @@ public class HelpCommandTests
     }
 
     /// <summary>
+    ///     Prints a help card with the shipped options and returns what it wrote.
+    /// </summary>
+    /// <param name="id">The id of the card.</param>
+    /// <returns>The output text.</returns>
+    private static string PrintCard(string id)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+        var answered = command.TryRun(["help", id], out var exitCode);
+        Assert.True(answered);
+        Assert.Equal(0, exitCode);
+        return output.ToString();
+    }
+
+    /// <summary>
+    ///     Test that the getting-started topic holds the whole basic workflow, so that nothing else must be read.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_GettingStarted_ContainsWholeWorkflow()
+    {
+        // Act: print the topic
+        var text = PrintCard("getting-started");
+
+        // Assert: the steps of the workflow, in order, with their commands
+        var position = 0;
+        foreach (var step in new[]
+                 {
+                     "agentvision cameras",
+                     "agentvision start",
+                     "agentvision snap --camera <n> --output overview.png --max-size 640 --grid",
+                     "agentvision snap --camera <n> --output detail.png --cell C3:D4",
+                     "agentvision stop"
+                 })
+        {
+            var found = text.IndexOf(step, position, StringComparison.Ordinal);
+            Assert.True(found >= 0, $"The topic lacks '{step}' in order.");
+            position = found + step.Length;
+        }
+
+        // Assert: the no-daemon one-liner, the size rule, the sharing, and the quoting are on the same page
+        Assert.Contains("agentvision snap --camera <n> --output frame.png", text);
+        Assert.Contains("full-resolution pixels", text);
+        Assert.Contains("AGENTVISION_INSTANCE", text);
+        Assert.Contains("--crop \"100,50,400,300\"", text);
+    }
+
+    /// <summary>
+    ///     Test that the snap-output topic states the size semantics first.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_SnapOutput_StatesSizeSemantics()
+    {
+        // Act: print the topic
+        var text = PrintCard("snap-output");
+
+        // Assert: the whole frame, the full-resolution rule, and the cell arithmetic are stated before the options
+        Assert.Contains("whole capture frame", text);
+        Assert.Contains("3840x2160", text);
+        Assert.Contains("full-resolution pixels", text);
+        Assert.Contains("1440x1080", text);
+        Assert.Contains("480x360", text);
+        Assert.True(
+            text.IndexOf("1440x1080", StringComparison.Ordinal) < text.IndexOf("--grid-size <c>x<r>", StringComparison.Ordinal),
+            "The sizes must come before the option table.");
+    }
+
+    /// <summary>
+    ///     Test that the daemon topic explains how agents that share a machine select their own daemon, for both shells.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_Daemon_ShowsInstanceSharingForBothShells()
+    {
+        // Act: print the topic
+        var text = PrintCard("daemon");
+
+        // Assert: the per-user daemon, the variable, and the snippets for PowerShell and bash
+        Assert.Contains("one daemon per user", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("$env:AGENTVISION_INSTANCE = 'agent1'", text);
+        Assert.Contains("export AGENTVISION_INSTANCE=agent1", text);
+        Assert.Contains("prints the instance name in use", text);
+    }
+
+    /// <summary>
     ///     Test that the shipped catalog passes validation with warnings treated as errors; the
     ///     validation covers the expected topics, the purpose tags, and the command examples.
     /// </summary>

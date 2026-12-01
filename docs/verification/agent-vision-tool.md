@@ -62,6 +62,11 @@ as the sole argument; the combined output contains "Usage" and "Options" and the
 with code 0. This scenario is tested by
 `AgentVisionTool_HelpFlag_Provided_OutputsUsageInformation`.
 
+**AgentVisionTool_HelpFlag_Provided_ShowsQuickStartFirst**: The `--help` flag is passed as the sole argument; the
+output holds `Quick start` before `Commands:`, with the overview command (`--output overview.png --max-size 640 --grid`)
+and the detail command (`--output detail.png --cell C3:D4`), and the tool exits with code 0. This scenario is tested by
+`AgentVisionTool_HelpFlag_Provided_ShowsQuickStartFirst`.
+
 **AgentVisionTool_ValidateFlag_Provided_RunsValidation**: The `--validate` flag is passed as
 the sole argument; the combined output contains "Total Tests:" and the tool exits with code 0,
 confirming the self-validation suite runs and completes successfully. This scenario is tested by
@@ -118,6 +123,11 @@ scenario gives the same result on machines with and without cameras. This scenar
 **AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--crop 10,20`;
 the tool exits with a non-zero code and the output says that `--crop` requires four integers. This scenario is tested
 by `AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero`.
+
+**AgentVisionTool_Snap_CropSingleNumber_HintsToQuoteTheValue**: The `snap` command is passed with `--crop 100`, which is
+what an unquoted PowerShell comma list delivers; the tool exits with a non-zero code and the output says that `--crop`
+requires four integers and starts the hint with `Quote the value`. This scenario is tested by
+`AgentVisionTool_Snap_CropSingleNumber_HintsToQuoteTheValue`.
 
 **AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero**: The `snap` command is passed with camera 99 and
 each of eleven invalid output options (`--crop` with `--region`, `--crop` with `--cell`, `--region` with `--cell`,
@@ -189,7 +199,8 @@ least one command example exists. This scenario is tested by
 `AGENTVISION_INSTANCE`), the tool is run as a child process with `start`; the runner reads the output to its end, so a
 daemon that inherited the output handles would make the run wait for it, and the run returns with exit code 0 and
 `AgentVision daemon started (process N).`. The process N runs. A second `start` reports the same process as already
-running, `status` shows the daemon with the same process and no open camera, `stop` ends it and N ends, the lock is
+running, `status` shows the daemon with the same process, the instance name, and no open camera, `stop` ends it and N
+ends, the lock is
 free, and a second `stop` says that no daemon runs with exit code 0. This scenario is tested by
 `AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt`.
 

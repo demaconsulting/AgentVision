@@ -96,6 +96,41 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the usage text of the built tool starts with the quick start, before the commands and options.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_HelpFlag_Provided_ShowsQuickStartFirst()
+    {
+        // Act: run the tool with help flag
+        var exitCode = Runner.Run(out var output, "dotnet", _dllPath, "--help");
+
+        // Assert: the quick start with the glance and focus commands comes before the command list
+        Assert.Equal(0, exitCode);
+        var quickStart = output.IndexOf("Quick start", StringComparison.Ordinal);
+        Assert.True(quickStart >= 0, "The usage text has no quick start.");
+        Assert.True(quickStart < output.IndexOf("Commands:", StringComparison.Ordinal));
+        Assert.Contains("--output overview.png --max-size 640 --grid", output);
+        Assert.Contains("--output detail.png --cell C3:D4", output);
+    }
+
+    /// <summary>
+    ///     Test that a crop that arrives as a single number, as an unquoted PowerShell comma list does, is rejected
+    ///     with the hint to quote the value.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_CropSingleNumber_HintsToQuoteTheValue()
+    {
+        // Act: run the snap command with a crop of one number
+        var exitCode = Runner.Run(
+            out var output, "dotnet", _dllPath, "snap", "--camera", "0", "--output", "frame.png", "--crop", "100");
+
+        // Assert: the error names the option and tells how to write the value
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("--crop requires four integers x,y,width,height", output);
+        Assert.Contains("Quote the value", output);
+    }
+
+    /// <summary>
     ///     Test that no arguments displays the tool banner and runs default logic.
     /// </summary>
     [Fact]
@@ -823,6 +858,7 @@ public class IntegrationTests
         Assert.Contains($"AgentVision daemon is already running (process {processId}).", startAgain.Output);
         Assert.Equal(0, status.ExitCode);
         Assert.Contains("AgentVision daemon is running.", status.Output);
+        Assert.Contains($"  Instance:  {scope.Endpoint.Instance}", status.Output);
         Assert.Contains($"Process:   {processId}", status.Output);
         Assert.Contains("Open cameras: none", status.Output);
         Assert.Equal(0, stop.ExitCode);

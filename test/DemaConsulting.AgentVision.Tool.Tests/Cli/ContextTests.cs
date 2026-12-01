@@ -659,6 +659,46 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that a crop or region that arrives as a single number, as PowerShell delivers an unquoted comma
+    ///     list, gets the hint to quote the value.
+    /// </summary>
+    /// <param name="option">The region option.</param>
+    /// <param name="value">The single number.</param>
+    [Theory]
+    [InlineData("--crop", "100")]
+    [InlineData("--region", "0.25")]
+    public void Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue(string option, string value)
+    {
+        // Act: give the option one number
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", option, value]));
+
+        // Assert: the usual message names the form, and the hint says to quote the value
+        Assert.Contains($"but got '{value}'", exception.Message);
+        Assert.Contains("Quote the value", exception.Message);
+        Assert.Contains($"{option} \"x,y,w,h\"", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a crop or region that is not a single number does not get the hint to quote the value.
+    /// </summary>
+    /// <param name="option">The region option.</param>
+    /// <param name="value">A wrong value that is not a single number.</param>
+    [Theory]
+    [InlineData("--crop", "1,2,3")]
+    [InlineData("--crop", "a,b,c,d")]
+    [InlineData("--region", "0,0,2,2")]
+    public void Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint(string option, string value)
+    {
+        // Act: give the option four wrong parts
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", option, value]));
+
+        // Assert: no hint, because quoting is not the problem
+        Assert.DoesNotContain("Quote the value", exception.Message);
+    }
+
+    /// <summary>
     ///     Test that sizes and the warm-up that are not integers in range are rejected.
     /// </summary>
     /// <param name="option">The option.</param>

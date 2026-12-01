@@ -71,8 +71,8 @@ they do.
 | `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The camera: index, `Id`, or name. |
 | `--all` | `close` | Close every open camera, instead of `--camera`. |
 | `--output <file>` | `snap` | Required. The picture file: `.png`, `.jpg`, `.jpeg`, or `.bmp`. |
-| `--crop <x,y,w,h>` | `snap` | Keep only this region of the picture, in pixels. |
-| `--region <x,y,w,h>` | `snap` | Keep this region, as fractions of the frame from 0 to 1. |
+| `--crop <x,y,w,h>` | `snap` | Keep only this region of the picture, in pixels. Quote it: `--crop "x,y,w,h"`. |
+| `--region <x,y,w,h>` | `snap` | Keep this region, as fractions of the frame from 0 to 1. Quote it too. |
 | `--cell <c>[:<c>]` | `snap` | Keep one grid cell such as `C3`, or a block such as `C3:D4`. |
 | `--max-size <px>`, `--scale <f>` | `snap` | Shrink to a longest side, or by a factor; never enlarge. |
 | `--grid`, `--grid-size <c>x<r>` | `snap` | Draw the labeled grid, default `8x6`. |
@@ -83,9 +83,17 @@ they do.
 `close` needs exactly one of `--camera` and `--all`. The capture format is decided
 when a camera is opened, so the capture options matter for `open` and for a
 `snap` that opens the camera; for a camera that is already open they only
-cause a warning from `snap`. The environment variable
-`AGENTVISION_INSTANCE` selects a separate daemon for all commands that use it;
-see [[daemon]].
+cause a warning from `snap`. Without `--max-size` and `--scale`, `--crop`, `--region`, and `--cell` return
+full-resolution pixels. PowerShell splits an unquoted comma list, so quote the values of `--crop` and `--region`.
+The environment variable
+`AGENTVISION_INSTANCE` selects a separate daemon for all commands that use it, so that agents that share a machine
+do not share a daemon; `status` shows the instance in use. See [[daemon]].
+
+**Files and cameras.** The tool reads and writes only the files that
+options name, apart from a temporary folder that `--validate` uses and
+the small lock and log files of the daemon. It looks at the video capture
+devices of the machine when you run `cameras`, and it switches a camera
+on when you run `snap`; the daemon keeps cameras on until you `stop` it.
 
 **Warnings.** A warning is printed as `Warning: ...` on the error channel. It
 does not change the exit code. `--silent` hides it and `--log` keeps it.

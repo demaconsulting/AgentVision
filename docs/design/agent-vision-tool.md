@@ -94,7 +94,11 @@ temporary file paths.
   values cause exit code 1 and an error message on stderr. Argument
   errors are found before `--silent` and `--log` take effect, so they are always printed and never
   logged. The environment variable `AGENTVISION_INSTANCE` (letters, digits, `-`, and `_`, at most 32 characters)
-  selects a separate daemon for the commands that use one.
+  selects a separate daemon for the commands that use one; the daemon is per user, so agents that share a machine each
+  set it to their own name, and `status` names the instance in use (`default` when it is not set). The usage text
+  (`--help`) starts with a quick start of the common workflow, and the `getting-started` topic holds that workflow, the
+  sizes that `snap` returns, the sharing of a machine, and the quoting of comma lists (PowerShell splits an unquoted
+  comma list, so `--crop` and `--region` values are quoted).
 
 **Background Daemon**: The long-lived process that keeps cameras open.
 

@@ -70,12 +70,15 @@ sections:
                   together, a repeated `snap` command, a crop that is not four integers with a non-negative position
                   and a positive size, a capture size or warm-up that is not an integer in range, a frame rate that is
                   not a number above zero, an option without its value, and the former `--width` and `--height`
-                  options as unsupported arguments.
+                  options as unsupported arguments, and shall add the hint to quote the value when a crop or region
+                  is a single number.
                 justification: |
                   A wrong value must fail at once with a message that names the option, before a camera is
                   switched on. Help may be asked for without the required options, so that `snap --help` works. The
                   former size options are gone, because they named the size of the picture while they chose the
-                  format of the capture, and a script that still uses them must fail and not be misread.
+                  format of the capture, and a script that still uses them must fail and not be misread. PowerShell
+                  splits an unquoted comma list into separate arguments, so the value then is a single number, and
+                  the hint tells how to write it.
                 tests:
                   - Context_Create_SnapWithHelp_DoesNotRequireOptions
                   - Context_Create_SnapWithoutCamera_ThrowsArgumentException
@@ -85,6 +88,8 @@ sections:
                   - Context_Create_SnapAndCameras_ThrowsArgumentException
                   - Context_Create_RepeatedSnapCommand_ThrowsArgumentException
                   - Context_Create_SnapCropInvalid_ThrowsArgumentException
+                  - Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue
+                  - Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint
                   - Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException
                   - Context_Create_SnapFpsInvalid_ThrowsArgumentException
                   - Context_Create_SnapOptionWithoutValue_ThrowsArgumentException

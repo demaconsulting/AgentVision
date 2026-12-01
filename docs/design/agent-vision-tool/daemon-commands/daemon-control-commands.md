@@ -24,7 +24,9 @@ it does not.
 between the check and the request counts as not running. Stopping works with a daemon of another protocol version,
 because the library accepts `shutdown` at any version.
 
-**Status**: No daemon: `The AgentVision daemon is not running.` (exit 0). Otherwise print the daemon (process, protocol,
+**Status**: Names the instance in use on every answer (`endpoint.Instance`, or `default` when it is `null`): the line
+`  Instance:  <name>` follows `AgentVision daemon is running.`, and follows `The AgentVision daemon is not running.`
+when no daemon runs (exit 0). Otherwise print the daemon (instance, process, protocol,
 start time and uptime) and `Open cameras: none` or the count, and for each camera, in the style of the `cameras`
 command: the number (its index, or its identifier when it has none) and name, `Id`, `Backend`, `Format` (size, pixel
 format, frame rate), `Open for` (hours, minutes, seconds), `Frames`, `Last frame` (seconds ago, or none yet), and

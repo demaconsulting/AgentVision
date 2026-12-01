@@ -38,25 +38,30 @@ sections:
 
               - id: AgentVisionTool-DaemonControlCommands-Status
                 title: >-
-                  The DaemonControlCommands class shall show the process, protocol version, and start time of the
-                  daemon, and for every open camera its index, name, identifier, backend, format, time open, frames
-                  received, age of the newest frame, and state, or that none is open.
+                  The DaemonControlCommands class shall show the instance in use (`default` when none is selected),
+                  the process, protocol version, and start time of the daemon, and for every open camera its index,
+                  name, identifier, backend, format, time open, frames received, age of the newest frame, and state,
+                  or that none is open.
                 justification: |
                   An agent decides from the status whether a camera delivers frames, so it needs to see the time since
-                  the newest frame, not only that the camera is open.
+                  the newest frame, not only that the camera is open. Agents that share a machine each select a daemon
+                  by an instance name, and the status shows which one answered.
                 tests:
                   - DaemonControlCommands_Status_NoCamerasOpen_ShowsDaemonAndNoCameras
                   - DaemonControlCommands_Status_TwoCamerasOpen_ShowsEachCamera
+                  - DaemonControlCommands_Status_Running_ShowsInstanceName
 
               - id: AgentVisionTool-DaemonControlCommands-StatusNotRunning
                 title: >-
-                  The DaemonControlCommands class shall report that the daemon is not running, with exit code 0, when
-                  the `status` command finds none.
+                  The DaemonControlCommands class shall report that the daemon is not running, naming the instance in
+                  use (`default` when none is selected) and with exit code 0, when the `status` command finds none.
                 justification: |
                   Asking whether a daemon runs is how a script decides whether to start one, so the answer "no" is a
-                  result and not a failure.
+                  result and not a failure. Naming the instance shows an agent that shares a machine which daemon it
+                  asked for, so that a wrong or missing instance variable is seen at once.
                 tests:
                   - DaemonControlCommands_Status_NoDaemon_SaysNotRunningAndExitsZero
+                  - DaemonControlCommands_Status_NoDaemonNoInstance_ShowsDefaultInstance
 
               - id: AgentVisionTool-DaemonControlCommands-Open
                 title: >-

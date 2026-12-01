@@ -128,21 +128,22 @@ calling `OpenLogFile` if `--log` was present. Throws `ArgumentException` for unk
 `Create` throws `ArgumentException` ("Unsupported argument '{arg}'") for any unrecognized flag or command, or missing
 required value, and ("The '{command}' command can be given only once") when a command is repeated. It also throws
 `ArgumentException` for an invalid option value (a `--crop` that is not four integers `x,y,width,height` with `x` and
-`y` not negative and `width` and `height` positive; a `--region` that is not four finite fractions inside the frame; a
-`--cell` that is not one cell or two corner cells; a `--max-size` outside 1 to 8192; a `--scale` that is not above 0 and
-at most 1; a `--grid-size` that is not columns and rows from 1 to 26; a `--capture-width`, `--capture-height` below 1; a
-`--fps` that is
-not a number above 0; a `--warmup` outside 0 to 60000), for two options that exclude each other ("--crop and --region
-cannot be used together: give only one of them", and the same for `--crop` and `--cell`, `--region` and `--cell`, and
-`--max-size` and `--scale`, always naming the pair in the same order), for a `--grid-size` without `--grid` or `--cell`,
-for two different commands ("Only one command can be given: use
-either 'snap' or 'cameras'", the two named in a fixed order), for an option without a command that accepts it ("{option}
-can be used only with the 'snap' command", or "... the 'snap' or 'open' command", or "... the 'snap', 'open', or 'close'
-command"), for a command without its options ("The 'snap' command requires --camera <index|id|name>", "... requires
---output <file>", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires --camera
-<index|id|name> or --all", or "... takes either --camera <index|id|name> or --all, not both"), and for the hidden
-`--daemon` argument with a command or a command option. It throws `InvalidOperationException` ("Failed to open log file
-'{path}': {detail}") when the `--log` file cannot be opened. Both exceptions propagate to `Program.Main`.
+`y` not negative and `width` and `height` positive; a `--region` that is not four finite fractions inside the frame
+(both messages end with the hint "Quote the value, because PowerShell splits an unquoted comma list into separate
+arguments, as in --crop "x,y,w,h"" when the value is a single number, which is what an unquoted PowerShell list
+delivers; other wrong values get no hint); a `--cell` that is not one cell or two corner cells; a `--max-size` outside 1
+to 8192; a `--scale` that is not above 0 and at most 1; a `--grid-size` that is not columns and rows from 1 to 26; a
+`--capture-width`, `--capture-height` below 1; a `--fps` that is not a number above 0; a `--warmup` outside 0 to 60000),
+for two options that exclude each other ("--crop and --region cannot be used together: give only one of them", and the
+same for `--crop` and `--cell`, `--region` and `--cell`, and `--max-size` and `--scale`, always naming the pair in the
+same order), for a `--grid-size` without `--grid` or `--cell`, for two different commands ("Only one command can be
+given: use either 'snap' or 'cameras'", the two named in a fixed order), for an option without a command that accepts it
+("{option} can be used only with the 'snap' command", or "... the 'snap' or 'open' command", or "... the 'snap', 'open',
+or 'close' command"), for a command without its options ("The 'snap' command requires --camera <index|id|name>", "...
+requires --output <file>", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires
+--camera <index|id|name> or --all", or "... takes either --camera <index|id|name> or --all, not both"), and for the
+hidden `--daemon` argument with a command or a command option. It throws `InvalidOperationException` ("Failed to open
+log file '{path}': {detail}") when the `--log` file cannot be opened. Both exceptions propagate to `Program.Main`.
 
 `WriteLine`, `WriteWarning`, and `WriteError` do not throw; they write to whichever output channels are
 available.

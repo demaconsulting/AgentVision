@@ -39,8 +39,12 @@ disposed; without a daemon it prints that the daemon is not running and exits 0.
 the same name.
 
 **DaemonControlCommands_Status_NoDaemon_SaysNotRunningAndExitsZero**,
+**DaemonControlCommands_Status_NoDaemonNoInstance_ShowsDefaultInstance**,
+**DaemonControlCommands_Status_Running_ShowsInstanceName**,
 **DaemonControlCommands_Status_NoCamerasOpen_ShowsDaemonAndNoCameras**, and
-**DaemonControlCommands_Status_TwoCamerasOpen_ShowsEachCamera**: The status without a daemon, with a daemon without
+**DaemonControlCommands_Status_TwoCamerasOpen_ShowsEachCamera**: The status without a daemon (two lines: the fact and
+`  Instance:  <name>`), without a daemon and without an instance (the instance is `default`), with a running daemon (the
+instance line follows the first line), with a daemon without
 cameras (process, protocol, and start are shown), and with two open cameras (index, name, identifier, backend, format,
 time open, frames, last frame, and state of each). Each scenario is tested by the test of the same name.
 

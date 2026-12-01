@@ -171,6 +171,15 @@ name in scripts, because the index can change when cameras are attached or remov
 is an error that asks for the `Id`. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
+**What size do I get?** With no output option, the picture is the whole capture frame, such as 3840x2160 on a 4K camera.
+`--crop`, `--region`, and `--cell` without `--max-size` or `--scale` return **full-resolution pixels** of that part of
+the frame. Cells follow the full-frame grid: on 3840x2160 with the default 8x6 grid every cell is 480x360 pixels, so
+`C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result.
+
+**Quote the comma lists.** PowerShell splits an unquoted comma list into separate arguments, so write
+`--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes; the quoted form is right in every shell. A
+value that arrives as a single number gets an error that says to quote it.
+
 ### Glance, Then Focus
 
 A large frame costs time and tokens that a first look does not need. Look at the whole frame first, small and with a
@@ -214,7 +223,7 @@ The options that choose what is saved:
   announced. Fractions and cells always fit; a pixel region that does not fit is an error.
 - The result line names the region in pixels of the full frame, in the syntax of `--crop`, however the region was named,
   for example `Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360`. Feeding it back as
-  `--crop 480,360,480,360` takes the same part of the frame again, without the grid.
+  `--crop "480,360,480,360"` takes the same part of the frame again, without the grid.
 - Cells cover the frame exactly: the edge of cell `i` of `n` on a side of `size` pixels is at `floor(i * size / n)`, so
   neighboring cells share their edges, with no gap and no overlap, even when the size does not divide evenly.
 - The options work the same with and without the daemon, and the daemon gives the same picture, byte for byte, as a
@@ -224,7 +233,7 @@ The options that choose what is saved:
 
 ```bash
 # Keep the region that starts at x=100, y=50 and is 400 by 300 pixels
-agentvision snap --camera 0 --output region.jpg --crop 100,50,400,300
+agentvision snap --camera 0 --output region.jpg --crop "100,50,400,300"
 
 # Capture at 1280 by 720 and 30 frames per second instead of the highest resolution
 agentvision snap --camera "Integrated Webcam" --output hd.png --capture-width 1280 --capture-height 720 --fps 30
@@ -308,7 +317,7 @@ agentvision start
 # The first snap of a camera opens it; the camera then stays open and every later snap is fast
 agentvision snap --camera 1 --output first.png
 agentvision snap --camera 1 --output second.png
-agentvision snap --camera 1 --output detail.jpg --crop 100,50,400,300
+agentvision snap --camera 1 --output detail.jpg --crop "100,50,400,300"
 
 # Show the daemon and the cameras it holds open
 agentvision status
@@ -325,12 +334,14 @@ ends early, or does not answer within 30 seconds; the message ends with the last
 
 `stop` closes all cameras of the daemon and ends it. With no daemon it says
 `The AgentVision daemon is not running.` and exits 0, so it is safe at the end of every script. `status` only looks: it
-opens and changes nothing, and it also exits 0 when no daemon runs. For each camera that the daemon holds it shows the
+opens and changes nothing, and it also exits 0 when no daemon runs; it then adds the line `  Instance:  default` (or the
+name that `AGENTVISION_INSTANCE` selects). For each camera that the daemon holds it shows the
 index that `cameras` lists, the format in use, how long the camera has been open, the number of frames received, and the
 age of the newest frame:
 
 ```text
 AgentVision daemon is running.
+  Instance:  default
   Process:   1234
   Protocol:  2
   Started:   2026-01-15 09:30:00 (up 00:12:34)
@@ -393,9 +404,12 @@ After a crash, `start` works again at once, because the stale endpoint is recogn
 
 ### Running Several Daemons (AGENTVISION_INSTANCE)
 
-There is one daemon per user. To run a separate, independent daemon (for example one per project, or one for each of
-several test runs), set the environment variable `AGENTVISION_INSTANCE` to a name of 1 to 32 letters, digits, `-`, and
-`_`. All commands that use a daemon read it, so give them all the same value:
+There is one daemon per user. Agents that share a machine, and run as the same user, would share that daemon and its
+cameras, so **each agent sets `AGENTVISION_INSTANCE` to its own name**. The same variable runs a separate, independent
+daemon for any other reason too (for example one per project, or one for each of
+several test runs): set it to a name of 1 to 32 letters, digits, `-`, and
+`_`. All commands that use a daemon read it, so give them all the same value. `agentvision status` prints the instance
+in use (`default` when the variable is not set), whether or not a daemon runs:
 
 ```bash
 # bash
@@ -738,7 +752,10 @@ mistakes of the caller. Every message names the camera or the selector and says 
 
 ## Display Help
 
-Display usage information:
+Display usage information. It starts with a quick start of the common workflow, so that one run of the command is enough
+to take the first pictures: list the cameras, start the daemon, take a small overview picture with the grid, take a
+detail picture of some cells, and stop the daemon (plus the one-line `snap` that needs no daemon). The commands, the
+options, and one-line pointers to the help topics follow, in about one screen:
 
 ```bash
 agentvision --help
@@ -749,7 +766,9 @@ The usage information ends with a pointer to the built-in help.
 ## Built-in Help
 
 The `help` command prints help topics that explain each task with worked examples, for people and
-for AI agents that have only the installed tool. List the topics, then print one with its examples:
+for AI agents that have only the installed tool. The `getting-started` topic is self-contained: it holds the whole basic
+workflow, the sizes that `snap` returns, how agents share a machine, and the quoting of comma lists. List the topics,
+then print one with its examples:
 
 ```bash
 agentvision help

@@ -93,6 +93,20 @@ dotnet add package DemaConsulting.AgentVision.Core
 
 ## Usage
 
+The most common use is two pictures: a small overview of the whole frame with a labeled grid, then a detail of the
+cells that matter. Everything you need for that is at the top of `agentvision --help`:
+
+```bash
+agentvision cameras                                                        # <n> below is the camera number it shows
+agentvision start                                                          # keep the cameras open, so snaps are instant
+agentvision snap --camera <n> --output overview.png --max-size 640 --grid
+agentvision snap --camera <n> --output detail.png --cell C3:D4
+agentvision stop                                                           # close the cameras and end the daemon
+agentvision snap --camera <n> --output frame.png                           # no daemon: opens the camera itself, slower
+```
+
+The rest of this section and the following ones show every command and option.
+
 ```bash
 # Default behavior (no arguments) — displays banner, copyright, and a pointer to the help
 agentvision
@@ -103,8 +117,8 @@ agentvision cameras
 # Save one picture of a camera (by index, identifier, or name) to a file
 agentvision snap --camera 0 --output frame.png
 
-# Capture at a smaller format, keep only a region (x,y,width,height), and warm up for 2 seconds
-agentvision snap --camera 0 --output region.jpg --crop 100,50,400,300 --capture-width 1280 --capture-height 720 --fps 30 --warmup 2000
+# Capture at a smaller format, keep only a region (x,y,width,height; quote the value), and warm up for 2 seconds
+agentvision snap --camera 0 --output region.jpg --crop "100,50,400,300" --capture-width 1280 --capture-height 720 --fps 30 --warmup 2000
 
 # Glance at the whole frame, small and with a labeled grid, then focus on cells C3 to D4
 agentvision snap --camera 1 --output glance.png --max-size 640 --grid
@@ -194,8 +208,8 @@ must exist.
 | --- | --- |
 | `--camera <camera>` | Required. The index, identifier, or name of the camera |
 | `--output <file>` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
-| `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels of the full frame |
-| `--region <x,y,w,h>` | Keep only this region, as fractions of the frame from 0 to 1 (such as `0.25,0.25,0.5,0.5`) |
+| `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels of the frame; quote it |
+| `--region <x,y,w,h>` | Keep only this region, as fractions of the frame from 0 to 1, such as `"0.25,0.25,0.5,0.5"` |
 | `--cell <c>`, `--cell <c>:<c>` | Keep one grid cell such as `C3`, or the block between two corners such as `C3:D4` |
 | `--max-size <px>` | Shrink the picture so that its longer side is at most this many pixels (1 to 8192) |
 | `--scale <factor>` | Shrink both sides by this factor, above 0 and at most 1 |
@@ -204,6 +218,11 @@ must exist.
 | `--capture-width <px>`, `--capture-height <px>` | Capture at this size; the closest format is used |
 | `--fps <n>` | Prefer this capture frame rate |
 | `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
+
+**Quote the comma lists.** Write
+`--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes (PowerShell splits an unquoted comma list into
+separate arguments; the quoted form is right in every shell, and a value that arrives as a single number gets an error
+that says so).
 
 ### Glance, Then Focus
 
@@ -218,6 +237,11 @@ agentvision snap --camera 1 --output glance.png --max-size 640 --grid
 agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
 ```
 
+**What size do I get?** With no output option, the picture is the whole capture frame, such as 3840x2160 on a 4K camera.
+`--cell`, `--region`, and `--crop` without `--max-size` or `--scale` return **full-resolution pixels**. The cells follow
+the full-frame grid: on a 3840x2160 frame with the default 8x6 grid every cell is 480x360 pixels, so `C3:E5` (3x3 cells)
+is 1440x1080. Add `--max-size` or `--scale` to shrink the result.
+
 The grid always covers the **full frame**, whichever region and scale are chosen, so a cell has the same name and the
 same pixels in the glance and in the focus. Use the same `--grid-size` for both. Columns are letters from `A` at the
 left, rows are numbers from `1` at the top, and either corner order works in `C3:D4`.
@@ -226,7 +250,7 @@ The steps always run in the same order: select the region, scale it, then draw t
 `--region`, and `--cell` may be given, and at most one of `--max-size` and `--scale`; a picture is never enlarged. The
 line that `snap` prints names the region in pixels of the full frame in the syntax of `--crop`, for example
 `Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360`, so the same part of the frame can be
-taken again with `--crop 480,360,480,360`. The options work the same with and without the daemon. Run
+taken again with `--crop "480,360,480,360"`. The options work the same with and without the daemon. Run
 `agentvision help snap-output` for the examples.
 
 ### Choosing the Capture Format
@@ -280,10 +304,10 @@ agentvision start
 # As often as needed: the first snap of a camera opens it, every later snap is fast
 agentvision snap --camera 1 --output first.png
 agentvision snap --camera 1 --output second.png
-agentvision snap --camera 1 --output detail.jpg --crop 100,50,400,300
+agentvision snap --camera 1 --output detail.jpg --crop "100,50,400,300"
 agentvision snap --camera 1 --output glance.png --max-size 640 --grid
 
-# See what the daemon holds open: process, protocol, and per camera the format, frame count, and last frame age
+# See what the daemon holds open: instance, process, protocol, and per camera the format, frame count, and last frame age
 agentvision status
 
 # Once, at the end: close the cameras and end the daemon (safe to repeat)
@@ -326,13 +350,19 @@ The daemon is reached through a local named pipe (a Unix domain socket on Linux)
   per user and instance, and lets `start` recognize and replace the stale endpoint of a daemon that crashed. The daemon
   writes its problems to `daemon.log` in the same folder.
 - The environment variable `AGENTVISION_INSTANCE` (letters, digits, `-`, and `_`, up to 32 characters) selects a
-  separate, independent daemon; give every command the same value to reach it:
+  separate, independent daemon; give every command the same value to reach it. The daemon is per user, so **agents that
+  share a machine each set it to their own name**, and `agentvision status` prints the instance in use (`default` when
+  the variable is not set), whether or not a daemon runs:
 
 ```bash
 export AGENTVISION_INSTANCE=lab
 agentvision start
 agentvision snap --camera 1 --output lab.png
 agentvision stop
+```
+
+```powershell
+$env:AGENTVISION_INSTANCE = 'lab'
 ```
 
 ### Camera Quirks

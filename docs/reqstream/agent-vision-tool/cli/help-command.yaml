@@ -44,3 +44,18 @@ sections:
                   longer than the card source, so the printed width is what must stay readable.
                 tests:
                   - HelpCommand_TryRun_EveryCard_FitsMaximumLineWidth
+
+              - id: AgentVisionTool-HelpCommand-SelfContainedTopics
+                title: >-
+                  The HelpCommand class shall serve a `getting-started` topic that holds the whole basic workflow,
+                  the sizes that `snap` returns, how agents that share a machine select their own daemon, and the
+                  quoting of comma lists, a `snap-output` topic that states the size rules, and a `daemon` topic that
+                  shows the instance variable for bash and PowerShell.
+                justification: |
+                  A reader that follows no pointer must still be able to take pictures, know what size they get, and
+                  not collide with another agent on the same machine. Printing the topics and checking the
+                  statements keeps these answers from being lost in an edit of the cards.
+                tests:
+                  - HelpCommand_TryRun_GettingStarted_ContainsWholeWorkflow
+                  - HelpCommand_TryRun_SnapOutput_StatesSizeSemantics
+                  - HelpCommand_TryRun_Daemon_ShowsInstanceSharingForBothShells

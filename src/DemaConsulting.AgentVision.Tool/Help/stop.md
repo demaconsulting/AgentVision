@@ -26,6 +26,7 @@ command. On success it prints `AgentVision daemon stopped.`
 **Safe to repeat.** With no daemon, the command says
 `The AgentVision daemon is not running.` and exits 0, because the state
 you asked for is reached. This makes it safe at the end of every script.
+It stops only the daemon of the instance in use (`AGENTVISION_INSTANCE`, or `default`); see [[daemon]].
 
 **Before an update.** A running daemon locks the program files of the
 tool. Run `stop` before you update or rebuild the tool. The command also

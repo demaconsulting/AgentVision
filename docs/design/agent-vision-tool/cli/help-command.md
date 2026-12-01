@@ -29,7 +29,14 @@ immutable and keeps no state between calls.
 
 **Help cards**: the Markdown files under `src/DemaConsulting.AgentVision.Tool/Help/`, embedded by
 the HelpCards build targets. The rules for writing them are in the *Help Cards* section of
-`CONTRIBUTING.md`.
+`CONTRIBUTING.md`. Each topic puts the most common usage first and the rare or edge cases last. The
+`getting-started` card is self-contained: it holds the basic workflow (list the cameras, start the daemon, glance with
+`--max-size 640 --grid`, focus with `--cell C3:D4`, stop), the one-line snap without a daemon, the sizes that `snap`
+returns, how agents that share a machine set `AGENTVISION_INSTANCE` (bash and PowerShell), and the quoting of comma
+lists, and ends with the installation. The `snap-output` card opens with the size rules: no output option gives the
+whole capture frame, a region without a scale gives full-resolution pixels, and cells follow the full-frame grid
+(8x6 on 3840x2160 is 480x360 per cell, so `C3:E5` is 1440x1080). A card renders to at most 6000 characters, so the
+cards stay short and refer to each other for detail. The tests print these topics and check the statements.
 
 #### Key Methods
 

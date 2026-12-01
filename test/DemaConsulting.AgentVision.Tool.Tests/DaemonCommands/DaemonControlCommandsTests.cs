@@ -104,9 +104,49 @@ public class DaemonControlCommandsTests
         // Act: ask for the status
         var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, endpoint), "status");
 
-        // Assert: the answer is the plain fact, with exit code 0
+        // Assert: the answer is the plain fact, with exit code 0, followed by the instance that was asked
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("The AgentVision daemon is not running.", result.Output.TrimEnd());
+        Assert.Equal(
+            ["The AgentVision daemon is not running.", $"  Instance:  {endpoint.Instance}"],
+            result.Output.TrimEnd().Split('\n').Select(line => line.TrimEnd('\r')).ToArray());
+    }
+
+    /// <summary>
+    ///     Test that status without a daemon names the instance <c>default</c> when no instance is selected.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Status_NoDaemonNoInstance_ShowsDefaultInstance()
+    {
+        // Arrange: the default instance, with a state folder that no daemon uses
+        using var folder = new TempFolder();
+        var endpoint = new DaemonEndpoint(stateFolder: folder.Path);
+
+        // Act: ask for the status
+        var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, endpoint), "status");
+
+        // Assert: the not-running answer names the instance as default
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("The AgentVision daemon is not running.", result.Output);
+        Assert.Contains("  Instance:  default", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that status of a running daemon names the instance it talks to.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Status_Running_ShowsInstanceName()
+    {
+        // Arrange: a daemon of a named instance
+        using var daemon = StartDaemon();
+
+        // Act: ask for the status
+        var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, daemon.Endpoint), "status");
+
+        // Assert: the instance follows the first line
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        Assert.Equal("AgentVision daemon is running.", lines[0]);
+        Assert.Equal($"  Instance:  {daemon.Endpoint.Instance}", lines[1]);
     }
 
     /// <summary>

@@ -224,52 +224,62 @@ internal static class Program
     }
 
     /// <summary>
-    ///     Prints usage information, ending with a pointer to the built-in help topics.
+    ///     Prints usage information, quick start first, ending with pointers to the built-in help topics.
     /// </summary>
     /// <param name="context">The context for output.</param>
+    /// <remarks>
+    ///     The text is ordered by how often it is needed: the quick start of the common workflow first, then the
+    ///     commands and the options, then one-line pointers to the help topics, and the footer of the help command
+    ///     last. It is kept to about one screen, so the detail lives in the topics (see the Program design).
+    /// </remarks>
     private static void PrintHelp(Context context)
     {
-        context.WriteLine($"Usage: {HelpCommand.ToolName} [options] [command]");
-        context.WriteLine($"       {HelpCommand.ToolName} help [topic]");
+        const string tool = HelpCommand.ToolName;
+        context.WriteLine($"Usage: {tool} [options] <command>");
+        context.WriteLine($"       {tool} help [topic]");
+        context.WriteLine("");
+        context.WriteLine("Quick start (glance, then focus):");
+        context.WriteLine($"  {tool} cameras                   List the cameras; <n> below is the number it shows");
+        context.WriteLine($"  {tool} start                     Keep the cameras open, so that every snap is instant");
+        context.WriteLine($"  {tool} snap --camera <n> --output overview.png --max-size 640 --grid");
+        context.WriteLine($"  {tool} snap --camera <n> --output detail.png --cell C3:D4");
+        context.WriteLine($"  {tool} stop                      Close the cameras and end the daemon");
+        context.WriteLine("  No daemon? snap opens the camera itself, which takes a few seconds:");
+        context.WriteLine($"  {tool} snap --camera <n> --output frame.png");
         context.WriteLine("");
         context.WriteLine("Commands:");
         context.WriteLine("  cameras                    List the available cameras and the formats they support");
         context.WriteLine("  snap                       Save one picture of a camera to a file");
         context.WriteLine("  start                      Start the background daemon that keeps cameras open");
         context.WriteLine("  stop                       Stop the daemon and close its cameras");
-        context.WriteLine("  status                     Show the daemon and the cameras it holds open");
+        context.WriteLine("  status                     Show the daemon, its instance name, and its open cameras");
         context.WriteLine("  open                       Open a camera in the daemon so that snap is instant");
         context.WriteLine("  close                      Close one camera (--camera) or every camera (--all) in the daemon");
         context.WriteLine("");
-        context.WriteLine("Options of the snap, open, and close commands:");
-        context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (required by snap, open, and close)");
-        context.WriteLine("  --all                      Close every open camera (close only; instead of --camera)");
-        context.WriteLine("");
-        context.WriteLine("Options of the snap command:");
+        context.WriteLine("Snap options (with no output option, the picture is the whole frame at full resolution):");
+        context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (also open and close)");
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
-        context.WriteLine("  --crop <x,y,w,h>           Keep only this region of the picture, in pixels");
-        context.WriteLine("  --region <x,y,w,h>         Keep only this region, as fractions of the frame from 0 to 1");
+        context.WriteLine("  --crop <x,y,w,h>           Keep this region, in pixels; quote it: --crop \"x,y,w,h\"");
+        context.WriteLine("  --region <x,y,w,h>         Keep this region, as fractions of the frame from 0 to 1; quote it too");
         context.WriteLine("  --cell <c>[:<c>]           Keep one grid cell such as C3, or a block of cells such as C3:D4");
-        context.WriteLine("  --max-size <px>            Shrink so that the longer side is at most this many pixels");
-        context.WriteLine("  --scale <factor>           Shrink both sides by this factor, above 0 and at most 1");
-        context.WriteLine("  --grid                     Draw a labeled grid over the picture (A1 at the top left)");
-        context.WriteLine("  --grid-size <cols>x<rows>  The grid size, default 8x6 (needs --grid or --cell)");
+        context.WriteLine("  --max-size <px>            Shrink so the longer side is at most this many pixels (--scale <f>: by a factor)");
+        context.WriteLine("                             A crop, region, or cell alone keeps full-resolution pixels");
+        context.WriteLine("  --grid                     Draw a labeled grid (A1 at the top left); --grid-size <cols>x<rows>, default 8x6");
         context.WriteLine("");
-        context.WriteLine("Options of the snap and open commands (the capture format is decided when a camera is opened):");
-        context.WriteLine("  --capture-width <px>       Capture at this width (default: the highest resolution that offers at least 15 fps)");
+        context.WriteLine("Capture options of snap and open (the capture format is decided when a camera is opened):");
+        context.WriteLine("  --capture-width <px>       Capture at this width (default: the highest resolution with 15+ fps)");
         context.WriteLine("  --capture-height <px>      Capture at this height");
-        context.WriteLine("  --fps <n>                  Prefer this frame rate");
-        context.WriteLine("  --warmup <ms>              Discard frames for this long after the camera starts (default: 1000)");
+        context.WriteLine("  --fps <n>, --warmup <ms>   Prefer this frame rate; discard frames after start (default: 1000 ms)");
         context.WriteLine("");
         context.WriteLine("Options:");
         context.WriteLine("  -v, --version              Display version information");
         context.WriteLine("  -?, -h, --help             Display this help message");
-        context.WriteLine("  --silent                   Suppress console output");
-        context.WriteLine("  --validate                 Run self-validation");
-        context.WriteLine("  --results <file>           Write validation results to file (.trx or .xml)");
-        context.WriteLine("  --depth <#>                Set heading depth for markdown output (default: 1)");
-        context.WriteLine("  --log <file>               Write output to log file");
+        context.WriteLine("  --silent, --log <file>     Suppress console output; write the output to a log file");
+        context.WriteLine("  --validate                 Run self-validation (--results <file> writes .trx or .xml; --depth <#> sets headings)");
         context.WriteLine("");
+        context.WriteLine($"More: {tool} help getting-started   the whole workflow, step by step");
+        context.WriteLine($"      {tool} help snap-output       regions, cells, scale, grid, and the size you get");
+        context.WriteLine($"      {tool} help daemon            sharing a machine: set AGENTVISION_INSTANCE per agent");
         context.WriteLine(HelpCommand.Default.Footer);
     }
 

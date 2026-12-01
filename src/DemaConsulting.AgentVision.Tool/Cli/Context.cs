@@ -797,7 +797,7 @@ internal sealed class Context : IDisposable
             {
                 throw new ArgumentException(
                     $"{arg} requires four integers x,y,width,height, where x and y are not negative and " +
-                    $"width and height are positive, but got '{value}'",
+                    $"width and height are positive, but got '{value}'{QuoteHint(arg, value)}",
                     nameof(args));
             }
 
@@ -840,9 +840,24 @@ internal sealed class Context : IDisposable
 
             throw new ArgumentException(
                 $"{arg} requires four numbers x,y,width,height as fractions of the frame, where x and y are from 0 " +
-                $"up to 1, width and height are above 0 and at most 1, and the region stays inside the frame, but got '{value}'",
+                $"up to 1, width and height are above 0 and at most 1, and the region stays inside the frame, but got '{value}'" +
+                QuoteHint(arg, value),
                 nameof(args));
         }
+
+        /// <summary>
+        ///     Gets the hint to append to the error of a four-number option that received a single number.
+        /// </summary>
+        /// <param name="arg">Argument name</param>
+        /// <param name="value">The value that was given</param>
+        /// <returns>
+        ///     The hint to quote the value when <paramref name="value"/> is a single number, which is what
+        ///     PowerShell delivers for an unquoted comma list such as <c>100,50,400,300</c>; otherwise an empty string.
+        /// </returns>
+        private static string QuoteHint(string arg, string value) =>
+            double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
+                ? $". Quote the value, because PowerShell splits an unquoted comma list into separate arguments, as in {arg} \"x,y,w,h\""
+                : string.Empty;
 
         /// <summary>
         ///     Gets a required cell argument such as <c>C3</c> or <c>C3:D4</c>

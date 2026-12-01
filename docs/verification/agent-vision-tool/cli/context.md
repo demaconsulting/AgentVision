@@ -161,6 +161,12 @@ an integer, a negative position, or a size that is not positive, or an empty cro
 names `--crop` and the expected form. This scenario is tested by
 `Context_Create_SnapCropInvalid_ThrowsArgumentException`.
 
+**Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue** and
+**Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint**: A `--crop 100` or `--region 0.25`, which is what an
+unquoted PowerShell comma list delivers, throws an `ArgumentException` with the usual message and the hint that starts
+`Quote the value` and shows `--crop "x,y,w,h"` or `--region "x,y,w,h"`; a wrong value that is not a single number
+(`1,2,3`, `a,b,c,d`, `0,0,2,2`) gets no hint. Each scenario is tested by the test of the same name.
+
 **Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException**: A `--capture-width` or `--capture-height` that is
 zero, negative, or not an integer, and a `--warmup` that is negative, above 60000, or not an integer, throws an
 `ArgumentException` that names the option. This scenario is tested by
