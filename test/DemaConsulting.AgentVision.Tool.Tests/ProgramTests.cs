@@ -116,9 +116,8 @@ public class ProgramTests
         {
             $"{HelpCommand.ToolName} cameras",
             $"{HelpCommand.ToolName} start",
-            $"{HelpCommand.ToolName} open --camera <n>",
-            $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid",
-            $"{HelpCommand.ToolName} snap --camera <n> --output detail.png --cell C3:D4",
+            $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid --output detail.png --cell C3:D4",
+            $"{HelpCommand.ToolName} snap --camera all --output room.png --max-size 1280",
             $"{HelpCommand.ToolName} stop",
             $"{HelpCommand.ToolName} snap --camera <n> --output frame.png"
         };
@@ -130,14 +129,16 @@ public class ProgramTests
             position = found + step.Length;
         }
 
-        // Assert: the first-snap cost and its remedy, the cross-backend name rule, and the resolution trade-off are stated
-        Assert.Contains("the first snap opens a camera (several seconds); open pre-warms it", output);
-        Assert.Contains("A camera is listed once, whatever its backends; two cameras with one name need the number", output);
-        Assert.Contains("full zoom detail, slower overviews", output);
+        // Assert: the no-daemon cost, the several outputs, the JSON option, and the resolution trade-off are stated
+        Assert.Contains("No daemon? snap opens the camera itself (several seconds)", output);
+        Assert.Contains("--output <file>            The file to write", output);
+        Assert.Contains("give it once per picture", output);
+        Assert.Contains("--json", output);
+        Assert.Contains("lower is faster, higher keeps zoom detail", output);
         Assert.Contains($"{HelpCommand.ToolName} help cameras ", output);
+        Assert.Contains($"{HelpCommand.ToolName} help json-output", output);
 
-        // Assert: the size and the quoting rules are stated, and the pointers to the topics follow the options
-        Assert.Contains("full resolution", output);
+        // Assert: the quoting rule is stated, and the pointers to the topics follow the options
         Assert.Contains("quote it", output);
         Assert.Contains($"{HelpCommand.ToolName} help getting-started", output);
         Assert.Contains($"{HelpCommand.ToolName} help snap-output", output);
@@ -365,9 +366,9 @@ public class ProgramTests
 
         // Assert: the snap options state that --output is required, and the old contradictory wording is gone
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Snap options (--output is required;", result.Output);
+        Assert.Contains("Snap options (--output is required, and repeatable", result.Output);
         Assert.Contains("--output <file>", result.Output);
-        Assert.Contains("(required)", result.Output);
+        Assert.DoesNotContain("(required)", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("no output option", result.Output, StringComparison.OrdinalIgnoreCase);
     }
 

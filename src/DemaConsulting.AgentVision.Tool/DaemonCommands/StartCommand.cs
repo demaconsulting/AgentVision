@@ -183,7 +183,7 @@ internal static class StartCommand
             var wait = WaitUntilReady(endpoint, ref child, spawner, options);
             if (wait.Ping == null)
             {
-                context.WriteError($"Error: {wait.Failure}");
+                context.ReportError("daemon", wait.Failure ?? "The AgentVision daemon did not answer.");
                 return;
             }
 
@@ -191,10 +191,24 @@ internal static class StartCommand
             var ping = wait.Ping;
             if (ping.ProtocolVersion != DaemonClient.ProtocolVersion)
             {
-                context.WriteError(
-                    $"Error: The running AgentVision daemon (process {ping.ProcessId}) speaks protocol version " +
+                context.ReportError(
+                    "protocolVersion",
+                    $"The running AgentVision daemon (process {ping.ProcessId}) speaks protocol version " +
                     $"{ping.ProtocolVersion}, but this tool speaks version {DaemonClient.ProtocolVersion}. " +
                     $"Run '{HelpCommand.ToolName} stop' and then '{HelpCommand.ToolName} start'.");
+                return;
+            }
+
+            if (context.Json)
+            {
+                context.WriteJsonResult(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["started"] = child != null,
+                    ["instance"] = endpoint.Instance ?? "default",
+                    ["processId"] = ping.ProcessId,
+                    ["protocol"] = ping.ProtocolVersion,
+                    ["startedAt"] = ping.StartedAt.ToString("o", System.Globalization.CultureInfo.InvariantCulture)
+                });
                 return;
             }
 
@@ -205,7 +219,7 @@ internal static class StartCommand
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            context.WriteError($"Error: The AgentVision daemon could not be started: {ex.Message}");
+            context.ReportError("daemon", $"The AgentVision daemon could not be started: {ex.Message}");
         }
         finally
         {

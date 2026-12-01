@@ -171,8 +171,8 @@ public class HelpCommandTests
         Assert.Contains("the first `snap` of a camera opens it (several seconds)", open);
 
         // Assert: a high capture resolution gives zoom detail but slower overviews, and a lower one the reverse
-        Assert.Contains("every snap, also a small overview, decodes the **full frame**", snapOutput);
-        Assert.Contains("makes every snap, overviews included, faster, at the cost of zoom detail", snapOutput);
+        Assert.Contains("every snap decodes the **full frame**", snapOutput);
+        Assert.Contains("A lower capture size makes every snap faster, at the cost of zoom detail", snapOutput);
 
         // Assert: a camera is listed once, whichever backends report it, and a name picks that camera
         Assert.Contains("a name picks that camera and opens it through its preferred backend", snap);

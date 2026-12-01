@@ -47,7 +47,7 @@ public class ContextTests
         Assert.False(context.Cameras);
         Assert.False(context.Snap);
         Assert.Null(context.Camera);
-        Assert.Null(context.OutputFile);
+        Assert.Empty(context.Outputs);
         Assert.Null(context.ResultsFile);
         Assert.Equal(1, context.HeadingDepth);
         Assert.Equal(0, context.ExitCode);
@@ -271,8 +271,8 @@ public class ContextTests
         Assert.True(context.Snap);
         Assert.False(context.Cameras);
         Assert.Equal("Desk Camera", context.Camera);
-        Assert.Equal("frame.png", context.OutputFile);
-        Assert.Equal(new CropRectangle(10, 20, 30, 40), context.Output.Region!.Resolve(100, 100, ImageGrid.Default));
+        Assert.Equal("frame.png", context.Outputs[0].Path);
+        Assert.Equal(new CropRectangle(10, 20, 30, 40), Options(context).Region!.Resolve(100, 100, ImageGrid.Default));
         Assert.Equal(1280, context.CaptureWidth);
         Assert.Equal(720, context.CaptureHeight);
         Assert.Equal(29.97, context.Fps);
@@ -291,10 +291,10 @@ public class ContextTests
 
         // Assert: the optional options are not set
         Assert.True(context.Snap);
-        Assert.Null(context.Output.Region);
-        Assert.Null(context.Output.Scale);
-        Assert.False(context.Output.ShowGrid);
-        Assert.Equal(ImageGrid.Default, context.Output.Grid);
+        Assert.Null(Options(context).Region);
+        Assert.Null(Options(context).Scale);
+        Assert.False(Options(context).ShowGrid);
+        Assert.Equal(ImageGrid.Default, Options(context).Grid);
         Assert.Null(context.CaptureWidth);
         Assert.Null(context.CaptureHeight);
         Assert.Null(context.Fps);
@@ -315,7 +315,7 @@ public class ContextTests
         Assert.True(context.Snap);
         Assert.True(context.Silent);
         Assert.Equal("1", context.Camera);
-        Assert.Equal("frame.bmp", context.OutputFile);
+        Assert.Equal("frame.bmp", context.Outputs[0].Path);
         Assert.Equal(0, context.WarmupMilliseconds);
     }
 
@@ -419,15 +419,15 @@ public class ContextTests
             ["snap", "--camera", "0", "--output", "f.png", "--region", "0.25,0.5,0.5,0.5", "--scale", "0.5"]);
 
         // Assert: the cells are normalized and resolved with the chosen grid, and the scale limits the long side
-        Assert.Equal(new CropRectangle(1, 1, 2, 2), cells.Output.Region!.Resolve(4, 3, cells.Output.Grid));
-        Assert.Equal((640, 360), cells.Output.Scale!.Resolve(1920, 1080));
-        Assert.True(cells.Output.ShowGrid);
-        Assert.Equal(new ImageGrid(4, 3), cells.Output.Grid);
+        Assert.Equal(new CropRectangle(1, 1, 2, 2), Options(cells).Region!.Resolve(4, 3, Options(cells).Grid));
+        Assert.Equal((640, 360), Options(cells).Scale!.Resolve(1920, 1080));
+        Assert.True(Options(cells).ShowGrid);
+        Assert.Equal(new ImageGrid(4, 3), Options(cells).Grid);
 
         // Assert: the fractions and the factor are read with the invariant culture and resolve to pixels
-        Assert.Equal(new CropRectangle(480, 540, 960, 540), fractions.Output.Region!.Resolve(1920, 1080, ImageGrid.Default));
-        Assert.Equal((960, 540), fractions.Output.Scale!.Resolve(1920, 1080));
-        Assert.False(fractions.Output.ShowGrid);
+        Assert.Equal(new CropRectangle(480, 540, 960, 540), Options(fractions).Region!.Resolve(1920, 1080, ImageGrid.Default));
+        Assert.Equal((960, 540), Options(fractions).Scale!.Resolve(1920, 1080));
+        Assert.False(Options(fractions).ShowGrid);
     }
 
     /// <summary>
@@ -441,9 +441,9 @@ public class ContextTests
             ["snap", "--camera", "0", "--output", "f.png", "--cell", "B2", "--grid-size", "4x3"]);
 
         // Assert: the grid names the cell, and it is not drawn
-        Assert.Equal(new ImageGrid(4, 3), context.Output.Grid);
-        Assert.False(context.Output.ShowGrid);
-        Assert.Equal(new CropRectangle(4, 4, 4, 4), context.Output.Region!.Resolve(16, 12, context.Output.Grid));
+        Assert.Equal(new ImageGrid(4, 3), Options(context).Grid);
+        Assert.False(Options(context).ShowGrid);
+        Assert.Equal(new CropRectangle(4, 4, 4, 4), Options(context).Region!.Resolve(16, 12, Options(context).Grid));
     }
 
     /// <summary>
@@ -625,8 +625,8 @@ public class ContextTests
                 ["snap", "--camera", "0", "--output", "f.png", "--region", "0.25,0.5,0.5,0.5", "--scale", "0.5"]);
 
             // Assert: the values mean a quarter, a half, and a half
-            Assert.Equal(new CropRectangle(25, 50, 50, 50), context.Output.Region!.Resolve(100, 100, ImageGrid.Default));
-            Assert.Equal((50, 50), context.Output.Scale!.Resolve(100, 100));
+            Assert.Equal(new CropRectangle(25, 50, 50, 50), Options(context).Region!.Resolve(100, 100, ImageGrid.Default));
+            Assert.Equal((50, 50), Options(context).Scale!.Resolve(100, 100));
         }
         finally
         {
@@ -806,7 +806,7 @@ public class ContextTests
 
         // Assert: both are taken as values
         Assert.Equal("-Cam", context.Camera);
-        Assert.Equal("-f.png", context.OutputFile);
+        Assert.Equal("-f.png", context.Outputs[0].Path);
     }
 
     /// <summary>
@@ -1443,6 +1443,139 @@ public class ContextTests
         var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
         Assert.Contains("'--daemon' argument cannot be combined", exception.Message);
     }
+
+    /// <summary>
+    ///     Test that the options after an <c>--output</c> belong to that output only.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SeveralOutputs_OptionsBelongToTheOutputBeforeThem()
+    {
+        // Act: an overview with a scale and a grid, then a detail with a cell, then a plain output
+        using var context = Context.Create(
+            ["snap", "--camera", "1", "--output", "o.png", "--max-size", "640", "--grid", "--output", "d.png", "--cell", "A3:C5", "--output", "p.png"]);
+
+        // Assert: three outputs in order, each with only its own options
+        Assert.Equal(["o.png", "d.png", "p.png"], context.Outputs.Select(output => output.Path));
+        var overview = context.Outputs[0].Options!;
+        var detail = context.Outputs[1].Options!;
+        var plain = context.Outputs[2].Options!;
+        Assert.NotNull(overview.Scale);
+        Assert.True(overview.ShowGrid);
+        Assert.Null(overview.Region);
+        Assert.Null(detail.Scale);
+        Assert.False(detail.ShowGrid);
+        Assert.Equal(new CropRectangle(0, 120, 240, 180), detail.Region!.Resolve(640, 360, detail.Grid));
+        Assert.Null(plain.Region);
+        Assert.Null(plain.Scale);
+        Assert.False(plain.ShowGrid);
+    }
+
+    /// <summary>
+    ///     Test that a picture option before the first output is rejected, and that the camera and capture options may
+    ///     stand anywhere, among the outputs too.
+    /// </summary>
+    [Fact]
+    public void Context_Create_OptionBeforeFirstOutput_ThrowsAndGlobalOptionsMayStandAnywhere()
+    {
+        // Act: a cell before the first output, and global options between and after the outputs
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--cell", "C3", "--output", "f.png"]));
+        using var context = Context.Create(["snap", "--output", "a.png", "--camera", "0", "--output", "b.png", "--warmup", "0", "--fps", "30"]);
+
+        // Assert: the error says where the option belongs, and the global options are read as global
+        Assert.Contains("--cell must come after the --output it applies to", exception.Message);
+        Assert.Equal("0", context.Camera);
+        Assert.Equal(0, context.WarmupMilliseconds);
+        Assert.Equal(2, context.Outputs.Count);
+    }
+
+    /// <summary>
+    ///     Test that a camera or capture option can be given only once, because it applies to the whole snap.
+    /// </summary>
+    /// <param name="arguments">The arguments, separated by a space.</param>
+    [Theory]
+    [InlineData("snap --camera 0 --output a.png --camera 1")]
+    [InlineData("snap --camera 0 --output a.png --capture-width 640 --output b.png --capture-width 320")]
+    [InlineData("snap --camera 0 --output a.png --fps 30 --fps 15")]
+    [InlineData("snap --camera 0 --output a.png --warmup 1 --warmup 2")]
+    public void Context_Create_RepeatedGlobalOption_ThrowsOnlyOnce(string arguments)
+    {
+        // Act & Assert: the message names the option and says that it applies to the whole snap
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+        Assert.Contains("can be given only once", exception.Message);
+        Assert.Contains("the whole snap", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that two outputs with one file name, too many outputs, and exclusive options of one output are
+    ///     rejected, naming the output.
+    /// </summary>
+    [Fact]
+    public void Context_Create_BadOutputs_AreRejectedWithTheOutputNamed()
+    {
+        // Act: the same file twice, 17 outputs, and a crop with a cell in the second output
+        var same = Assert.Throws<ArgumentException>(() => Context.Create(["snap", "--camera", "0", "--output", "a.png", "--output", "a.png"]));
+        var many = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", .. Enumerable.Range(0, 17).SelectMany(index => new[] { "--output", $"f{index}.png" })]));
+        var exclusive = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "a.png", "--output", "b.png", "--crop", "0,0,1,1", "--cell", "C3"]));
+
+        // Assert: each message says what is wrong
+        Assert.Contains("'a.png' is given more than once", same.Message);
+        Assert.Contains("At most 16 --output files", many.Message);
+        Assert.StartsWith("output 2 (b.png): --crop and --cell cannot be used together", exclusive.Message);
+    }
+
+    /// <summary>
+    ///     Test that a region or a grid is refused with the camera <c>all</c>, and that a scale is not.
+    /// </summary>
+    /// <param name="option">The option that is refused.</param>
+    [Theory]
+    [InlineData("--crop 0,0,1,1")]
+    [InlineData("--region 0,0,1,1")]
+    [InlineData("--cell C3")]
+    [InlineData("--grid")]
+    public void Context_Create_AllCamerasWithRegionOrGrid_ThrowsAndScaleIsAllowed(string option)
+    {
+        // Act: the option with all cameras, and a scale with all cameras
+        string[] arguments = ["snap", "--camera", "all", "--output", "room.png", .. option.Split(' ')];
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments));
+        using var scaled = Context.Create(["snap", "--camera", "all", "--output", "room.png", "--max-size", "1280", "--output", "small.png", "--scale", "0.5"]);
+
+        // Assert: the message says why, and the scales are recorded
+        Assert.Contains($"{option.Split(' ')[0]} cannot be used with --camera all", exception.Message);
+        Assert.NotNull(scaled.Outputs[0].Options!.Scale);
+        Assert.NotNull(scaled.Outputs[1].Options!.Scale);
+    }
+
+    /// <summary>
+    ///     Test that <c>--json</c> is accepted by every command and is rejected without one.
+    /// </summary>
+    [Fact]
+    public void Context_Create_Json_AcceptedWithCommandsAndRejectedWithout()
+    {
+        // Act: every command with --json, and --json alone
+        foreach (var command in new[] { "cameras", "status", "start", "stop" })
+        {
+            using var context = Context.Create([command, "--json"]);
+            Assert.True(context.Json);
+            Assert.Equal(command, context.CommandName);
+        }
+
+        using var close = Context.Create(["close", "--all", "--json"]);
+        var alone = Assert.Throws<ArgumentException>(() => Context.Create(["--json"]));
+
+        // Assert: the flag is recorded, and alone it names the commands that take it
+        Assert.True(close.Json);
+        Assert.Contains("--json can be used only with the 'cameras'", alone.Message);
+    }
+
+    /// <summary>
+    ///     Gets the options of the first output of a context.
+    /// </summary>
+    /// <param name="context">The context.</param>
+    /// <returns>The options.</returns>
+    private static ImageOutputOptions Options(Context context) => context.Outputs[0].Options!;
 }
 
 

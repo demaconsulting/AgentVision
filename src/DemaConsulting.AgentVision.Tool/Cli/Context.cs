@@ -19,9 +19,19 @@
 // SOFTWARE.
 
 using System.Globalization;
+using System.Text.Json.Nodes;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Tool.Cli;
+
+/// <summary>
+///     A warning of a command, as it is reported in the JSON result.
+/// </summary>
+/// <param name="Kind">The stable kind of the warning, for example <c>darkPicture</c>.</param>
+/// <param name="Message">The message for a person.</param>
+/// <param name="Output">The output file that the warning is about, or <see langword="null"/>.</param>
+internal sealed record JsonWarning(string Kind, string Message, string? Output = null);
 
 /// <summary>
 ///     Context class that handles command-line arguments and program output.
@@ -32,6 +42,11 @@ internal sealed class Context : IDisposable
     ///     The longest warm-up that <c>--warmup</c> accepts: one minute, far beyond what any camera needs.
     /// </summary>
     private const int MaxWarmupMilliseconds = 60000;
+
+    /// <summary>
+    ///     The warnings of a command that are reported in the JSON result.
+    /// </summary>
+    private readonly List<JsonWarning> _warnings = [];
 
     /// <summary>
     ///     Log file stream writer (if logging is enabled).
@@ -124,18 +139,30 @@ internal sealed class Context : IDisposable
     public string? Camera { get; private init; }
 
     /// <summary>
-    ///     Gets the file that the <c>snap</c> command writes, or <see langword="null"/> when <c>--output</c> was not
-    ///     given.
+    ///     Gets the files that the <c>snap</c> command writes, each with what to do with the frame before it is saved:
+    ///     the region to keep (<c>--crop</c>, <c>--region</c>, or <c>--cell</c>), the scale (<c>--max-size</c> or
+    ///     <c>--scale</c>), and the grid (<c>--grid</c> and <c>--grid-size</c>). The options that follow an
+    ///     <c>--output</c> belong to that output only. Empty when <c>--output</c> was not given.
     /// </summary>
-    public string? OutputFile { get; private init; }
+    public IReadOnlyList<SnapOutput> Outputs { get; private init; } = [];
 
     /// <summary>
-    ///     Gets what to do with the frame before it is saved: the region to keep (<c>--crop</c>, <c>--region</c>, or
-    ///     <c>--cell</c>), the scale (<c>--max-size</c> or <c>--scale</c>), and the grid (<c>--grid</c> and
-    ///     <c>--grid-size</c>). <see cref="ImageOutputOptions.None"/> keeps the whole frame as it is.
+    ///     Gets a value indicating whether <c>--json</c> was given, which makes the command write exactly one JSON
+    ///     object to stdout instead of text.
     /// </summary>
-    public ImageOutputOptions Output { get; private init; } = ImageOutputOptions.None;
+    public bool Json { get; private init; }
 
+    /// <summary>
+    ///     Gets the word of the command that was given (<c>cameras</c>, <c>snap</c>, <c>start</c>, <c>stop</c>,
+    ///     <c>status</c>, <c>open</c>, or <c>close</c>), or <see langword="null"/> when none was given.
+    /// </summary>
+    public string? CommandName { get; private init; }
+
+    /// <summary>
+    ///     Gets the warnings that a command reported while <see cref="Json"/> is set; they travel in the JSON object
+    ///     instead of being written to stderr.
+    /// </summary>
+    public IReadOnlyList<JsonWarning> Warnings => _warnings;
     /// <summary>
     ///     Gets the requested capture width in pixels, or <see langword="null"/> for no preference.
     /// </summary>
@@ -210,8 +237,9 @@ internal sealed class Context : IDisposable
             AllBackends = parser.AllBackends,
             DaemonHost = parser.DaemonHost,
             Camera = parser.Camera,
-            OutputFile = parser.OutputFile,
-            Output = parser.Output,
+            Outputs = parser.BuildOutputs(),
+            Json = parser.Json,
+            CommandName = parser.CommandName,
             CaptureWidth = parser.CaptureWidth,
             CaptureHeight = parser.CaptureHeight,
             Fps = parser.Fps,
@@ -365,60 +393,139 @@ internal sealed class Context : IDisposable
         public string? Camera { get; private set; }
 
         /// <summary>
-        ///     Gets the output file of the <c>snap</c> command.
+        ///     Gets the word of the command that was given, or <see langword="null"/> when none was.
         /// </summary>
-        public string? OutputFile { get; private set; }
+        public string? CommandName => _commands.Count > 0 ? _commands[0] : null;
 
         /// <summary>
-        ///     The region of <c>--crop</c>, or <see langword="null"/> when it was not given.
+        ///     Gets a value indicating whether <c>--json</c> was specified.
         /// </summary>
-        private ImageRegion? _cropRegion;
+        public bool Json { get; private set; }
 
         /// <summary>
-        ///     The region of <c>--region</c>, or <see langword="null"/> when it was not given.
+        ///     Builds the output files of the <c>snap</c> command, each with its own options.
         /// </summary>
-        private ImageRegion? _fractionRegion;
+        /// <returns>The outputs in the order of the <c>--output</c> options.</returns>
+        public IReadOnlyList<SnapOutput> BuildOutputs() =>
+            _outputs.Select(output => new SnapOutput(output.Path, output.Build())).ToList();
 
         /// <summary>
-        ///     The region of <c>--cell</c>, or <see langword="null"/> when it was not given.
+        ///     The <c>--output</c> files in the order given, each with the options that follow it.
         /// </summary>
-        private ImageRegion? _cellRegion;
+        private readonly List<OutputBuilder> _outputs = [];
 
         /// <summary>
-        ///     The scale of <c>--max-size</c>, or <see langword="null"/> when it was not given.
+        ///     Collects the options that follow one <c>--output</c>.
         /// </summary>
-        private ImageScale? _maxSizeScale;
-
-        /// <summary>
-        ///     The scale of <c>--scale</c>, or <see langword="null"/> when it was not given.
-        /// </summary>
-        private ImageScale? _factorScale;
-
-        /// <summary>
-        ///     The grid of <c>--grid-size</c>, or <see langword="null"/> when it was not given.
-        /// </summary>
-        private ImageGrid? _gridSize;
-
-        /// <summary>
-        ///     Gets the output options of the <c>snap</c> command: region, scale, and grid.
-        /// </summary>
-        /// <remarks>
-        ///     Only meaningful once the arguments passed <see cref="ParseArguments"/>, which makes sure that at most one
-        ///     region and at most one scale was given.
-        /// </remarks>
-        public ImageOutputOptions Output => new()
+        private sealed class OutputBuilder(string path)
         {
-            Region = _cropRegion ?? _fractionRegion ?? _cellRegion,
-            Scale = _maxSizeScale ?? _factorScale,
-            Grid = _gridSize ?? ImageGrid.Default,
-            ShowGrid = _showGrid
-        };
+            /// <summary>Gets the file to write.</summary>
+            public string Path { get; } = path;
+
+            /// <summary>Gets or sets the region of <c>--crop</c>.</summary>
+            public ImageRegion? Crop { get; set; }
+
+            /// <summary>Gets or sets the region of <c>--region</c>.</summary>
+            public ImageRegion? Fraction { get; set; }
+
+            /// <summary>Gets or sets the region of <c>--cell</c>.</summary>
+            public ImageRegion? Cell { get; set; }
+
+            /// <summary>Gets or sets the scale of <c>--max-size</c>.</summary>
+            public ImageScale? MaxSize { get; set; }
+
+            /// <summary>Gets or sets the scale of <c>--scale</c>.</summary>
+            public ImageScale? Factor { get; set; }
+
+            /// <summary>Gets or sets the grid of <c>--grid-size</c>.</summary>
+            public ImageGrid? GridSize { get; set; }
+
+            /// <summary>Gets or sets a value indicating whether <c>--grid</c> was given.</summary>
+            public bool ShowGrid { get; set; }
+
+            /// <summary>
+            ///     Gets the first option of this output that picks a region or draws a grid, which the picture of all
+            ///     cameras cannot have.
+            /// </summary>
+            /// <returns>The option, or <see langword="null"/> when there is none.</returns>
+            public string? FirstRegionOrGridOption()
+            {
+                if (Crop != null)
+                {
+                    return "--crop";
+                }
+
+                if (Fraction != null)
+                {
+                    return "--region";
+                }
+
+                if (Cell != null)
+                {
+                    return "--cell";
+                }
+
+                if (ShowGrid)
+                {
+                    return "--grid";
+                }
+
+                return GridSize != null ? "--grid-size" : null;
+            }
+
+            /// <summary>
+            ///     Builds the options of the output.
+            /// </summary>
+            /// <returns>The region, scale, and grid.</returns>
+            public ImageOutputOptions Build() => new()
+            {
+                Region = Crop ?? Fraction ?? Cell,
+                Scale = MaxSize ?? Factor,
+                Grid = GridSize ?? ImageGrid.Default,
+                ShowGrid = ShowGrid
+            };
+        }
 
         /// <summary>
-        ///     Indicates whether <c>--grid</c> was given.
+        ///     The per-output options that were given before any <c>--output</c>; they are reported once the command is
+        ///     known, so that an option of the wrong command is still named as such first.
         /// </summary>
-        private bool _showGrid;
+        private readonly List<string> _orphanOptions = [];
 
+        /// <summary>
+        ///     Takes the values of the per-output options that no <c>--output</c> owns, which are an error anyway.
+        /// </summary>
+        private readonly OutputBuilder _orphan = new(string.Empty);
+
+        /// <summary>
+        ///     Gets the output that the options after it belong to.
+        /// </summary>
+        /// <param name="option">The option that is being read, for the message.</param>
+        /// <returns>The latest <c>--output</c>; an unused holder, and a note for the validation, when there is none.</returns>
+        private OutputBuilder CurrentOutput(string option)
+        {
+            if (_outputs.Count > 0)
+            {
+                return _outputs[^1];
+            }
+
+            _orphanOptions.Add(option);
+            return _orphan;
+        }
+
+        /// <summary>
+        ///     Rejects a global option that is given a second time.
+        /// </summary>
+        /// <param name="option">The option.</param>
+        /// <param name="alreadyGiven">Whether the option was already given.</param>
+        /// <exception cref="ArgumentException">Thrown when the option was already given.</exception>
+        private static void RejectRepeat(string option, bool alreadyGiven)
+        {
+            if (alreadyGiven)
+            {
+                throw new ArgumentException($"{option} can be given only once: it applies to the whole snap, not to one output");
+            }
+        }
         /// <summary>
         ///     Gets the requested capture width.
         /// </summary>
@@ -510,16 +617,57 @@ internal sealed class Context : IDisposable
                 }
             }
 
-            // The ways to name a region, and the ways to scale, exclude each other: asking for two is a mistake
-            CheckExclusive("--crop", _cropRegion != null, "--region", _fractionRegion != null);
-            CheckExclusive("--crop", _cropRegion != null, "--cell", _cellRegion != null);
-            CheckExclusive("--region", _fractionRegion != null, "--cell", _cellRegion != null);
-            CheckExclusive("--max-size", _maxSizeScale != null, "--scale", _factorScale != null);
-
-            // A grid size has no effect unless a grid is drawn or cells are named with it
-            if (_gridSize != null && !_showGrid && _cellRegion == null)
+            // A picture option belongs to the --output before it, so it cannot come first
+            if (_orphanOptions.Count > 0)
             {
-                throw new ArgumentException("--grid-size requires --grid or --cell, because it only sets the grid that is drawn or that names the cells");
+                throw new ArgumentException($"{_orphanOptions[0]} must come after the --output it applies to");
+            }
+
+            // The ways to name a region, and the ways to scale, exclude each other within one output
+            for (var index = 0; index < _outputs.Count; index++)
+            {
+                var output = _outputs[index];
+                var where = $"output {index + 1} ({output.Path}): ";
+                CheckExclusive(where, "--crop", output.Crop != null, "--region", output.Fraction != null);
+                CheckExclusive(where, "--crop", output.Crop != null, "--cell", output.Cell != null);
+                CheckExclusive(where, "--region", output.Fraction != null, "--cell", output.Cell != null);
+                CheckExclusive(where, "--max-size", output.MaxSize != null, "--scale", output.Factor != null);
+
+                // A grid size has no effect unless a grid is drawn or cells are named with it
+                if (output.GridSize != null && !output.ShowGrid && output.Cell == null)
+                {
+                    throw new ArgumentException($"{where}--grid-size requires --grid or --cell, because it only sets the grid that is drawn or that names the cells");
+                }
+            }
+
+            // Several outputs: a limit, and each file once
+            if (_outputs.Count > CameraSnapper.MaxOutputs)
+            {
+                throw new ArgumentException($"At most {CameraSnapper.MaxOutputs} --output files can be given, but {_outputs.Count} were");
+            }
+
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            for (var index = 0; index < _outputs.Count; index++)
+            {
+                var full = System.IO.Path.GetFullPath(_outputs[index].Path);
+                if (_outputs.Take(index).Any(other => string.Equals(System.IO.Path.GetFullPath(other.Path), full, comparison)))
+                {
+                    throw new ArgumentException($"The output file '{_outputs[index].Path}' is given more than once");
+                }
+            }
+
+            // The picture of all cameras shows every camera: a region or a grid has nothing to apply to
+            if (Camera != null && CameraSnapper.IsAllCameras(Camera))
+            {
+                foreach (var output in _outputs)
+                {
+                    if (output.FirstRegionOrGridOption() is { } option)
+                    {
+                        throw new ArgumentException(
+                            $"{option} cannot be used with --camera all: the picture shows every camera. " +
+                            "--max-size and --scale shape the whole picture");
+                    }
+                }
             }
 
             // The commands need their options, unless the user only asked for help or the version
@@ -532,16 +680,17 @@ internal sealed class Context : IDisposable
         /// <summary>
         ///     Rejects two options that cannot be combined.
         /// </summary>
+        /// <param name="where">The place of the options for the message, such as <c>output 2 (a.png): </c>.</param>
         /// <param name="first">The name of the first option.</param>
         /// <param name="firstGiven">Whether the first option was given.</param>
         /// <param name="second">The name of the second option.</param>
         /// <param name="secondGiven">Whether the second option was given.</param>
         /// <exception cref="ArgumentException">Thrown when both options were given.</exception>
-        private static void CheckExclusive(string first, bool firstGiven, string second, bool secondGiven)
+        private static void CheckExclusive(string where, string first, bool firstGiven, string second, bool secondGiven)
         {
             if (firstGiven && secondGiven)
             {
-                throw new ArgumentException($"{first} and {second} cannot be used together: give only one of them");
+                throw new ArgumentException($"{where}{first} and {second} cannot be used together: give only one of them");
             }
         }
 
@@ -558,7 +707,7 @@ internal sealed class Context : IDisposable
                 case OpenName when Camera == null:
                     throw new ArgumentException($"The '{command}' command requires --camera <index|id|name>");
 
-                case SnapName when OutputFile == null:
+                case SnapName when _outputs.Count == 0:
                     throw new ArgumentException("The 'snap' command requires --output <file>");
 
                 case CloseName when Camera == null && !All:
@@ -576,20 +725,25 @@ internal sealed class Context : IDisposable
         private IEnumerable<(string Name, bool Given, string[] Accepted)> GetGivenOptions()
         {
             yield return ("--camera", Camera != null, [SnapName, OpenName, CloseName]);
-            yield return ("--output", OutputFile != null, [SnapName]);
-            yield return ("--crop", _cropRegion != null, [SnapName]);
-            yield return ("--region", _fractionRegion != null, [SnapName]);
-            yield return ("--cell", _cellRegion != null, [SnapName]);
-            yield return ("--max-size", _maxSizeScale != null, [SnapName]);
-            yield return ("--scale", _factorScale != null, [SnapName]);
-            yield return ("--grid", _showGrid, [SnapName]);
-            yield return ("--grid-size", _gridSize != null, [SnapName]);
+            yield return ("--output", _outputs.Count > 0, [SnapName]);
+            yield return ("--crop", _outputs.Any(output => output.Crop != null), [SnapName]);
+            yield return ("--region", _outputs.Any(output => output.Fraction != null), [SnapName]);
+            yield return ("--cell", _outputs.Any(output => output.Cell != null), [SnapName]);
+            yield return ("--max-size", _outputs.Any(output => output.MaxSize != null), [SnapName]);
+            yield return ("--scale", _outputs.Any(output => output.Factor != null), [SnapName]);
+            yield return ("--grid", _outputs.Any(output => output.ShowGrid), [SnapName]);
+            yield return ("--grid-size", _outputs.Any(output => output.GridSize != null), [SnapName]);
             yield return ("--capture-width", CaptureWidth != null, [SnapName, OpenName]);
             yield return ("--capture-height", CaptureHeight != null, [SnapName, OpenName]);
             yield return ("--fps", Fps != null, [SnapName, OpenName]);
             yield return ("--warmup", WarmupMilliseconds != null, [SnapName, OpenName]);
             yield return ("--all", All, [CloseName]);
             yield return ("--all-backends", AllBackends, [CamerasName]);
+            yield return ("--json", Json, [CamerasName, SnapName, StartName, StopName, StatusName, OpenName, CloseName]);
+            foreach (var orphan in _orphanOptions)
+            {
+                yield return (orphan, true, [SnapName]);
+            }
         }
 
         /// <summary>
@@ -678,56 +832,65 @@ internal sealed class Context : IDisposable
                     DaemonHost = true;
                     return index;
 
+                case "--json":
+                    Json = true;
+                    return index;
+
                 case "--camera":
+                    RejectRepeat(arg, Camera != null);
                     Camera = GetRequiredStringArgument(arg, args, index, "a camera index, identifier, or name argument");
                     return index + 1;
 
                 case "--output":
-                    OutputFile = GetRequiredStringArgument(arg, args, index, "an output filename argument");
+                    _outputs.Add(new OutputBuilder(GetRequiredStringArgument(arg, args, index, "an output filename argument")));
                     return index + 1;
 
                 case "--crop":
-                    _cropRegion = ImageRegion.FromPixels(GetRequiredCropArgument(arg, args, index));
+                    CurrentOutput(arg).Crop = ImageRegion.FromPixels(GetRequiredCropArgument(arg, args, index));
                     return index + 1;
 
                 case "--region":
-                    _fractionRegion = GetRequiredFractionRegionArgument(arg, args, index);
+                    CurrentOutput(arg).Fraction = GetRequiredFractionRegionArgument(arg, args, index);
                     return index + 1;
 
                 case "--cell":
-                    _cellRegion = GetRequiredCellArgument(arg, args, index);
+                    CurrentOutput(arg).Cell = GetRequiredCellArgument(arg, args, index);
                     return index + 1;
 
                 case "--max-size":
-                    _maxSizeScale = ImageScale.FromMaxSize(GetRequiredIntArgument(
+                    CurrentOutput(arg).MaxSize = ImageScale.FromMaxSize(GetRequiredIntArgument(
                         arg, args, index, "a longest side in pixels", 1, ImageScale.MaxSizeLimit));
                     return index + 1;
 
                 case "--scale":
-                    _factorScale = GetRequiredScaleArgument(arg, args, index);
+                    CurrentOutput(arg).Factor = GetRequiredScaleArgument(arg, args, index);
                     return index + 1;
 
                 case "--grid":
-                    _showGrid = true;
+                    CurrentOutput(arg).ShowGrid = true;
                     return index;
 
                 case "--grid-size":
-                    _gridSize = GetRequiredGridSizeArgument(arg, args, index);
+                    CurrentOutput(arg).GridSize = GetRequiredGridSizeArgument(arg, args, index);
                     return index + 1;
 
                 case "--capture-width":
+                    RejectRepeat(arg, CaptureWidth != null);
                     CaptureWidth = GetRequiredIntArgument(arg, args, index, "a capture width in pixels");
                     return index + 1;
 
                 case "--capture-height":
+                    RejectRepeat(arg, CaptureHeight != null);
                     CaptureHeight = GetRequiredIntArgument(arg, args, index, "a capture height in pixels");
                     return index + 1;
 
                 case "--fps":
+                    RejectRepeat(arg, Fps != null);
                     Fps = GetRequiredFrameRateArgument(arg, args, index);
                     return index + 1;
 
                 case "--warmup":
+                    RejectRepeat(arg, WarmupMilliseconds != null);
                     WarmupMilliseconds = GetRequiredIntArgument(
                         arg, args, index, "a warm-up in milliseconds", 0, MaxWarmupMilliseconds);
                     return index + 1;
@@ -1050,6 +1213,87 @@ internal sealed class Context : IDisposable
 
         // Write to log file if logging is enabled
         _logWriter?.WriteLine(line);
+    }
+
+    /// <summary>
+    ///     Reports a warning: as <c>Warning: ...</c> on stderr in text mode, and in the <c>warnings</c> of the JSON
+    ///     result with <c>--json</c>.
+    /// </summary>
+    /// <param name="kind">The stable kind of the warning, for example <c>darkPicture</c>.</param>
+    /// <param name="message">The message, without the <c>Warning:</c> prefix.</param>
+    /// <param name="output">The output file that the warning is about, or <see langword="null"/>.</param>
+    public void AddWarning(string kind, string message, string? output = null)
+    {
+        if (Json)
+        {
+            _warnings.Add(new JsonWarning(kind, message, output));
+            return;
+        }
+
+        WriteWarning(message);
+    }
+
+    /// <summary>
+    ///     Reports a failure of a command: <c>Error: ...</c> on stderr in text mode, and one JSON object on stdout
+    ///     with <c>--json</c>. Either way the exit code becomes 1.
+    /// </summary>
+    /// <param name="kind">The stable kind of the error, for example <c>cameraNotFound</c>.</param>
+    /// <param name="message">The message for a person, without the <c>Error:</c> prefix.</param>
+    public void ReportError(string kind, string message)
+    {
+        if (!Json)
+        {
+            WriteError($"Error: {message}");
+            return;
+        }
+
+        _hasErrors = true;
+        var result = new JsonObject
+        {
+            ["ok"] = false,
+            ["command"] = CommandName,
+            ["error"] = new JsonObject { ["kind"] = kind, ["message"] = message },
+            ["warnings"] = WarningsToJson()
+        };
+        WriteLine(JsonOutput.Serialize(result));
+    }
+
+    /// <summary>
+    ///     Writes the successful result of a command as one JSON object on stdout.
+    /// </summary>
+    /// <param name="members">The members of the command, which follow <c>ok</c> and <c>command</c>.</param>
+    public void WriteJsonResult(JsonObject members)
+    {
+        var result = new JsonObject { ["ok"] = true, ["command"] = CommandName };
+        foreach (var member in members.ToList())
+        {
+            members.Remove(member.Key);
+            result[member.Key] = member.Value;
+        }
+
+        result["warnings"] = WarningsToJson();
+        WriteLine(JsonOutput.Serialize(result));
+    }
+
+    /// <summary>
+    ///     Builds the <c>warnings</c> array of a JSON result.
+    /// </summary>
+    /// <returns>The warnings, empty when there are none.</returns>
+    private JsonArray WarningsToJson()
+    {
+        var array = new JsonArray();
+        foreach (var warning in _warnings)
+        {
+            var item = new JsonObject { ["kind"] = warning.Kind, ["message"] = warning.Message };
+            if (warning.Output != null)
+            {
+                item["output"] = warning.Output;
+            }
+
+            array.Add(item);
+        }
+
+        return array;
     }
 
     /// <summary>

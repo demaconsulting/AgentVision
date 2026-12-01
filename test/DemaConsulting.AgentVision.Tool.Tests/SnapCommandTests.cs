@@ -1091,16 +1091,15 @@ public class SnapCommandTests
         var endpoint = folder.NewEndpoint();
         var answer = WireJson.Success(
             "snap",
-            new DaemonSnapResult(
-                "unused",
-                10,
-                8,
-                20,
-                16,
-                new CropRectangle(2, 4, 10, 8),
-                0.5,
-                new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
-                false));
+            new SnapResult(
+                [new SavedImageInfo("unused", 10, 8, 0.5, new CropRectangle(2, 4, 10, 8), 20, 16)],
+                [new SnapFrame(
+                    new SnapCameraInfo(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
+                    20,
+                    16,
+                    1,
+                    DateTimeOffset.UnixEpoch,
+                    false)]));
         string? received = null;
         using var scripted = new ScriptedDaemon(endpoint, answer, line => received = line);
 

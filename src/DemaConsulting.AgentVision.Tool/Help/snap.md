@@ -73,7 +73,7 @@ the tool prints one line, such as
 | Option | Meaning |
 | --- | --- |
 | `--camera <camera>` | Required. The camera: its index as `cameras` lists it, its `Id`, or its name. |
-| `--output <file>` | Required. The file to write. It is overwritten, and its folder must exist. |
+| `--output <file>` | Required, repeatable. The file to write; picture options after it apply to it. |
 | `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels. Quote it. |
 | `--capture-width <px>` | Capture at this width; default: the highest resolution. |
 | `--capture-height <px>` | Capture at this height. |

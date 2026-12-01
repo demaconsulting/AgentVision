@@ -62,6 +62,13 @@ internal static class CamerasCommand
         ArgumentNullException.ThrowIfNull(enumerator);
 
         // The diagnostic listing shows the raw backend entries instead of the cameras
+        if (context.Json)
+        {
+            var listed = enumerator.Enumerate();
+            context.WriteJsonResult(JsonOutput.Cameras(listed, context.AllBackends ? enumerator.EnumerateBackends() : null));
+            return;
+        }
+
         if (context.AllBackends)
         {
             RunAllBackends(context, enumerator);

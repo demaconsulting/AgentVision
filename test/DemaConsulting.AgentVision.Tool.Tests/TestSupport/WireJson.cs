@@ -82,14 +82,19 @@ internal static class WireJson
             Options);
 
     /// <summary>
-    ///     Reads the <c>output</c> member of a request line.
+    ///     Reads the path of the first output of a snap request line.
     /// </summary>
     /// <param name="requestLine">The JSON text of a request.</param>
     /// <returns>The output path, or <see langword="null"/> when the request has none.</returns>
     public static string? Output(string requestLine)
     {
         using var document = JsonDocument.Parse(requestLine);
-        return document.RootElement.TryGetProperty("output", out var output) ? output.GetString() : null;
+        return document.RootElement.TryGetProperty("outputs", out var outputs)
+               && outputs.ValueKind == JsonValueKind.Array
+               && outputs.GetArrayLength() > 0
+               && outputs[0].TryGetProperty("path", out var path)
+            ? path.GetString()
+            : null;
     }
 
     /// <summary>

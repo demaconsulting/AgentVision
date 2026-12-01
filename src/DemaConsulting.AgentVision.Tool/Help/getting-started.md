@@ -107,6 +107,8 @@ that matters. Below, `<n>` is the camera number.
 
 The steps are also in the script that [[#workflow]] prints.
 
+Steps 3 and 4 can be one command: repeat `--output` (see [[snap-output]]).
+
 **Without the daemon**, `snap` opens the camera itself and closes it
 again, which takes a few seconds per picture:
 
@@ -128,8 +130,7 @@ regions, cells, the grid size, and the other options.
 4K): full detail for `--cell` zooms, but every snap decodes the full
 frame. Open the camera smaller, such as
 `{{tool}} open --camera <n> --capture-width 1920 --capture-height 1080`,
-for faster overviews and less zoom detail; see [[snap-output]]. A very dark
-picture gets a warning; see [[snap]].
+for faster overviews and less zoom detail; see [[snap-output]].
 
 **Sharing a machine.** The daemon is per user, so every agent that runs as
 the same user shares one daemon and its cameras. Agents that share a

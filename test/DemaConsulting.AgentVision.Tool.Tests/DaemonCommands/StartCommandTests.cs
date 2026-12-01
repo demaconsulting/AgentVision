@@ -46,6 +46,33 @@ public class StartCommandTests
         CommandCapture.Run(context => StartCommand.Run(context, endpoint, spawner, options ?? QuickOptions), "start");
 
     /// <summary>
+    ///     Test that <c>start --json</c> reports a daemon that already runs as one JSON object, without starting another.
+    /// </summary>
+    [Fact]
+    public void StartCommand_Run_Json_ReportsTheRunningDaemonAsOneObject()
+    {
+        // Arrange: a daemon that answers ping with the protocol version of this tool
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        var answer = WireJson.Success("ping", new DaemonPingResult(DaemonClient.ProtocolVersion, 77, DateTimeOffset.UtcNow));
+        using var scripted = new ScriptedDaemon(endpoint, answer);
+
+        // Act: start with --json and a spawner that must not be called
+        var result = CommandCapture.Run(
+            context => StartCommand.Run(context, endpoint, _ => throw new InvalidOperationException("The spawner must not be called."), QuickOptions),
+            "start",
+            "--json");
+
+        // Assert: one object that says the daemon was already running
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Error);
+        using var document = System.Text.Json.JsonDocument.Parse(result.Output.Trim());
+        Assert.False(document.RootElement.GetProperty("started").GetBoolean());
+        Assert.Equal(77, document.RootElement.GetProperty("processId").GetInt32());
+        Assert.Equal(DaemonClient.ProtocolVersion, document.RootElement.GetProperty("protocol").GetInt32());
+    }
+
+    /// <summary>
     ///     Test that the launch of an installed tool is the tool itself with the daemon argument.
     /// </summary>
     [Fact]
@@ -352,7 +379,7 @@ public class StartCommandTests
         // Assert: the error names both versions and the commands that replace the daemon
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("protocol version 1", result.Error);
-        Assert.Contains("version 2", result.Error);
+        Assert.Contains("version 3", result.Error);
         Assert.Contains("agentvision stop", result.Error);
         Assert.Contains("agentvision start", result.Error);
     }

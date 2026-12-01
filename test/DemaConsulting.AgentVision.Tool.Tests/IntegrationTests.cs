@@ -180,6 +180,106 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that <c>--json</c> makes <c>cameras</c> and <c>status</c> write exactly one JSON object on stdout, and that
+    ///     a mistake in the arguments is a JSON error with exit code 1, with nothing on stderr.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Json_CommandsAndErrors_WriteOneObjectOnStdout()
+    {
+        // Arrange: a daemon instance of its own, so that status never reaches a daemon of the machine
+        var environment = new Dictionary<string, string>
+        {
+            [DaemonEndpoint.InstanceVariableName] = "t" + Guid.NewGuid().ToString("N")[..8]
+        };
+
+        // Act and Assert: the cameras and status commands print one object each
+        foreach (var command in new[] { "cameras", "status" })
+        {
+            var exitCode = Runner.RunWithChannels(
+                out var stdout, out var stderr, null, environment, "dotnet", _dllPath, command, "--json");
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal(string.Empty, stderr);
+            using var document = System.Text.Json.JsonDocument.Parse(stdout.Trim());
+            Assert.True(document.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal(command, document.RootElement.GetProperty("command").GetString());
+        }
+
+        // Act and Assert: a snap without --output is an error object on stdout
+        var failed = Runner.RunWithChannels(
+            out var errorOut, out var errorErr, null, environment, "dotnet", _dllPath, "snap", "--camera", "0", "--json");
+        Assert.Equal(1, failed);
+        Assert.Equal(string.Empty, errorErr);
+        using var error = System.Text.Json.JsonDocument.Parse(errorOut.Trim());
+        Assert.False(error.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("invalidArguments", error.RootElement.GetProperty("error").GetProperty("kind").GetString());
+    }
+
+    /// <summary>
+    ///     Test that the options of a picture belong to the <c>--output</c> before them: one that comes before the
+    ///     first <c>--output</c> is refused, and so is a region together with the camera <c>all</c>.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_SeveralOutputs_MisplacedAndCombinedOptions_AreRefused()
+    {
+        // Act: a cell before the output, and a cell with all cameras
+        var before = Runner.RunWithChannels(
+            out _, out var beforeError, null, null, "dotnet", _dllPath, "snap", "--camera", "0", "--cell", "C3", "--output", "f.png");
+        var all = Runner.RunWithChannels(
+            out _, out var allError, null, null, "dotnet", _dllPath, "snap", "--camera", "all", "--output", "f.png", "--cell", "C3");
+
+        // Assert: both fail with a message that says what to change, before a camera is touched
+        Assert.Equal(1, before);
+        Assert.Contains("--cell must come after the --output it applies to", beforeError);
+        Assert.Equal(1, all);
+        Assert.Contains("--cell cannot be used with --camera all", allError);
+    }
+
+    /// <summary>
+    ///     Test that the built tool snaps several views of one camera and all cameras into one picture, over fake cameras,
+    ///     with the command parsed and run as the program does.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_SeveralOutputsAndAllCameras_ThroughTheProgram()
+    {
+        // Arrange: two fake cameras, a folder, and a daemon instance of its own so that no daemon takes the snap
+        using var folder = new TempFolder();
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("Fake:0", "Desk Camera", "Desk", "Fake", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("Fake:1", "Window Camera", "Window", "Fake", [new CameraFormat(32, 24, "JPEG", 30)])
+        ]);
+        var variable = DaemonEndpoint.InstanceVariableName;
+        var original = Environment.GetEnvironmentVariable(variable);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
+
+            // Act: two views of the first camera, then every camera in one picture
+            var views = CommandCapture.Run(
+                context => Program.Run(context, source),
+                "snap", "--camera", "0", "--warmup", "0",
+                "--output", folder.File("overview.png"), "--max-size", "32", "--grid",
+                "--output", folder.File("detail.png"), "--cell", "A1");
+            var room = CommandCapture.Run(
+                context => Program.Run(context, source),
+                "snap", "--camera", "all", "--warmup", "0", "--output", folder.File("room.png"));
+
+            // Assert: one line per picture, every file exists, and the room names both cameras
+            Assert.Equal(0, views.ExitCode);
+            Assert.Equal(2, views.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+            Assert.Equal(0, room.ExitCode);
+            Assert.Contains("from 2 cameras (0: Desk Camera, 1: Window Camera)", room.Output);
+            Assert.True(File.Exists(folder.File("overview.png")) && File.Exists(folder.File("detail.png")) && File.Exists(folder.File("room.png")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, original);
+        }
+    }
+
+    /// <summary>
     ///     Test that help, validation, and a run without arguments print the banner first.
     /// </summary>
     [Fact]
