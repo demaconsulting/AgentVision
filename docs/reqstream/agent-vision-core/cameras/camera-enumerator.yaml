@@ -101,6 +101,16 @@ sections:
                 tests:
                   - CameraEnumerator_EnumerateBackends_ReportsEveryEntryIncludingTheHiddenOne
 
+              - id: AgentVisionCore-CameraEnumerator-Snapshot
+                title: >-
+                  The CameraEnumerator shall, on request, return the list of cameras and the list of backend entries
+                  from one single read of its source.
+                justification: |
+                  A camera that is attached or removed between two reads would make the raw entries and the camera
+                  indexes of one listing disagree. One read keeps both views of one listing consistent.
+                tests:
+                  - CameraEnumerator_EnumerateAll_SourceChangesBetweenCalls_ReadsTheSourceOnce
+
               - id: AgentVisionCore-CameraEnumerator-Find
                 title: >-
                   The CameraEnumerator shall find the camera that an index, a name, or the identifier of a backend entry

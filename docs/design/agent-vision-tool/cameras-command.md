@@ -79,9 +79,9 @@ three decimals and no trailing zeros (30, 29.97). A camera without a format that
 apply. With `--json` the command writes the object of `JsonOutput.Cameras`, which always carries every format, so
 `--formats` changes only the text.
 
-With `Context.AllBackends` the command prints the raw backend entries instead (`CameraEnumerator.EnumerateBackends`),
-one block for each entry, in the library's order, with the camera list read once more to say which camera each entry
-belongs to:
+With `Context.AllBackends` the command prints the raw backend entries instead (from `CameraEnumerator.EnumerateAll`,
+which reads the source once, so the entries and the camera indexes always agree), one block for each entry, in the
+library's order, with the camera list of the same snapshot to say which camera each entry belongs to:
 
 ```text
 Backend entries found: 3
@@ -114,7 +114,7 @@ and re-throws them.
 
 ### Dependencies
 
-- **CameraEnumerator** (`Enumerate` and `EnumerateBackends`), **CameraInfo**, and **CameraFormat** of the
+- **CameraEnumerator** (`EnumerateAll`), **CameraEnumeration**, **CameraInfo**, and **CameraFormat** of the
   AgentVisionCore library (see *Cameras Design*): the list that is printed.
 - **Context** — the output channels `WriteLine`, which honor `--silent` and `--log`, and the `AllBackends`, `Formats`,
   and `Json` flags.

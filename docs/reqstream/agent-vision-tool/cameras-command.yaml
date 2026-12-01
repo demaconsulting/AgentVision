@@ -47,6 +47,7 @@ sections:
             tests:
               - CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne
               - CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds
+              - CamerasCommand_Run_AllBackendsSourceChangesBetweenReads_UsesOneSnapshot
 
           - id: AgentVisionTool-CamerasCommand-NoCameras
             title: >-

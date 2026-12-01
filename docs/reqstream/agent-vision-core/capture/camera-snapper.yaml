@@ -70,6 +70,8 @@ sections:
                   camera starts, so they fail at once and not after the warm-up.
                 tests:
                   - CameraSnapper_Snap_CropOutsideFormat_ThrowsBeforeOpen
+                  - CameraSnapper_Snap_CropFitsOnlyAlternativeBackend_UsesAlternative
+                  - CameraSnapper_Snap_CropFitsNoBackend_ThrowsBeforeOpen
                   - CameraSnapper_Snap_CellOutsideGrid_ThrowsBeforeOpen
 
               - id: AgentVisionCore-CameraSnapper-Brightness

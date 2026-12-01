@@ -48,6 +48,11 @@ formats, and the legacy entry is not listed. This scenario is tested by
 entries appear, ordered by backend and then identifier, none with alternatives. This scenario is tested by
 `CameraEnumerator_EnumerateBackends_ReportsEveryEntryIncludingTheHiddenOne`.
 
+**CameraEnumerator_EnumerateAll_SourceChangesBetweenCalls_ReadsTheSourceOnce**: One snapshot reads the source once and
+holds the cameras and the raw entries of that read, every member of a listed camera being among the entries; after the
+source loses its cameras a later snapshot is empty in both views. This scenario is tested by
+`CameraEnumerator_EnumerateAll_SourceChangesBetweenCalls_ReadsTheSourceOnce`.
+
 **CameraEnumerator_Find_IndexNameAndId_AgreeWithEnumerate**: The camera is found by its index as a number and as text,
 by its name in other letter case, and by the identifier of its preferred entry; all four give the listed camera. This
 scenario is tested by `CameraEnumerator_Find_IndexNameAndId_AgreeWithEnumerate`.

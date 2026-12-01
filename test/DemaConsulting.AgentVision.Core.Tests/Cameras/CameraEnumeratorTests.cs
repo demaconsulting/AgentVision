@@ -421,6 +421,39 @@ public class CameraEnumeratorTests
     }
 
     /// <summary>
+    ///     Test that the grouped list and the raw entries of one snapshot come from a single read of the source, even
+    ///     when the source reports another list the next time it is asked.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_EnumerateAll_SourceChangesBetweenCalls_ReadsTheSourceOnce()
+    {
+        // Arrange: a source that reports the Windows entries now and then loses its cameras
+        var source = new FakeCameraSource(WindowsEntries);
+        var enumerator = new CameraEnumerator(source);
+
+        // Act: take one snapshot, detach every camera, and take another
+        var snapshot = enumerator.EnumerateAll();
+        var readsAfterFirst = source.CallCount;
+        source.Cameras = [];
+        var later = enumerator.EnumerateAll();
+
+        // Assert: the first snapshot asked the source once and holds both views of that read, ordered like the single views
+        Assert.Equal(1, readsAfterFirst);
+        Assert.Equal(["DirectShow", "DirectShow", "MediaFoundation", "VideoForWindows"], snapshot.Backends.Select(entry => entry.Backend));
+        Assert.Equal(2, snapshot.Cameras.Count);
+        Assert.Equal(
+            snapshot.Cameras.Select(camera => camera.Id),
+            new CameraEnumerator(new FakeCameraSource(WindowsEntries)).Enumerate().Select(camera => camera.Id));
+        Assert.All(
+            snapshot.Cameras.SelectMany(camera => camera.Alternatives.Prepend(camera)),
+            member => Assert.Contains(snapshot.Backends, entry => entry.Id == member.Id));
+
+        // Assert: the later snapshot is empty in both views
+        Assert.Empty(later.Cameras);
+        Assert.Empty(later.Backends);
+    }
+
+    /// <summary>
     ///     Test that an index, a name, and the identifier of the preferred entry find the same camera that the list
     ///     shows.
     /// </summary>

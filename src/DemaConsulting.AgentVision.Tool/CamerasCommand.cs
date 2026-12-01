@@ -62,22 +62,25 @@ internal static class CamerasCommand
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(enumerator);
 
+        // Read the cameras and the raw entries from one snapshot, so that attaching or removing a camera between two
+        // reads cannot make the two views disagree
+        var snapshot = enumerator.EnumerateAll();
+
         // The diagnostic listing shows the raw backend entries instead of the cameras
         if (context.Json)
         {
-            var listed = enumerator.Enumerate();
-            context.WriteJsonResult(JsonOutput.Cameras(listed, context.AllBackends ? enumerator.EnumerateBackends() : null));
+            context.WriteJsonResult(JsonOutput.Cameras(snapshot.Cameras, context.AllBackends ? snapshot.Backends : null));
             return;
         }
 
         if (context.AllBackends)
         {
-            RunAllBackends(context, enumerator);
+            RunAllBackends(context, snapshot);
             return;
         }
 
         // Finding no camera is a valid answer: say so plainly and succeed
-        var cameras = enumerator.Enumerate();
+        var cameras = snapshot.Cameras;
         if (cameras.Count == 0)
         {
             context.WriteLine("No cameras found.");
@@ -145,22 +148,22 @@ internal static class CamerasCommand
     ///     Lists every backend entry that the capture library reports, with the camera that each one belongs to.
     /// </summary>
     /// <param name="context">The context that receives the output.</param>
-    /// <param name="enumerator">The enumerator that lists the entries and the cameras.</param>
+    /// <param name="snapshot">The entries and the cameras they were grouped into, from one enumeration.</param>
     /// <remarks>
     ///     The entries are the evidence for the grouping: a user who sees one camera twice, or an entry that is missing,
     ///     can compare identifiers here. An entry that the normal list hides is shown, marked as not listed.
     /// </remarks>
-    private static void RunAllBackends(Context context, CameraEnumerator enumerator)
+    private static void RunAllBackends(Context context, CameraEnumeration snapshot)
     {
-        // Read the entries and the cameras they were grouped into
-        var entries = enumerator.EnumerateBackends();
+        // The entries and the cameras they were grouped into
+        var entries = snapshot.Backends;
         if (entries.Count == 0)
         {
             context.WriteLine("No backend entries found.");
             return;
         }
 
-        var cameras = enumerator.Enumerate();
+        var cameras = snapshot.Cameras;
 
         // Describe each entry, with the index of its camera and whether it is the preferred entry of that camera
         context.WriteLine($"Backend entries found: {entries.Count}");

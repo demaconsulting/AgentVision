@@ -72,6 +72,15 @@ Algorithm: the same private copy and format ordering as `Enumerate`, then the en
 identifier, both ordinal. This is the raw view that `cameras --all-backends` prints; it includes the hidden entries,
 which `Find` cannot select, because they are not in the camera list.
 
+**EnumerateAll**: Lists the cameras and the backend entries from one read of the source.
+
+- *Returns*: a `CameraEnumeration` with `Cameras` (as `Enumerate` returns them) and `Backends` (as `EnumerateBackends`
+  returns them), never null.
+
+Algorithm: read the entries once, then give the same private copy to `CameraGrouper.Group` and to the backend ordering
+of `EnumerateBackends`, so that a camera that is attached or removed during the call cannot make the two lists
+disagree. The tool uses it for `cameras --all-backends` and `cameras --json`.
+
 **Find (string)**: Finds the camera that a selector names.
 
 - *Returns*: the `CameraInfo` that `CameraSelector.SelectCamera` selects from the result of `Enumerate`.

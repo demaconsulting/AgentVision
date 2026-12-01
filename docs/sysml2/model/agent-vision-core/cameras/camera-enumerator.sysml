@@ -7,6 +7,7 @@ package AgentVisionCore_CameraEnumerator {
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.AgentVision.Core/Cameras/CameraEnumerator.cs",
+                "src/DemaConsulting.AgentVision.Core/Cameras/CameraEnumeration.cs",
                 "src/DemaConsulting.AgentVision.Core/Cameras/CameraInfo.cs",
                 "src/DemaConsulting.AgentVision.Core/Cameras/CameraFormat.cs",
                 "src/DemaConsulting.AgentVision.Core/Cameras/ICameraSource.cs"

@@ -54,6 +54,11 @@ listed. This scenario is tested by `CamerasCommand_Run_AllBackends_ListsEveryEnt
 output is `No backend entries found.` with exit code 0. This scenario is tested by
 `CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds`.
 
+**CamerasCommand_Run_AllBackendsSourceChangesBetweenReads_UsesOneSnapshot**: A source that reports the entries once and
+nothing afterwards is listed with `--all-backends`, as text and as JSON; the camera index of every entry and the JSON
+cameras and unusable entries come from that one read. This scenario is tested by
+`CamerasCommand_Run_AllBackendsSourceChangesBetweenReads_UsesOneSnapshot`.
+
 **CamerasCommand_Run_FractionalFrameRate_FormatsWithoutTrailingZeros**: Formats with the frame rates 29.97, 30, and
 29.97002997 are printed as `29.97 fps`, `30 fps`, and `29.97 fps`. This scenario is tested by
 `CamerasCommand_Run_FractionalFrameRate_FormatsWithoutTrailingZeros`.

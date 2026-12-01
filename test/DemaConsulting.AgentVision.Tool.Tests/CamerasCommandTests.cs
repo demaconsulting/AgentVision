@@ -37,7 +37,17 @@ public class CamerasCommandTests
     /// <param name="arguments">The command-line arguments of the context.</param>
     /// <param name="exitCode">Receives the exit code of the context.</param>
     /// <returns>The console output.</returns>
-    private static string RunCommand(IReadOnlyList<CameraInfo> cameras, string[] arguments, out int exitCode)
+    private static string RunCommand(IReadOnlyList<CameraInfo> cameras, string[] arguments, out int exitCode) =>
+        RunCommand(new FakeCameraSource(cameras), arguments, out exitCode);
+
+    /// <summary>
+    ///     Runs the command with the given source and returns what it wrote to the console.
+    /// </summary>
+    /// <param name="source">The source that reports the cameras.</param>
+    /// <param name="arguments">The command-line arguments of the context.</param>
+    /// <param name="exitCode">Receives the exit code of the context.</param>
+    /// <returns>The console output.</returns>
+    private static string RunCommand(ICameraSource source, string[] arguments, out int exitCode)
     {
         var originalOut = Console.Out;
         try
@@ -46,7 +56,7 @@ public class CamerasCommandTests
             Console.SetOut(outWriter);
             using var context = Context.Create(arguments);
 
-            CamerasCommand.Run(context, new CameraEnumerator(new FakeCameraSource(cameras)));
+            CamerasCommand.Run(context, new CameraEnumerator(source));
 
             exitCode = context.ExitCode;
             return outWriter.ToString();
@@ -55,6 +65,40 @@ public class CamerasCommandTests
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    /// <summary>
+    ///     A source that reports a list the first time it is asked and nothing afterwards, like a camera that is
+    ///     detached between two reads.
+    /// </summary>
+    /// <param name="first">The cameras of the first read.</param>
+    private sealed class DetachingSource(IReadOnlyList<CameraInfo> first) : ICameraSource
+    {
+        /// <summary>
+        ///     The number of reads so far.
+        /// </summary>
+        private int _reads;
+
+        /// <summary>
+        ///     Reports the cameras of the first read, and no camera after that.
+        /// </summary>
+        /// <returns>The cameras of this read.</returns>
+        public IReadOnlyList<CameraInfo> GetCameras() => _reads++ == 0 ? first : [];
+
+        /// <summary>
+        ///     Never used: the listing opens no camera.
+        /// </summary>
+        /// <param name="camera">The camera.</param>
+        /// <param name="format">The format.</param>
+        /// <param name="frameArrived">The receiver of the frames.</param>
+        /// <param name="faulted">The receiver of the failures.</param>
+        /// <returns>Nothing; always throws.</returns>
+        /// <exception cref="NotSupportedException">Always thrown.</exception>
+        public IDisposable Open(
+            CameraInfo camera,
+            CameraFormat format,
+            Action<EncodedFrame> frameArrived,
+            Action<Exception> faulted) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -291,6 +335,31 @@ public class CamerasCommandTests
         Assert.Contains("  Camera:      0 (alternative to MediaFoundation)", output);
         Assert.Contains("  Camera:      not listed (this backend cannot be opened)", output);
         Assert.Contains("  Id:          VideoForWindows:0", output);
+    }
+
+    /// <summary>
+    ///     Test that <c>--all-backends</c> over a source whose cameras change between reads still shows one consistent
+    ///     picture, because the command reads the source once.
+    /// </summary>
+    [Fact]
+    public void CamerasCommand_Run_AllBackendsSourceChangesBetweenReads_UsesOneSnapshot()
+    {
+        // Arrange: a source that reports the Windows entries once and nothing after that
+
+        // Act: run the command as text and as JSON
+        var text = RunCommand(new DetachingSource(WindowsEntries), ["cameras", "--all-backends"], out var exitCode);
+        var json = RunCommand(new DetachingSource(WindowsEntries), ["cameras", "--all-backends", "--json"], out _);
+
+        // Assert: the entries and the camera index come from the same read, so no entry is wrongly "not listed"
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Backend entries found: 3", text);
+        Assert.Contains("  Camera:      0 (preferred entry)", text);
+        Assert.Contains("  Camera:      0 (alternative to MediaFoundation)", text);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(1, document.RootElement.GetProperty("cameras").GetArrayLength());
+        Assert.Equal(2, document.RootElement.GetProperty("cameras")[0].GetProperty("backends").GetArrayLength());
+        Assert.True(document.RootElement.GetProperty("allBackends").GetBoolean());
+        Assert.Equal(1, document.RootElement.GetProperty("unusable").GetArrayLength());
     }
 
     /// <summary>

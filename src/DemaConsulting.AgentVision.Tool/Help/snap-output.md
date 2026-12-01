@@ -115,26 +115,23 @@ camera is opened: `{{tool}} open --camera <n> --capture-width 1920 --capture-hei
 the first snap of a camera (see [[open]]).
 
 **Glance, then focus.** Look at the whole frame first, small and with a
-grid, and then ask for only the part that matters. The command that
+grid, then ask for only the part that matters. The command that
 [[#glance]] prints saves the whole frame at most 640 pixels wide, with
-grid lines and cell names such as `C3` drawn on it. Then the command that
-[[#focus]] prints saves just cells `C3` to `D4`, shrunk to at most 800
+grid lines and cell names such as `C3` drawn on it. The command that
+[[#focus]] prints saves just cells `C3` to `D4`, at most 800
 pixels. The grid always covers the full frame, so a cell has the same
-name and the same pixels in both pictures. `--grid-size <c>x<r>` (up to 26x26,
-default `8x6`) sets the grid that the names refer to, as [[#grid-size]]
-shows, so use the same size for the glance and the focus.
+name in both pictures. `--grid-size <c>x<r>` (up to 26x26,
+default `8x6`) sets the grid, as [[#grid-size]] shows; use the same size for both.
 
 **Quote the comma lists.** PowerShell splits an unquoted comma list into
 separate arguments, so write `--crop "100,50,400,300"` (pixels) and
 `--region "0.25,0.25,0.5,0.5"` (fractions) with quotes, as [[#region]] does.
 
 **Result line.** The line that `snap` prints for each output names the size of the saved
-picture, the size of the full frame, and the region of the frame that the
-picture shows, in pixels, such as
+picture, the size of the full frame, and the part of the frame that the
+picture shows, such as
 `Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360`.
-The region is written the way `--crop` takes it, so a crop of it
-reproduces the same part of the frame. The options work the same with and
-without the daemon; see [[snap]] and [[daemon]].
+The region is written the way `--crop` takes it; see [[snap]] and [[daemon]].
 
 **Several pictures, one frame.** Repeat `--output`; the options `--crop`, `--region`, `--cell`, `--max-size`,
 `--scale`, `--grid`, and `--grid-size` after an `--output` apply to that picture only:
@@ -149,14 +146,13 @@ All files come from the same captured frame (at most 16, with different names). 
 
 composes the latest frame of every camera into one picture, each tile labeled with its number and name.
 `--max-size` and `--scale` shape the whole picture (default: longer side at most 1920); a region or grid is
-refused. With the daemon it uses the cameras that are open in it; without, it opens every camera in turn.
+refused. With the daemon it uses the cameras open in it; without, it opens every camera in turn.
 
 **Order.** The steps always run in the same order: select the region,
 scale it, then draw the grid.
 
 **Errors.** At most one of `--crop`, `--region`, and `--cell`, and at
-most one of `--max-size` and `--scale`, may be given; [[#two-regions]]
-and [[#two-scales]] show the errors. A grid size without `--grid` or
+most one of `--max-size` and `--scale`, may be given ([[#two-regions]]
+and [[#two-scales]]). A grid size without `--grid` or
 `--cell` is an error ([[#grid-size-alone]]), and so is a cell outside the
-grid ([[#cell-outside]]). All of them are found before a camera is
-touched.
+grid ([[#cell-outside]]). All are found before a camera is touched.

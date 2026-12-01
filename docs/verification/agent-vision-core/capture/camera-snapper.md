@@ -136,6 +136,14 @@ the DirectShow picture writes the picture, the result names DirectShow, and only
 scenario is tested by
 `CameraSnapper_Snap_PreferredBackendHasNoUsableFormat_UsesAlternativeWithoutOpeningPreferred`.
 
+**CameraSnapper_Snap_CropFitsOnlyAlternativeBackend_UsesAlternative**: Media Foundation offers 64x48 and DirectShow
+128x96; a crop that fits only the DirectShow picture is not rejected, the picture is written, and only the DirectShow
+device was opened. This scenario is tested by `CameraSnapper_Snap_CropFitsOnlyAlternativeBackend_UsesAlternative`.
+
+**CameraSnapper_Snap_CropFitsNoBackend_ThrowsBeforeOpen**: A crop wider than both pictures is rejected with the size of
+the first backend, and no device was opened. This scenario is tested by
+`CameraSnapper_Snap_CropFitsNoBackend_ThrowsBeforeOpen`.
+
 **CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame**: A camera whose every frame has another level is snapped
 with three outputs; one frame is reported, two outputs without options are the same bytes, and the scaled one is
 smaller. This scenario is tested by `CameraSnapper_Snap_SeveralOutputs_AreMadeFromTheSameFrame`.

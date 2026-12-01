@@ -33,6 +33,7 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///         into one camera that carries the preferred backend (Media Foundation, then DirectShow) and lists the others
 ///         in <see cref="CameraInfo.Alternatives"/>, and the legacy Video for Windows entries, which cannot be opened,
 ///         are hidden. <see cref="CameraEnumerator.EnumerateBackends"/> shows every raw entry, and
+///         <see cref="CameraEnumerator.EnumerateAll"/> returns both views from one read of the source, and
 ///         <see cref="CameraEnumerator.Find(string)"/> resolves an index, a name, or the identifier of a backend entry
 ///         to a camera. The position of a camera in the list is its index, and the index, the
 ///         <see cref="CameraInfo.Name"/>, or the <see cref="CameraInfo.Id"/> of a backend entry is what the

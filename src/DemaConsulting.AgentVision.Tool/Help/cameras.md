@@ -88,15 +88,14 @@ each backend reports, also the hidden one, and the camera each belongs to. Refer
 to an entry by its `Id`, not by a number.
 
 **Which camera?** A number is the index in the list. A name (letter case does not
-matter) is the camera of that name, whichever backend reports it; two cameras with
-one name are an error that lists their numbers and `Id`s. The `Id` of one entry,
-such as the `DirectShow` entry of a camera whose preferred entry is
-`MediaFoundation`, selects exactly that backend and never falls back. A number or
-name opens the preferred entry and, when that backend fails to open or delivers
-no frame, the next one; `open` and `status` show the backend in use. The daemon
-keeps one hot camera for each physical camera, so the number, the name, and the
-`Id` of any entry all reach the same open camera; the `Id` of another entry than the
-open one is an error that says to close it first or to use the number or the name.
+matter) is the camera of that name; two cameras with one name are an error that
+lists their numbers and `Id`s. The `Id` of one entry selects exactly that backend
+and never falls back. A number or name opens the preferred entry and, when that
+backend fails to open or delivers no frame, the next one; `open` and `status`
+show the backend in use. The daemon keeps one hot camera for each physical
+camera, so the number, the name, and the `Id` of any entry all reach the same open
+camera; the `Id` of another entry than the open one is an error that says to
+close it first or to use the number or the name.
 
 **No camera found.** Check these in order:
 
@@ -105,10 +104,9 @@ open one is an error that says to close it first or to use the number or the nam
 2. No other program holds the camera. Close video call and
    recording programs, and list again.
 3. On Linux, the device nodes `/dev/video*` exist, and your
-   account may read and write them. Add your account to the
-   `video` group and sign in again.
+   account may read and write them (the `video` group).
 4. A virtual machine or container needs the camera passed
-   through to it before the tool can see it.
+   through to it.
 
 **Troubleshooting pictures.** A camera that is listed can still deliver a
 picture that shows nothing useful.
@@ -122,14 +120,12 @@ picture that shows nothing useful.
   raise `--warmup` for a camera that settles slowly.
 - *"Camera off" placeholder.* A privacy shutter or switch, or the camera
   privacy setting of the operating system, can make a camera send a placeholder
-  picture (for example a dark blue screen with a crossed camera icon) after the
-  first second. It is not dark, so there is no warning, and the tool does not
-  try to recognize it. Open the shutter, allow the camera in the privacy
-  settings, or use another camera.
+  picture (such as a dark blue screen with a crossed camera icon). It is not
+  dark, so there is no warning. Open the shutter, allow the camera in the
+  privacy settings, or use another camera.
 
 The listing follows `--silent` and `--log`; the command that
 [[#log]] prints keeps it in a file. Giving the command twice is
 an error; the command that [[#repeated]] prints shows the
-message. To save a picture of a camera that you found, use the
-index or the `Id` with the `snap` command; see [[snap]]. See
-[[command-line]] for the other errors.
+message. To save a picture, use the index or the `Id` with `snap`; see
+[[snap]]. See [[command-line]] for the other errors.

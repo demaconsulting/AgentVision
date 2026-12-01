@@ -35,11 +35,11 @@ request and result values, `SnapRequest` and `SnapResult`.
      extension, existing folder, not given twice) and its output options (`ImageOutputOptions.Validate`: a valid grid,
      and cells that exist in it); with `all`, no region and no grid.
   2. List the cameras. For `all`, continue with step 5. Otherwise select the camera, and check that every pixel crop
-     fits the size of the format that the first backend of the camera that offers a usable format would stream in
-     (chosen with `CameraSelector`); a backend without a usable format is skipped here, because the opener skips it too
-     and falls back to the next, so a preferred backend that cannot stream never blocks an alternative that can. A crop
-     that does not fit fails here, before the camera is touched. Fractions and cells are relative to the frame and
-     cannot reach past it, so they are resolved only in step 4.
+     fits the size of the format (chosen with `CameraSelector`) of the backend entries that can open: an entry without
+     a usable format stays (the opener skips it and names its failure), an entry whose format is too small for a crop
+     is left out, so the fallback can still reach a backend with a larger picture, and the camera is narrowed to the
+     entries that stay. A crop that fits no entry with a usable format fails here, before the camera is touched.
+     Fractions and cells are relative to the frame and cannot reach past it, so they are resolved only in step 4.
   3. Open the camera with `CameraOpener.OpenWithFirstFrame` (the session is declared with a `using`, so it is disposed
      on every path), and take **one** snapshot; the first snapshot waits for the warm-up. A camera that several backends
      report is opened through its preferred backend and, when that backend fails to open or delivers no frame, through

@@ -237,8 +237,7 @@ public sealed class CameraSnapper
             return SnapAll(request, cameras);
         }
 
-        var camera = CameraSelector.SelectCamera(cameras, request.Camera);
-        CheckCropFitsFirstUsableBackend(request, camera);
+        var camera = NarrowToEntriesThatFit(request, CameraSelector.SelectCamera(cameras, request.Camera));
 
         // Step 3: open (falling back to another backend of the camera when the preferred one does not open or does
         // not deliver a frame), take one frame, and always close the camera
@@ -359,19 +358,30 @@ public sealed class CameraSnapper
     }
 
     /// <summary>
-    ///     Checks the pixel crops of a request against the first backend of a camera that offers a usable format.
+    ///     Narrows a camera to the backend entries on which a request's pixel crops can work.
     /// </summary>
     /// <param name="request">The request whose regions are checked.</param>
     /// <param name="camera">The camera, with its alternative backends.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a crop reaches past the picture of that backend.</exception>
+    /// <returns>
+    ///     The camera itself when every entry stays, otherwise a copy that keeps only the entries that the opener
+    ///     could use and on which the crops fit, in the original order.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when no entry with a usable format can deliver a picture that holds the crops; the message is the
+    ///     one for the first such entry.
+    /// </exception>
     /// <remarks>
-    ///     A backend without a usable format is skipped here and is not an error: the opener skips it as well and
-    ///     falls back to the next backend, so a preferred backend that cannot stream must not block an alternative
-    ///     that can. When no backend has a usable format the check does nothing and the opener reports the failure
-    ///     of every backend.
+    ///     The check is against the format of the entry that will actually open, not of the first backend that has
+    ///     a format: an entry without a usable format is kept (the opener skips it and names its failure), and an
+    ///     entry that has a usable format but whose picture is too small for a crop is left out, so that the
+    ///     fallback can still reach a backend with a larger picture. When no entry has a usable format the camera
+    ///     is returned as it is and the opener reports the failure of every backend.
     /// </remarks>
-    private static void CheckCropFitsFirstUsableBackend(SnapRequest request, CameraInfo camera)
+    private static CameraInfo NarrowToEntriesThatFit(SnapRequest request, CameraInfo camera)
     {
+        var kept = new List<CameraInfo>();
+        ArgumentOutOfRangeException? firstMisfit = null;
+        var anyUsable = false;
         foreach (var entry in camera.Alternatives.Prepend(camera))
         {
             CameraFormat format;
@@ -381,11 +391,53 @@ public sealed class CameraSnapper
             }
             catch (CameraOpenException)
             {
+                // Not usable: the opener skips it and reports it, so it stays in the list
+                kept.Add(entry);
                 continue;
             }
 
-            CheckCropFitsFormat(request, entry, format);
-            return;
+            anyUsable = true;
+            try
+            {
+                CheckCropFitsFormat(request, entry, format);
+                kept.Add(entry);
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                firstMisfit ??= ex;
+            }
+        }
+
+        if (!anyUsable || firstMisfit == null)
+        {
+            return camera;
+        }
+
+        // Some usable entry was dropped: when no usable entry is left, the crop is wrong for every backend
+        if (!kept.Any(entry => CanStream(request, entry)))
+        {
+            throw firstMisfit;
+        }
+
+        return kept[0] with { Alternatives = kept.Skip(1).Select(entry => entry with { Alternatives = [] }).ToList() };
+    }
+
+    /// <summary>
+    ///     Says whether an entry of a camera has a format that the request can stream in.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="entry">The entry.</param>
+    /// <returns><see langword="true"/> when the entry has a usable format.</returns>
+    private static bool CanStream(SnapRequest request, CameraInfo entry)
+    {
+        try
+        {
+            CameraSelector.SelectFormat(entry, request.Options);
+            return true;
+        }
+        catch (CameraOpenException)
+        {
+            return false;
         }
     }
 

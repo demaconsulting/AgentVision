@@ -700,4 +700,62 @@ public class CameraSnapperTests
         Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
         Assert.Equal("DirectShow:desk", Assert.Single(source.Devices).Camera.Id);
     }
+
+    /// <summary>
+    ///     Test that a pixel crop that fits only the fallback backend is not rejected because the preferred backend
+    ///     has a smaller picture: the preferred backend is left out and the fallback takes the picture.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_CropFitsOnlyAlternativeBackend_UsesAlternative()
+    {
+        // Arrange: Media Foundation offers 64x48, DirectShow 128x96, and the camera delivers 128x96 pictures
+        using var folder = new TempDirectory();
+        var jpeg = SyntheticFrames.SolidJpeg(128, 96, 200);
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(128, 96, "JPEG", 30)])
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+        var path = folder.File("snap.png");
+
+        // Act: snap with a crop that reaches past the 64x48 picture of the preferred backend
+        var result = new CameraSnapper(source).Snap(
+            new SnapRequest("Desk Webcam", path, TestCameras.CropOutput(new CropRectangle(80, 40, 40, 40)))
+            {
+                Options = TestCameras.QuickOptions()
+            });
+
+        // Assert: DirectShow delivered the cropped picture, and only that backend was opened
+        using var saved = PngCodec.Load(path);
+        Assert.Equal((40, 40), (saved.Width, saved.Height));
+        Assert.Equal("DirectShow", result.Frames[0].Camera.Backend);
+        Assert.Equal("DirectShow:desk", Assert.Single(source.Devices).Camera.Id);
+    }
+
+    /// <summary>
+    ///     Test that a pixel crop that fits no backend of the camera is rejected before any is opened.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_CropFitsNoBackend_ThrowsBeforeOpen()
+    {
+        // Arrange: Media Foundation offers 64x48 and DirectShow 128x96; the crop is wider than both
+        using var folder = new TempDirectory();
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(128, 96, "JPEG", 30)])
+        ]);
+
+        // Act / Assert: the crop is rejected with the size of the first backend, and nothing was opened
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(
+            new SnapRequest("Desk Webcam", folder.File("snap.png"), TestCameras.CropOutput(new CropRectangle(0, 0, 200, 10)))
+            {
+                Options = TestCameras.QuickOptions()
+            }));
+        Assert.Contains("64x48", exception.Message);
+        Assert.Empty(source.Devices);
+    }
 }

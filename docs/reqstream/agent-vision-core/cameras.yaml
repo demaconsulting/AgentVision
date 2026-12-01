@@ -53,6 +53,7 @@ sections:
               - AgentVisionCore-CameraGrouper-StableOrder
               - AgentVisionCore-CameraEnumerator-PhysicalCameras
               - AgentVisionCore-CameraEnumerator-AllBackends
+              - AgentVisionCore-CameraEnumerator-Snapshot
               - AgentVisionCore-CameraEnumerator-Find
             tests:
               - CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera

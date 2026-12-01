@@ -92,6 +92,28 @@ public sealed class CameraEnumerator
     public IReadOnlyList<CameraInfo> Enumerate() => CameraGrouper.Group(ReadEntries());
 
     /// <summary>
+    ///     Lists the cameras and the raw backend entries from one snapshot of the source.
+    /// </summary>
+    /// <returns>
+    ///     The result of <see cref="Enumerate"/> and of <see cref="EnumerateBackends"/>, both made from the same single
+    ///     read of the source, so every backend entry that belongs to a listed camera is in the raw list, and the
+    ///     camera indexes describe exactly these entries.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the source returns <see langword="null"/> instead of a list.
+    /// </exception>
+    /// <remarks>
+    ///     Calling <see cref="Enumerate"/> and <see cref="EnumerateBackends"/> one after the other asks the source
+    ///     twice, and a camera that is attached or removed in between makes the two lists disagree; use this method
+    ///     when both are shown together.
+    /// </remarks>
+    public CameraEnumeration EnumerateAll()
+    {
+        var entries = ReadEntries();
+        return new CameraEnumeration(CameraGrouper.Group(entries), OrderBackends(entries));
+    }
+
+    /// <summary>
     ///     Lists every backend entry that the source reports, without grouping or hiding.
     /// </summary>
     /// <returns>
@@ -107,8 +129,15 @@ public sealed class CameraEnumerator
     ///     normal list hides, so that a user can see why a camera is listed as it is and select an exact entry by its
     ///     identifier. The index of a camera in <see cref="Enumerate"/> has no meaning here.
     /// </remarks>
-    public IReadOnlyList<CameraInfo> EnumerateBackends() =>
-        ReadEntries()
+    public IReadOnlyList<CameraInfo> EnumerateBackends() => OrderBackends(ReadEntries());
+
+    /// <summary>
+    ///     Orders raw backend entries by backend and then by identifier (both ordinal).
+    /// </summary>
+    /// <param name="entries">The entries.</param>
+    /// <returns>A new read-only list in order.</returns>
+    private static IReadOnlyList<CameraInfo> OrderBackends(IEnumerable<CameraInfo> entries) =>
+        entries
             .OrderBy(entry => entry.Backend, StringComparer.Ordinal)
             .ThenBy(entry => entry.Id, StringComparer.Ordinal)
             .ToList()

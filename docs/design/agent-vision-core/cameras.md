@@ -49,6 +49,13 @@ caller of `Open`.
 - *Contract*: Returns a read-only list of `CameraInfo` without alternatives, ordered by backend and then identifier,
   including the entries that `Enumerate` hides. It is the diagnostic view behind `agentvision cameras --all-backends`.
 
+**CameraEnumerator.EnumerateAll**: Lists the cameras and the backend entries from one read of the source.
+
+- *Type*: In-process .NET instance method; part of the public API.
+- *Role*: Provider.
+- *Contract*: Returns a `CameraEnumeration` with `Cameras` (as `Enumerate`) and `Backends` (as `EnumerateBackends`),
+  both made from one read, so a camera attached or removed meanwhile cannot make them disagree.
+
 **CameraEnumerator.Find**: Finds one camera by index, name, or the identifier of a backend entry.
 
 - *Type*: In-process .NET instance methods (`Find(string)` and `Find(int)`); part of the public API.

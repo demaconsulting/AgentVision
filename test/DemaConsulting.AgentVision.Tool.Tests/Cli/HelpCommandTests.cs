@@ -247,15 +247,17 @@ public class HelpCommandTests
     [Fact]
     public void HelpCommand_CreateOptions_ShippedCatalog_PassesValidation()
     {
-        // Arrange: validate exactly the composition the tool ships, with warnings as errors
+        // Arrange: validate exactly the composition the tool ships, with warnings as errors; the card size limit
+        // keeps 300 characters of headroom under the default 6000, because the rendered size depends on the
+        // version text, which is longer in a CI build than in a local one
         var configuration = HelpCommand.CreateOptions().GetCatalogConfiguration();
-        var options = new HelpValidationOptions { WarningsAreErrors = true };
+        var options = new HelpValidationOptions { WarningsAreErrors = true, MaxCardChars = 5700 };
 
         // Act: validate the catalog; the validator throws an exception that lists every defect
         var exception = Record.Exception(() => HelpCardValidator.AssertValid(configuration, options));
 
         // Assert: no defect was found
-        Assert.Null(exception);
+        Assert.True(exception is null, exception is HelpCatalogException hce ? string.Join("\n", hce.Problems) : exception?.Message);
     }
 
     /// <summary>
