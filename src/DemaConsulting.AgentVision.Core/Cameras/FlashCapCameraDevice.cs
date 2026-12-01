@@ -223,8 +223,27 @@ internal sealed class FlashCapCameraDevice : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                _faulted(ex);
+                ReportFault(ex);
             }
+        }
+    }
+
+    /// <summary>
+    ///     Passes a failure to the <c>faulted</c> receiver without letting a failure of the receiver escape.
+    /// </summary>
+    /// <param name="ex">The failure of the capture path.</param>
+    /// <remarks>
+    ///     The receiver runs on a FlashCap thread; an exception from it must never be thrown into FlashCap.
+    /// </remarks>
+    private void ReportFault(Exception ex)
+    {
+        try
+        {
+            _faulted(ex);
+        }
+        catch (Exception receiverFailure) when (receiverFailure is not OutOfMemoryException)
+        {
+            // Deliberately ignored: nothing is left to report the failure to, and FlashCap must not see it
         }
     }
 

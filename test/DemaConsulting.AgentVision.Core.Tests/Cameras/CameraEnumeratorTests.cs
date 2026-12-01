@@ -142,6 +142,92 @@ public class CameraEnumeratorTests
     }
 
     /// <summary>
+    ///     Test that formats that tie on area, rate, and pixel format are ordered the same whatever order the source
+    ///     reports them in: the wider one comes first.
+    /// </summary>
+    /// <param name="reverse">Whether the source reports the two formats in reverse order.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CameraEnumerator_Enumerate_FormatsTieOnAreaAndRate_OrdersWiderFirstForAnySourceOrder(bool reverse)
+    {
+        // Arrange: two formats of the same area, rate, and pixel format
+        CameraFormat[] reported = [new CameraFormat(1800, 800, "JPEG", 30), new CameraFormat(1600, 900, "JPEG", 30)];
+        if (reverse)
+        {
+            Array.Reverse(reported);
+        }
+
+        var enumerator = new CameraEnumerator(new FakeCameraSource([Camera("V4L2", "V4L2:/dev/video0", reported)]));
+
+        // Act: enumerate the cameras
+        var formats = enumerator.Enumerate()[0].Formats;
+
+        // Assert: the order is fixed, with the wider format first
+        Assert.Equal([new CameraFormat(1800, 800, "JPEG", 30), new CameraFormat(1600, 900, "JPEG", 30)], formats);
+    }
+
+    /// <summary>
+    ///     Test that the formats of a camera in the result are a copy: changing the list that the source reported
+    ///     afterwards does not change what was listed.
+    /// </summary>
+    [Fact]
+    public void CameraEnumerator_Enumerate_FormatListOfSourceChangedLater_ResultKeepsItsFormats()
+    {
+        // Arrange: a camera whose formats are a list that the source can change
+        var reportedFormats = new List<CameraFormat> { new(640, 480, "YUYV", 30), new(1280, 720, "JPEG", 30) };
+        var enumerator = new CameraEnumerator(new FakeCameraSource(
+            [new CameraInfo("V4L2:/dev/video0", "Cam", "Cam", "V4L2", reportedFormats)]));
+        var cameras = enumerator.Enumerate();
+
+        // Act: the source changes its list after the enumeration
+        reportedFormats.Clear();
+
+        // Assert: the result still has both formats, in order
+        Assert.Equal([new CameraFormat(1280, 720, "JPEG", 30), new CameraFormat(640, 480, "YUYV", 30)], cameras[0].Formats);
+    }
+
+    /// <summary>
+    ///     Test that the documented invariants of a camera format are enforced, when it is made and when it is changed.
+    /// </summary>
+    [Fact]
+    public void CameraFormat_InvalidValues_Throw()
+    {
+        // Arrange / Act / Assert: a size that is not positive, an empty pixel format name, and a rate that is negative
+        // or not a number are refused by the constructor and by a with expression
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CameraFormat(0, 480, "JPEG", 30));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CameraFormat(640, -1, "JPEG", 30));
+        Assert.Throws<ArgumentException>(() => new CameraFormat(640, 480, " ", 30));
+        Assert.Throws<ArgumentNullException>(() => new CameraFormat(640, 480, null!, 30));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CameraFormat(640, 480, "JPEG", -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CameraFormat(640, 480, "JPEG", double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CameraFormat(640, 480, "JPEG", double.PositiveInfinity));
+        var valid = new CameraFormat(640, 480, "JPEG", 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => valid with { Width = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => valid with { FramesPerSecond = -5 });
+        Assert.Equal(0, valid.FramesPerSecond);
+    }
+
+    /// <summary>
+    ///     Test that the documented invariants of a camera description are enforced, when it is made and when it is
+    ///     changed.
+    /// </summary>
+    [Fact]
+    public void CameraInfo_InvalidValues_Throw()
+    {
+        // Arrange / Act / Assert: an empty identifier or backend, and a missing name, description, or format list
+        Assert.Throws<ArgumentException>(() => new CameraInfo("", "n", "d", "b", []));
+        Assert.Throws<ArgumentException>(() => new CameraInfo("i", "n", "d", " ", []));
+        Assert.Throws<ArgumentNullException>(() => new CameraInfo("i", null!, "d", "b", []));
+        Assert.Throws<ArgumentNullException>(() => new CameraInfo("i", "n", null!, "b", []));
+        Assert.Throws<ArgumentNullException>(() => new CameraInfo("i", "n", "d", "b", null!));
+        var valid = new CameraInfo("i", "", "", "b", []);
+        Assert.Throws<ArgumentException>(() => valid with { Id = "" });
+        Assert.Throws<ArgumentNullException>(() => valid with { Formats = null! });
+        Assert.Empty(valid.Formats);
+    }
+
+    /// <summary>
     ///     Test that a format reported twice is listed once.
     /// </summary>
     [Fact]

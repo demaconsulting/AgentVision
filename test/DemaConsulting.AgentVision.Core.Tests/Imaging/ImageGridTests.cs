@@ -395,6 +395,29 @@ public class ImageGridTests
     }
 
     /// <summary>
+    ///     Test that a range built with its corners the wrong way round is read as the same block as the normalized one,
+    ///     whichever corners are swapped, and never gives a negative size.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 3, 2, 2)]
+    [InlineData(3, 2, 2, 3)]
+    [InlineData(2, 3, 3, 2)]
+    [InlineData(2, 2, 3, 3)]
+    public void ImageGrid_GetRange_ReversedCorners_IsTheSameBlockAsNormalized(int firstColumn, int firstRow, int lastColumn, int lastRow)
+    {
+        // Arrange: the block C3:D4 written with each combination of corners, as a public value can be built
+        var grid = ImageGrid.Default;
+        var range = new GridCellRange(new GridCell(firstColumn, firstRow), new GridCell(lastColumn, lastRow));
+
+        // Act: the bounds of the block on a frame that does not divide evenly
+        var block = grid.GetRange(range, 641, 479);
+
+        // Assert: the same rectangle as the parsed range C3:D4, with a positive size
+        Assert.Equal(grid.GetRange(ImageGrid.ParseCellRange("C3:D4"), 641, 479), block);
+        Assert.True(block.Width > 0 && block.Height > 0);
+    }
+
+    /// <summary>
     ///     Test that a custom grid has its own cell names and cell sizes.
     /// </summary>
     [Fact]

@@ -770,6 +770,29 @@ public class DaemonRequestHandlerTests
     }
 
     /// <summary>
+    ///     Test that a log that itself fails does not turn an unexpected failure into an exception: the client still gets
+    ///     an internal-error response and the handler keeps working.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_UnexpectedFailureAndLogThrows_ReturnsInternalErrorAndKeepsWorking()
+    {
+        // Arrange: a source whose camera list fails unexpectedly, and a log that throws
+        var source = new FakeCameraSource([TestCameras.Camera()]) { Failure = new InvalidOperationException("boom") };
+        using var registry = new CameraRegistry(source);
+        var handler = new DaemonRequestHandler(registry, _ => throw new IOException("the log disk is full"));
+
+        // Act: a request that fails unexpectedly, then one that does not
+        var failed = handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0"));
+        var ping = handler.Handle(Request(DaemonProtocol.PingCommand));
+
+        // Assert: the response is the internal error of the original failure, and the handler still answers
+        Assert.False(failed.Ok);
+        Assert.Equal(DaemonErrorKind.Internal, failed.Error!.ErrorKind);
+        Assert.Contains("boom", failed.Error.Message, StringComparison.Ordinal);
+        Assert.True(ping.Ok);
+    }
+
+    /// <summary>
     ///     Test that an unknown command is an invalid request that lists the commands.
     /// </summary>
     [Fact]

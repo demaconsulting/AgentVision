@@ -75,7 +75,9 @@ internal static class CameraSelector
     /// <exception cref="CameraNotFoundException">Thrown when no camera matches; the message lists the available cameras.</exception>
     /// <remarks>
     ///     The rules apply in this order. A selector that is a number is an index, and an index that is out of
-    ///     range is an error: it is not tried as a name, because the user meant an index. Otherwise an exact,
+    ///     range is an error: it is not tried as a name, because the user meant an index. A number is any text of
+    ///     digits only, however long, so a number too large for an integer is an out-of-range index as well.
+    ///     Otherwise an exact,
     ///     case-sensitive identifier match wins. Otherwise the name is compared exactly but ignoring letter case.
     ///     Windows can report one camera through several backends under the same name, so a name that matches
     ///     cameras of different backends picks the first backend in the order of <paramref name="cameras"/>
@@ -94,10 +96,13 @@ internal static class CameraSelector
 
         var text = selector.Trim();
 
-        // A number is an index into the listing; it is never retried as a name
-        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+        // A number is an index into the listing; it is never retried as a name. Digits that do not fit an integer are
+        // still a number: an index that is out of range, not the name of a camera that is called "99999999999"
+        if (text.All(char.IsAsciiDigit))
         {
-            return index < cameras.Count ? cameras[index] : throw NotFound(cameras, text);
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < cameras.Count
+                ? cameras[index]
+                : throw NotFound(cameras, text);
         }
 
         // An exact identifier is unambiguous
@@ -153,7 +158,8 @@ internal static class CameraSelector
     ///     <para>
     ///         With a request, the formats are ranked by how far their size is from the requested width and height
     ///         (an unspecified dimension counts as a match), then by the frame rate (not below the requested rate
-    ///         first, then the closest), then by the preferred pixel format. A request for a size the camera does not
+    ///         first, then the closest; when no format reaches the requested rate, the closest one below it is used,
+    ///         which is not an error), then by the preferred pixel format. A request for a size the camera does not
     ///         offer therefore opens the nearest size; the caller can read the chosen format from the session.
     ///     </para>
     /// </remarks>

@@ -73,6 +73,35 @@ public sealed record DaemonClientOptions
         ConnectTimeout = TimeSpan.FromSeconds(1),
         ResponseTimeout = TimeSpan.FromSeconds(2)
     };
+
+    /// <summary>
+    ///     Checks that every limit is a finite, positive time that the operating system can wait for.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a limit is zero, negative, infinite, or longer than <see cref="int.MaxValue"/> milliseconds.
+    /// </exception>
+    internal void Validate()
+    {
+        RequireBounded(ConnectTimeout, nameof(ConnectTimeout));
+        RequireBounded(ResponseTimeout, nameof(ResponseTimeout));
+        RequireBounded(LongResponseTimeout, nameof(LongResponseTimeout));
+    }
+
+    /// <summary>
+    ///     Checks that one limit is bounded.
+    /// </summary>
+    /// <param name="value">The limit.</param>
+    /// <param name="name">The name of the option, for the message.</param>
+    private static void RequireBounded(TimeSpan value, string name)
+    {
+        if (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(
+                name,
+                value,
+                $"{name} must be a finite time greater than zero (and at most {int.MaxValue} milliseconds); a client must never wait without a bound.");
+        }
+    }
 }
 
 /// <summary>
@@ -128,6 +157,10 @@ public sealed class DaemonClient
     /// <param name="endpoint">The endpoint of the daemon, or <see langword="null"/> for <see cref="DaemonEndpoint.Default"/>.</param>
     /// <param name="options">The time limits, or <see langword="null"/> for the defaults.</param>
     /// <exception cref="ArgumentException">Thrown when the default endpoint is used and the instance environment variable is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a limit of <paramref name="options"/> is zero, negative, infinite, or longer than
+    ///     <see cref="int.MaxValue"/> milliseconds.
+    /// </exception>
     /// <remarks>
     ///     The constructor does not connect; the first call does.
     /// </remarks>
@@ -135,6 +168,7 @@ public sealed class DaemonClient
     {
         _endpoint = endpoint ?? DaemonEndpoint.Default;
         _options = options ?? new DaemonClientOptions();
+        _options.Validate();
     }
 
     /// <summary>
@@ -488,14 +522,22 @@ public sealed class DaemonClient
                 "run 'agentvision stop' and then 'agentvision start'.");
         }
 
-        // A daemon of another version answers ping and shutdown too; only the frozen envelope can be relied on
+        // The frozen envelope tells the version of any daemon, even when its payload cannot be read, so a
+        // mismatch is reported as a mismatch and not as an unreadable payload
         var exempt = DaemonProtocol.IsVersionExempt(request.Command);
-        if (exempt
-            && DaemonProtocol.TryReadEnvelope(line, out var envelopeVersion, out var envelopeOk)
-            && envelopeVersion != DaemonProtocol.ProtocolVersion
-            && envelopeOk)
+        if (DaemonProtocol.TryReadEnvelope(line, out var envelopeVersion, out var envelopeOk)
+            && envelopeVersion != DaemonProtocol.ProtocolVersion)
         {
-            return TryParseOrBare(line, envelopeVersion);
+            if (!exempt)
+            {
+                throw VersionMismatch(envelopeVersion);
+            }
+
+            // A daemon of another version still answers ping and shutdown, and a success is a success
+            if (envelopeOk)
+            {
+                return TryParseOrBare(line, envelopeVersion);
+            }
         }
 
         var response = DaemonProtocol.ParseResponse(line);

@@ -38,7 +38,9 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 ///         <b>full frame</b> that lie strictly inside the visible region (never on the border of the picture), mapped
 ///         to the picture with <c>x = (gridX - region.X) * pictureWidth / region.Width</c> (the same for y). Each
 ///         line is drawn twice, a wide semi-transparent dark line under a thin white line, so that it is visible on
-///         light and on dark scenes.
+///         light and on dark scenes. The strokes are wider than a pixel, so the outermost ring of pixels of the
+///         picture is saved before the lines are drawn and put back afterwards: a boundary that lies close to the
+///         edge of the picture is still drawn, but never on the border itself.
 ///     </para>
 ///     <para>
 ///         Each cell gets its full-frame name (such as <c>C3</c>) at the top-left of the part of the cell that is
@@ -153,17 +155,70 @@ internal static class GridOverlay
             }
         }
 
-        // Two passes over the same lines: the wide dark one first, then the thin white one on top
+        // Two passes over the same lines: the wide dark one first, then the thin white one on top. The strokes are
+        // wide, so a boundary one pixel from the edge of the picture would reach the border; the border is saved
+        // first and put back afterwards, so that no line is ever drawn on it.
         if (lines > 0)
         {
+            var border = SaveBorder(surface);
             var path = builder.Build();
             var thin = BaseLineWidth * Math.Max(1f, Math.Min(width, height) / LineScaleReference);
             painter.StrokePath(path, new StrokeStyle(thin * DarkLineFactor), DarkLine);
             painter.StrokePath(path, new StrokeStyle(thin), White);
+            RestoreBorder(surface, border);
         }
 
         // Step 2: the labels, in the top-left corner of the visible part of each cell
         DrawLabels(painter, grid, region, frameWidth, frameHeight, width, height);
+    }
+
+    /// <summary>
+    ///     Lists the pixels of the outermost ring of a picture, each pixel once.
+    /// </summary>
+    /// <param name="width">The width of the picture in pixels.</param>
+    /// <param name="height">The height of the picture in pixels.</param>
+    /// <returns>The positions of the pixels in the first and last row and the first and last column.</returns>
+    private static IEnumerable<(int X, int Y)> BorderPixels(int width, int height)
+    {
+        for (var x = 0; x < width; x++)
+        {
+            yield return (x, 0);
+            if (height > 1)
+            {
+                yield return (x, height - 1);
+            }
+        }
+
+        for (var y = 1; y < height - 1; y++)
+        {
+            yield return (0, y);
+            if (width > 1)
+            {
+                yield return (width - 1, y);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Copies the pixels of the outermost ring of a picture.
+    /// </summary>
+    /// <param name="surface">The picture.</param>
+    /// <returns>The pixels, in the order of <see cref="BorderPixels"/>.</returns>
+    private static Rgba32[] SaveBorder(Surface surface) =>
+        BorderPixels(surface.Width, surface.Height).Select(pixel => surface[pixel.X, pixel.Y]).ToArray();
+
+    /// <summary>
+    ///     Puts back the pixels of the outermost ring that <see cref="SaveBorder"/> copied.
+    /// </summary>
+    /// <param name="surface">The picture.</param>
+    /// <param name="border">The saved pixels.</param>
+    private static void RestoreBorder(Surface surface, Rgba32[] border)
+    {
+        var index = 0;
+        foreach (var (x, y) in BorderPixels(surface.Width, surface.Height))
+        {
+            surface[x, y] = border[index++];
+        }
     }
 
     /// <summary>

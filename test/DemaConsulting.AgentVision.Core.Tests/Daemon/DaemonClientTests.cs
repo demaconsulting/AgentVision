@@ -210,6 +210,95 @@ public class DaemonClientTests
     }
 
     /// <summary>
+    ///     Test that a daemon of another version whose payload cannot be read is still reported as a version mismatch,
+    ///     and not as an unreadable payload.
+    /// </summary>
+    /// <param name="answer">What the scripted daemon answers.</param>
+    [Theory]
+    [InlineData("{\"v\":1,\"ok\":true,\"status\":\"strange\"}")]
+    [InlineData("{\"v\":1,\"ok\":true,\"open\":42}")]
+    [InlineData("{\"v\":1,\"ok\":false,\"error\":\"strange\"}")]
+    public void DaemonClient_GetStatus_OtherVersionWithUnreadablePayload_ReportsVersionMismatch(string answer)
+    {
+        // Arrange: a daemon of version 1 whose payload has another shape than this version's
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => answer);
+
+        // Act: ask for the status
+        var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).GetStatus());
+
+        // Assert: the envelope is checked first, so the message names both versions and the remedy
+        Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that an answer without the response envelope is a protocol failure and not a success.
+    /// </summary>
+    /// <param name="answer">What the scripted daemon answers.</param>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"ok\":true}")]
+    [InlineData("{\"v\":2}")]
+    [InlineData("{\"v\":2,\"ok\":false}")]
+    public void DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException(string answer)
+    {
+        // Arrange: a daemon that answers with an incomplete envelope
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => answer);
+
+        // Act / Assert: the client refuses it
+        Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).Ping());
+    }
+
+    /// <summary>
+    ///     Test that the constructor rejects time limits that are zero, negative, or infinite, so that a client never
+    ///     waits without a bound.
+    /// </summary>
+    /// <param name="connectMilliseconds">The connect limit.</param>
+    /// <param name="responseMilliseconds">The response limit.</param>
+    /// <param name="longMilliseconds">The long response limit.</param>
+    [Theory]
+    [InlineData(-1, 2000, 3000)]
+    [InlineData(0, 2000, 3000)]
+    [InlineData(1000, -1, 3000)]
+    [InlineData(1000, 0, 3000)]
+    [InlineData(1000, 2000, -1)]
+    [InlineData(1000, 2000, -7)]
+    public void DaemonClient_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException(
+        int connectMilliseconds,
+        int responseMilliseconds,
+        int longMilliseconds)
+    {
+        // Arrange: options with one invalid limit; -1 is Timeout.Infinite
+        var options = new DaemonClientOptions
+        {
+            ConnectTimeout = TimeSpan.FromMilliseconds(connectMilliseconds),
+            ResponseTimeout = TimeSpan.FromMilliseconds(responseMilliseconds),
+            LongResponseTimeout = TimeSpan.FromMilliseconds(longMilliseconds)
+        };
+
+        // Act / Assert: the client refuses to be built with them
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DaemonClient(options: options));
+    }
+
+    /// <summary>
+    ///     Test that a time limit beyond what the operating system can wait for is rejected.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Constructor_HugeTimeout_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange / Act / Assert: sixty days of milliseconds do not fit the wait of the operating system
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new DaemonClient(options: new DaemonClientOptions { ConnectTimeout = TimeSpan.FromDays(60) }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new DaemonClient(options: new DaemonClientOptions { ResponseTimeout = Timeout.InfiniteTimeSpan }));
+    }
+
+    /// <summary>
     ///     Test that a snap through a client of this version is refused with the remedy by a daemon of protocol
     ///     version 1, which would not understand the renamed capture options.
     /// </summary>

@@ -374,10 +374,13 @@ public readonly record struct ImageGrid
     /// <summary>
     ///     Gets the pixels of a block of cells on a full frame.
     /// </summary>
-    /// <param name="range">The block, from its top-left to its bottom-right cell.</param>
+    /// <param name="range">
+    ///     The block, from its top-left to its bottom-right cell. A range whose corners are written the other way round
+    ///     (as a public value can be) is normalized, exactly like the text <c>D4:C3</c> is when it is parsed.
+    /// </param>
     /// <param name="frameWidth">The width of the full frame in pixels.</param>
     /// <param name="frameHeight">The height of the full frame in pixels.</param>
-    /// <returns>The union of the cells as a rectangle in full-frame pixels.</returns>
+    /// <returns>The union of the cells as a rectangle in full-frame pixels; its width and height are never negative.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when a corner does not exist in this grid (the message names the cell and the grid), or the frame
     ///     is smaller than the grid so that a cell would have no pixels.
@@ -387,11 +390,16 @@ public readonly record struct ImageGrid
         CheckRange(range);
         CheckFrame(frameWidth, frameHeight);
 
-        // The block runs from the left/top edge of the first cell to the right/bottom edge of the last cell
-        var left = ColumnEdge(range.First.Column, frameWidth);
-        var top = RowEdge(range.First.Row, frameHeight);
-        var right = ColumnEdge(range.Last.Column + 1, frameWidth);
-        var bottom = RowEdge(range.Last.Row + 1, frameHeight);
+        // The block runs from the left/top edge of its first cell to the right/bottom edge of its last cell, whichever
+        // corners the range names first
+        var firstColumn = Math.Min(range.First.Column, range.Last.Column);
+        var lastColumn = Math.Max(range.First.Column, range.Last.Column);
+        var firstRow = Math.Min(range.First.Row, range.Last.Row);
+        var lastRow = Math.Max(range.First.Row, range.Last.Row);
+        var left = ColumnEdge(firstColumn, frameWidth);
+        var top = RowEdge(firstRow, frameHeight);
+        var right = ColumnEdge(lastColumn + 1, frameWidth);
+        var bottom = RowEdge(lastRow + 1, frameHeight);
         return new CropRectangle(left, top, right - left, bottom - top);
     }
 

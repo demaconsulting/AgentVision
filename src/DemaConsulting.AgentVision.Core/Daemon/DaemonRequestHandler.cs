@@ -520,12 +520,32 @@ internal sealed class DaemonRequestHandler
                 // DirectoryNotFoundException is an IOException
                 return DaemonResponse.Failure(DaemonErrorKind.Io, exception.Message);
             default:
-                _log?.Invoke(string.Create(
+                Log(string.Create(
                     CultureInfo.InvariantCulture,
                     $"Unexpected failure while handling a request: {exception}"));
                 return DaemonResponse.Failure(
                     DaemonErrorKind.Internal,
                     $"The daemon failed unexpectedly ({exception.GetType().Name}: {exception.Message}). It keeps running.");
+        }
+    }
+
+    /// <summary>
+    ///     Writes a line to the injected log without ever letting a failure of the log escape.
+    /// </summary>
+    /// <param name="message">The line to log.</param>
+    /// <remarks>
+    ///     The log is only a diagnostic aid; a log that throws must not turn a handled failure into an unhandled one,
+    ///     so the request still gets its <see cref="DaemonErrorKind.Internal"/> response.
+    /// </remarks>
+    private void Log(string message)
+    {
+        try
+        {
+            _log?.Invoke(message);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Deliberately ignored: a failing diagnostic log must not change the response to the client
         }
     }
 

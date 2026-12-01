@@ -86,6 +86,23 @@ public class CameraSelectorTests
     }
 
     /// <summary>
+    ///     Test that a numeric selector too large for an integer is an out-of-range index and is not tried as a name,
+    ///     even when a camera has exactly that name.
+    /// </summary>
+    [Theory]
+    [InlineData("2147483648")]
+    [InlineData("99999999999999999999999999")]
+    public void CameraSelector_SelectCamera_IndexBeyondIntegerRange_ThrowsNotFoundAndIgnoresName(string selector)
+    {
+        // Arrange: four cameras, one of which has the huge number as its name
+        var cameras = Cameras.Append(Camera("V4L2", "V4L2:/dev/video9", selector)).ToArray();
+
+        // Act / Assert: the number is an index that does not exist, so the camera with that name is not returned
+        var exception = Assert.Throws<CameraNotFoundException>(() => CameraSelector.SelectCamera(cameras, selector));
+        Assert.Equal(selector, exception.Selector);
+    }
+
+    /// <summary>
     ///     Test that an exact identifier selects its camera.
     /// </summary>
     [Fact]
@@ -431,6 +448,27 @@ public class CameraSelectorTests
         // Assert: 24 is the closest at or above 20, and 60 is the only rate at or above 30
         Assert.Equal(24, at20.FramesPerSecond);
         Assert.Equal(60, at30.FramesPerSecond);
+    }
+
+    /// <summary>
+    ///     Test that a requested frame rate that no format reaches opens the closest rate below it, and is not an error.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectFormat_AllRatesBelowRequest_ChoosesClosestBelow()
+    {
+        // Arrange: one size at 15, 24, and 30 fps, and a request for 60 fps that none reaches
+        var camera = WithFormats(
+            new CameraFormat(1280, 720, "JPEG", 15),
+            new CameraFormat(1280, 720, "JPEG", 30),
+            new CameraFormat(1280, 720, "JPEG", 24));
+
+        // Act: choose 60 fps, with and without a size
+        var withSize = CameraSelector.SelectFormat(camera, new CameraOpenOptions { Width = 1280, Height = 720, FramesPerSecond = 60 });
+        var withoutSize = CameraSelector.SelectFormat(camera, new CameraOpenOptions { FramesPerSecond = 60 });
+
+        // Assert: the highest rate that is offered, which is the closest to the request
+        Assert.Equal(30, withSize.FramesPerSecond);
+        Assert.Equal(30, withoutSize.FramesPerSecond);
     }
 
     /// <summary>

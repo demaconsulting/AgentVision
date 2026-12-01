@@ -135,6 +135,84 @@ public class GridOverlayTests
     }
 
     /// <summary>
+    ///     Test that a boundary one pixel from the edge of the picture does not paint the border of the picture, even
+    ///     though the lines are wider than one pixel, and that the line itself is still drawn next to the border.
+    /// </summary>
+    /// <param name="vertical">Whether the boundary is a vertical line (otherwise a horizontal one).</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GridOverlay_Draw_BoundaryOnePixelFromEdge_LeavesTheBorderUntouched(bool vertical)
+    {
+        // Arrange: a picture that shows a strip of the frame starting one pixel before the boundary at 80
+        var region = vertical ? new CropRectangle(79, 0, 200, FrameHeight) : new CropRectangle(0, 79, FrameWidth, 200);
+        using var frame = ImagePixels.Solid(region.Width, region.Height, 128);
+        using var before = ImagePixels.Read(frame);
+
+        // Act: draw the grid of the full frame on it
+        using var drawn = frame.DrawGrid(ImageGrid.Default, region, FrameWidth, FrameHeight);
+        using var after = ImagePixels.Read(drawn);
+
+        // Assert: no pixel of the outermost ring changed
+        var changedBorder = ImagePixels.Differences(before, after)
+            .Where(pixel => pixel.X == 0 || pixel.Y == 0 || pixel.X == region.Width - 1 || pixel.Y == region.Height - 1)
+            .ToList();
+        Assert.Empty(changedBorder);
+
+        // Assert: the line next to the border was drawn
+        var lineSide = vertical ? (1, 60) : (60, 1);
+        Assert.NotEqual(
+            SyntheticFrames.PixelAt(before, lineSide.Item1, lineSide.Item2),
+            SyntheticFrames.PixelAt(after, lineSide.Item1, lineSide.Item2));
+    }
+
+    /// <summary>
+    ///     Test that every line is on its cell boundary at every row and column of the picture: on a solid picture the
+    ///     changed pixels of the lines are exactly the pixels within the stroke width of a boundary.
+    /// </summary>
+    [Fact]
+    public void GridOverlay_Draw_WholeFrame_ChangesOnlyPixelsNearTheBoundariesAndLabels()
+    {
+        // Arrange: a solid frame
+        using var frame = ImagePixels.Solid(FrameWidth, FrameHeight, 128);
+        using var before = ImagePixels.Read(frame);
+
+        // Act: draw the grid and find every changed pixel
+        using var drawn = DrawWholeFrame(frame);
+        using var after = ImagePixels.Read(drawn);
+        var changed = ImagePixels.Differences(before, after);
+
+        // Assert: along the whole of every vertical and horizontal boundary the pixels changed (the lines run from edge
+        // to edge, except for the untouched border), so the lines are complete
+        foreach (var lineX in Enumerable.Range(1, 7).Select(index => index * 80))
+        {
+            for (var y = 1; y < FrameHeight - 1; y++)
+            {
+                Assert.True(
+                    before[lineX, y] != after[lineX, y] || before[lineX - 1, y] != after[lineX - 1, y],
+                    $"The vertical boundary at x={lineX} has no line at y={y}.");
+            }
+        }
+
+        foreach (var lineY in Enumerable.Range(1, 5).Select(index => index * 80))
+        {
+            for (var x = 1; x < FrameWidth - 1; x++)
+            {
+                Assert.True(
+                    before[x, lineY] != after[x, lineY] || before[x, lineY - 1] != after[x, lineY - 1],
+                    $"The horizontal boundary at y={lineY} has no line at x={x}.");
+            }
+        }
+
+        // Assert: every changed pixel is near a boundary or inside the label corner of a cell (the top-left 60x40 pixels)
+        Assert.All(changed, pixel => Assert.True(
+            Math.Abs(pixel.X - (Math.Round(pixel.X / 80.0) * 80)) <= 2
+            || Math.Abs(pixel.Y - (Math.Round(pixel.Y / 80.0) * 80)) <= 2
+            || ((pixel.X % 80) < 60 && (pixel.Y % 80) < 40),
+            $"Pixel {pixel} is neither near a boundary nor in a label."));
+    }
+
+    /// <summary>
     ///     Test that a cell label is drawn at the top-left of the cell, and that it has a light fill and a dark
     ///     outline so that it can be read on any background.
     /// </summary>
@@ -248,6 +326,54 @@ public class GridOverlayTests
         Assert.NotEmpty(ImagePixels.Differences(plainPixels, c3Pixels));
         Assert.NotEmpty(ImagePixels.Differences(plainPixels, d4Pixels));
         Assert.NotEmpty(ImagePixels.Differences(c3Pixels, d4Pixels));
+    }
+
+    /// <summary>
+    ///     Test that the label of a one-cell close-up is the very text that the full-frame picture shows for that cell:
+    ///     the pixels of the label are identical to those of the label in the full-frame picture, so the text is the
+    ///     full-frame name and not the name in the region.
+    /// </summary>
+    /// <param name="cell">The cell of the close-up.</param>
+    /// <param name="column">The zero-based column of the cell.</param>
+    /// <param name="row">The zero-based row of the cell.</param>
+    [Theory]
+    [InlineData("C3", 2, 2)]
+    [InlineData("D4", 3, 3)]
+    [InlineData("H6", 7, 5)]
+    public void GridOverlay_Draw_RegionOfOneCell_LabelIsIdenticalToTheFullFrameLabel(string cell, int column, int row)
+    {
+        // Arrange: a small frame (cells of 40x40 pixels, so that the text size is the same minimum in the whole picture
+        // and in the close-up), the whole frame with its grid, and a close-up of one cell with the same grid
+        using var frame = ImagePixels.Solid(320, 240, 128);
+        using var whole = DrawWholeFrame(frame);
+        using var closeUp = new ImageOutputOptions { Region = ImageRegion.FromCells(cell), ShowGrid = true }.Apply(frame);
+        using var plain = new ImageOutputOptions { Region = ImageRegion.FromCells(cell) }.Apply(frame);
+        using var wholePixels = ImagePixels.Read(whole);
+        using var closeUpPixels = ImagePixels.Read(closeUp.Image);
+        using var plainPixels = ImagePixels.Read(plain.Image);
+
+        // Act: compare the corner of the cell where the label sits (clear of the lines at the cell boundary)
+        var mismatches = new List<(int X, int Y)>();
+        var labelPixels = 0;
+        for (var y = 3; y < 22; y++)
+        {
+            for (var x = 3; x < 32; x++)
+            {
+                if (!closeUpPixels[x, y].Equals(wholePixels[(column * 40) + x, (row * 40) + y]))
+                {
+                    mismatches.Add((x, y));
+                }
+
+                if (!closeUpPixels[x, y].Equals(plainPixels[x, y]))
+                {
+                    labelPixels++;
+                }
+            }
+        }
+
+        // Assert: the label is there, and it is the same drawing as the label of that cell in the full frame
+        Assert.True(labelPixels > 20, "The close-up has no label.");
+        Assert.Empty(mismatches);
     }
 
     /// <summary>

@@ -242,8 +242,22 @@ public class DaemonProtocolTests
             Assert.Equal(response.Ping, parsed.Ping);
             Assert.Equal(response.Open, parsed.Open);
             Assert.Equal(response.Snap, parsed.Snap);
+
+            // The lists of the status and close payloads are compared member by member, through the complete JSON of
+            // the response, so a corrupted camera, state, time, or identity cannot pass
             Assert.Equal(response.Status?.Cameras.Count, parsed.Status?.Cameras.Count);
             Assert.Equal(response.Close?.Closed.Count, parsed.Close?.Closed.Count);
+            Assert.Equal(line, DaemonProtocol.Serialize(parsed));
+            if (response.Status != null)
+            {
+                Assert.Equal(response.Status.Cameras, parsed.Status!.Cameras);
+                Assert.Equal(response.Status with { Cameras = [] }, parsed.Status with { Cameras = [] });
+            }
+
+            if (response.Close != null)
+            {
+                Assert.Equal(response.Close.Closed, parsed.Close!.Closed);
+            }
             Assert.DoesNotContain('\n', line);
         }
     }
@@ -266,6 +280,18 @@ public class DaemonProtocolTests
         // A kind that a newer daemon invented, and a numeric one, are not trusted
         Assert.Equal(DaemonErrorKind.Internal, new DaemonError("somethingNew", "m").ErrorKind);
         Assert.Equal(DaemonErrorKind.Internal, new DaemonError("99", "m").ErrorKind);
+
+        // The number of a defined kind is not its name either: "0" must not become the first kind
+        foreach (var kind in Enum.GetValues<DaemonErrorKind>())
+        {
+            var number = ((int)kind).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(DaemonErrorKind.Internal, new DaemonError(number, "m").ErrorKind);
+        }
+
+        // Names are read without regard to case, but a list of names is not a name
+        Assert.Equal(DaemonErrorKind.CameraNotFound, new DaemonError("CAMERANOTFOUND", "m").ErrorKind);
+        Assert.Equal(DaemonErrorKind.Internal, new DaemonError("cameraNotFound,internal", "m").ErrorKind);
+        Assert.Equal(DaemonErrorKind.Internal, new DaemonError("", "m").ErrorKind);
     }
 
     /// <summary>
@@ -409,7 +435,47 @@ public class DaemonProtocolTests
         Assert.False(DaemonProtocol.TryReadEnvelope("nonsense", out _, out _));
         Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":1}", out _, out _));
         Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":1,\"ok\":\"yes\"}", out _, out _));
+        Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":\"1\",\"ok\":true}", out _, out _));
         Assert.False(DaemonProtocol.TryReadEnvelope("[]", out _, out _));
+    }
+
+    /// <summary>
+    ///     Test that a response that lacks a member of the envelope, or has one of the wrong type, is rejected, and that
+    ///     a failure must carry its error.
+    /// </summary>
+    /// <param name="line">The incomplete response line.</param>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"v\":2}")]
+    [InlineData("{\"ok\":true}")]
+    [InlineData("{\"v\":\"2\",\"ok\":true}")]
+    [InlineData("{\"v\":2,\"ok\":\"true\"}")]
+    [InlineData("{\"v\":2,\"ok\":1}")]
+    [InlineData("{\"v\":2,\"ok\":false}")]
+    [InlineData("{\"v\":2,\"ok\":false,\"error\":null}")]
+    [InlineData("{\"v\":2,\"ok\":true,\"open\":{\"camera\":{\"id\":\"a\",\"name\":\"n\",\"backend\":\"b\",\"format\":{\"width\":0,\"height\":1,\"pixelFormat\":\"JPEG\",\"framesPerSecond\":30}},\"alreadyOpen\":false}}")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void DaemonProtocol_ParseResponse_IncompleteEnvelope_ThrowsProtocolException(string line)
+    {
+        // Arrange / Act / Assert: none of these is a response
+        Assert.Throws<DaemonProtocolException>(() => DaemonProtocol.ParseResponse(line));
+    }
+
+    /// <summary>
+    ///     Test that the smallest valid responses are accepted: a bare success, and a failure with its error.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseResponse_MinimalEnvelope_IsAccepted()
+    {
+        // Arrange / Act: a success without payload, and a failure with an error
+        var success = DaemonProtocol.ParseResponse("{\"v\":2,\"ok\":true}");
+        var failure = DaemonProtocol.ParseResponse("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"io\",\"message\":\"disk\"}}");
+
+        // Assert: both are read
+        Assert.True(success.Ok);
+        Assert.False(failure.Ok);
+        Assert.Equal(DaemonErrorKind.Io, failure.Error!.ErrorKind);
     }
 
     /// <summary>

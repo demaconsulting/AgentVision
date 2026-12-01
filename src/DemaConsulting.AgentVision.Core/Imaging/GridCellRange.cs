@@ -27,7 +27,9 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 /// <remarks>
 ///     The range is normalized when it is parsed by <see cref="ImageGrid.TryParseCellRange"/>: the first cell is
 ///     the top-left corner and the last cell the bottom-right corner, whichever order the corners were written in.
-///     Like <see cref="GridCell"/>, the range is a plain value that is checked against a grid when it is used.
+///     A range that is built directly with the corners the other way round is accepted too:
+///     <see cref="ImageGrid.GetRange"/> reads it as the same block. Like <see cref="GridCell"/>, the range is a plain
+///     value that is checked against a grid when it is used.
 /// </remarks>
 /// <param name="First">The top-left cell of the range.</param>
 /// <param name="Last">The bottom-right cell of the range; equal to the first cell for a single cell.</param>

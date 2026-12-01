@@ -161,10 +161,18 @@ internal sealed record DaemonError(string Kind, string Message)
     ///     Gets the kind as the enumeration; <see cref="DaemonErrorKind.Internal"/> when the text is not a known kind.
     /// </summary>
     [JsonIgnore]
-    public DaemonErrorKind ErrorKind =>
-        Enum.TryParse<DaemonErrorKind>(Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind)
-            ? kind
-            : DaemonErrorKind.Internal;
+    public DaemonErrorKind ErrorKind
+    {
+        get
+        {
+            // Only the documented wire names count; Enum.TryParse would also accept numbers such as "0"
+            var match = Enum.GetValues<DaemonErrorKind>()
+                .Where(candidate => string.Equals(Kind, WireName(candidate), StringComparison.OrdinalIgnoreCase))
+                .Select(candidate => (DaemonErrorKind?)candidate)
+                .FirstOrDefault();
+            return match ?? DaemonErrorKind.Internal;
+        }
+    }
 
     /// <summary>
     ///     Creates an error from a kind and a message.
@@ -173,7 +181,15 @@ internal sealed record DaemonError(string Kind, string Message)
     /// <param name="message">The message for a person.</param>
     /// <returns>The error, with the kind written the way it travels on the wire.</returns>
     public static DaemonError Create(DaemonErrorKind kind, string message) =>
-        new(JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()), message);
+        new(WireName(kind), message);
+
+    /// <summary>
+    ///     Gets the name of a kind as it travels on the wire: the enumeration name with a lower-case first letter.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The wire name.</returns>
+    private static string WireName(DaemonErrorKind kind) =>
+        JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 }
 
 /// <summary>
@@ -403,7 +419,10 @@ internal static class DaemonProtocol
     /// <param name="line">The line, without a line feed.</param>
     /// <returns>The response.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="line"/> is null.</exception>
-    /// <exception cref="DaemonProtocolException">Thrown when the line is empty or is not a valid response.</exception>
+    /// <exception cref="DaemonProtocolException">
+    ///     Thrown when the line is empty, is not a JSON object, lacks the numeric <c>v</c> or the boolean <c>ok</c>,
+    ///     has members of the wrong type, or reports a failure (<c>ok</c> false) without an <c>error</c>.
+    /// </exception>
     public static DaemonResponse ParseResponse(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
@@ -414,11 +433,40 @@ internal static class DaemonProtocol
 
         try
         {
-            return JsonSerializer.Deserialize<DaemonResponse>(line, JsonOptions)
-                   ?? throw new DaemonProtocolException("The daemon sent an empty response.");
+            // The envelope is required: a response without it is not a response, however well it deserializes
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new DaemonProtocolException("The daemon sent a response that is not a JSON object.");
+            }
+
+            if (!root.TryGetProperty("v", out var versionElement)
+                || versionElement.ValueKind != JsonValueKind.Number
+                || !versionElement.TryGetInt32(out _))
+            {
+                throw new DaemonProtocolException("The daemon sent a response without a numeric protocol version 'v'.");
+            }
+
+            if (!root.TryGetProperty("ok", out var okElement)
+                || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new DaemonProtocolException("The daemon sent a response without the boolean 'ok'.");
+            }
+
+            var response = root.Deserialize<DaemonResponse>(JsonOptions)
+                           ?? throw new DaemonProtocolException("The daemon sent an empty response.");
+            if (!response.Ok && response.Error == null)
+            {
+                throw new DaemonProtocolException("The daemon reported a failure without an 'error'.");
+            }
+
+            return response;
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
         {
+            // An argument exception comes from a camera format or camera description that the daemon described with
+            // values that no camera can have (for example a size of zero)
             throw new DaemonProtocolException($"The daemon sent a response that cannot be read: {exception.Message}", exception);
         }
     }
@@ -449,6 +497,7 @@ internal static class DaemonProtocol
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("v", out var versionElement)
+                || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out version)
                 || !root.TryGetProperty("ok", out var okElement)
                 || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))

@@ -82,6 +82,45 @@ public sealed record DaemonServerOptions
     ///     pipe name, or <see langword="null"/> for the real pipe. Internal so that tests can provoke failures.
     /// </summary>
     internal Func<string, NamedPipeServerStream>? PipeFactory { get; init; }
+
+    /// <summary>
+    ///     Gets a replacement for the wait of a pipe instance for its client, which receives the pipe and the token, or
+    ///     <see langword="null"/> for the real wait. Internal so that tests can provoke accept failures.
+    /// </summary>
+    internal Func<NamedPipeServerStream, CancellationToken, Task>? ConnectionWaiter { get; init; }
+
+    /// <summary>
+    ///     Checks that every timing limit is a finite time that the operating system can wait for.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <see cref="RequestTimeout"/> or <see cref="DrainTimeout"/> is zero, negative, infinite, or longer
+    ///     than <see cref="int.MaxValue"/> milliseconds, or when <see cref="LockPatience"/> is negative, infinite, or
+    ///     longer than that.
+    /// </exception>
+    internal void Validate()
+    {
+        RequireBounded(RequestTimeout, nameof(RequestTimeout), allowZero: false);
+        RequireBounded(DrainTimeout, nameof(DrainTimeout), allowZero: false);
+        RequireBounded(LockPatience, nameof(LockPatience), allowZero: true);
+    }
+
+    /// <summary>
+    ///     Checks that one limit is bounded.
+    /// </summary>
+    /// <param name="value">The limit.</param>
+    /// <param name="name">The name of the option, for the message.</param>
+    /// <param name="allowZero">Whether zero is a valid limit (no waiting at all).</param>
+    private static void RequireBounded(TimeSpan value, string name, bool allowZero)
+    {
+        if (value < TimeSpan.Zero || (value == TimeSpan.Zero && !allowZero) || value.TotalMilliseconds > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(
+                name,
+                value,
+                $"{name} must be a finite time that is {(allowZero ? "not negative" : "greater than zero")} " +
+                $"(and at most {int.MaxValue} milliseconds); the daemon must never wait without a bound.");
+        }
+    }
 }
 
 /// <summary>
@@ -164,6 +203,10 @@ public sealed class DaemonServer
     /// <param name="log">Receives a line for events worth a diagnostic (a bad client, an unexpected failure); may be <see langword="null"/>.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the default endpoint is used and the instance environment variable is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a timing limit of <paramref name="options"/> is infinite, negative, or (for the request and drain
+    ///     timeouts) zero.
+    /// </exception>
     /// <remarks>
     ///     The constructor does nothing but remember its arguments: no lock is taken and no pipe is created before
     ///     <see cref="RunAsync"/>.
@@ -178,6 +221,7 @@ public sealed class DaemonServer
         _source = source;
         _endpoint = endpoint ?? DaemonEndpoint.Default;
         _options = options ?? new DaemonServerOptions();
+        _options.Validate();
         _log = log;
     }
 
@@ -298,14 +342,15 @@ public sealed class DaemonServer
 
             try
             {
-                await pipe.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
+                await (_options.ConnectionWaiter?.Invoke(pipe, stop.Token) ?? pipe.WaitForConnectionAsync(stop.Token))
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 await pipe.DisposeAsync().ConfigureAwait(false);
                 return;
             }
-            catch (IOException exception)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // A client that vanished while connecting is not a reason to stop, but a failure that repeats is
                 await pipe.DisposeAsync().ConfigureAwait(false);
