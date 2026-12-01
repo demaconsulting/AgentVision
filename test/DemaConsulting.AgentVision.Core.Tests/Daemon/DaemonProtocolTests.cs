@@ -160,7 +160,7 @@ public class DaemonProtocolTests
         var response = new DaemonResponse
         {
             Ok = true,
-            Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(8, 6, 40, 30), summary, false)
+            Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(8, 6, 40, 30), 0.5, summary, false)
         };
 
         // Act: write both
@@ -178,6 +178,7 @@ public class DaemonProtocolTests
         Assert.Contains("\"sourceWidth\":64", responseLine, StringComparison.Ordinal);
         Assert.Contains("\"sourceHeight\":48", responseLine, StringComparison.Ordinal);
         Assert.Contains("\"region\":{\"x\":8,\"y\":6,\"width\":40,\"height\":30}", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"meanBrightness\":0.5", responseLine, StringComparison.Ordinal);
         Assert.DoesNotContain("requestedFormat", responseLine, StringComparison.Ordinal);
     }
 
@@ -208,7 +209,7 @@ public class DaemonProtocolTests
             new DaemonResponse
             {
                 Ok = true,
-                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(0, 0, 64, 48), summary, false)
+                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(0, 0, 64, 48), 0.25, summary, false)
             },
             new DaemonResponse
             {
@@ -220,6 +221,7 @@ public class DaemonProtocolTests
                     64,
                     48,
                     new CropRectangle(8, 6, 40, 30),
+                    0.75,
                     summary,
                     false,
                     new CameraFormat(32, 24, "YUYV", 15))

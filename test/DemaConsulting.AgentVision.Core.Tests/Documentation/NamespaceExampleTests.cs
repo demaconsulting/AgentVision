@@ -37,7 +37,8 @@ namespace DemaConsulting.AgentVision.Core.Tests.Documentation;
 ///         Every <c>...Example</c> method is the code of the example in the <c>NamespaceDoc.cs</c> of the namespace,
 ///         line for line. Keep them in sync: when an example changes, change its mirror, and the other way round. The
 ///         only differences are the ones that make the example testable: <c>Console.WriteLine</c> writes to a given
-///         writer, a relative file name is a path in a temporary folder, and the objects that the example creates
+///         writer, a relative file name is a path in a temporary folder, the options of an <c>Open</c> call skip the
+///         warm-up, and the objects that the example creates
 ///         for the real machine (the opener, the snapper, the client, and the frame) are given by the test.
 ///     </para>
 ///     <para>
@@ -142,25 +143,43 @@ public class NamespaceExampleTests
     }
 
     /// <summary>
-    ///     Test that the Imaging example saves a scaled overview with the grid and the full-resolution detail of the
-    ///     cells, and reports the size of the detail.
+    ///     Test that the Imaging example opens a camera, saves a scaled overview with the grid and the full-resolution
+    ///     detail of the cells, and reports the size of the detail.
     /// </summary>
     [Fact]
-    public void NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail()
+    public void NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail()
     {
-        // Arrange: a frame of a 320x240 camera, where every cell of the 8x6 grid is 40x40 pixels
+        // Arrange: a camera of 320x240, where every cell of the 8x6 grid is 40x40 pixels
         using var folder = new TempDirectory();
-        using var session = TestCameras.Open(TestCameras.GradientStreamingSource());
-        var frame = session.Snapshot();
+        var source = TestCameras.GradientStreamingSource();
         using var output = new StringWriter();
 
         // Act: run the example
-        ImagingExample(frame, folder.Path, output);
+        ImagingExample(new CameraOpener(source), folder.Path, output);
 
-        // Assert: both pictures exist, and the block of 2x2 cells keeps its full-resolution pixels
+        // Assert: both pictures exist, the block of 2x2 cells keeps its full-resolution pixels, the camera was
+        // released, and a lit picture raises no dark warning
         Assert.True(File.Exists(folder.File("overview.png")));
         Assert.True(File.Exists(folder.File("detail.png")));
         Assert.Equal("80x80 of 320x240", output.ToString().Trim());
+        Assert.True(source.LastDevice.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that the Imaging example warns about a very dark picture.
+    /// </summary>
+    [Fact]
+    public void NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture()
+    {
+        // Arrange: a camera that sees nothing
+        using var folder = new TempDirectory();
+        using var output = new StringWriter();
+
+        // Act: run the example
+        ImagingExample(new CameraOpener(TestCameras.StreamingSource(0)), folder.Path, output);
+
+        // Assert: the first line is the warning
+        Assert.StartsWith("The picture is very dark: ", output.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -340,11 +359,14 @@ public class NamespaceExampleTests
     /// <summary>
     ///     The example of the Imaging namespace.
     /// </summary>
-    /// <param name="frame">The frame from <c>CameraSession.Snapshot()</c>.</param>
+    /// <param name="opener">The opener of the machine's cameras.</param>
     /// <param name="folder">The folder that receives the pictures.</param>
     /// <param name="output">Receives what the example prints.</param>
-    private static void ImagingExample(CameraFrame frame, string folder, TextWriter output)
+    private static void ImagingExample(CameraOpener opener, string folder, TextWriter output)
     {
+        // Capture one frame from the first camera: opening is the slow step, and the session releases the camera on disposal.
+        using var session = opener.Open("0", TestCameras.QuickOptions());
+        var frame = session.Snapshot();
         using var image = frame.ToImage();
 
         // Glance: the whole frame, small, with the grid that names the cells.
@@ -352,6 +374,10 @@ public class NamespaceExampleTests
         using (var overview = glance.Apply(image))
         {
             overview.Image.Save(Path.Combine(folder, "overview.png"));
+            if (CameraImage.IsDark(overview.MeanBrightness))
+            {
+                output.WriteLine("The picture is very dark: check the lighting, a privacy shutter, or the lens cover.");
+            }
         }
 
         // Focus: a block of cells at the full resolution of its pixels.

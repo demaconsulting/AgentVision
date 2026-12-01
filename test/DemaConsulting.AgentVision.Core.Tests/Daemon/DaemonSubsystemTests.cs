@@ -446,4 +446,30 @@ public class DaemonSubsystemTests
         Assert.Equal(DaemonErrorKind.ProtocolVersion, old.Error!.ErrorKind);
         Assert.Single(daemon.Source.Devices);
     }
+
+    /// <summary>
+    ///     Test, over the real pipe, that the answer to a snap carries the mean brightness as the member
+    ///     <c>meanBrightness</c>, so that a client can tell a dark picture from a lit one.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe()
+    {
+        // Arrange: a daemon over a camera that sees almost nothing
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource(5));
+        using var folder = new TempDirectory();
+        var output = folder.File("dark.png").Replace("\\", "\\\\", StringComparison.Ordinal);
+
+        // Act: snap with a hand-written line
+        var line = (await RawPipe.ExchangeAsync(
+            daemon.Endpoint,
+            $"{{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\"}}"))!;
+        var answer = DaemonProtocol.ParseResponse(line);
+
+        // Assert: the member is on the wire, and the picture is very dark
+        Assert.Contains("\"meanBrightness\":", line, StringComparison.Ordinal);
+        Assert.True(answer.Ok);
+        Assert.True(CameraImage.IsDark(answer.Snap!.MeanBrightness));
+        Assert.True(File.Exists(folder.File("dark.png")));
+    }
 }

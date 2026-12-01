@@ -19,7 +19,8 @@ request and result values, `SnapRequest` and `SnapResult`.
   apply; the daemon applies them only to a camera that it opens.
 - **SnapResult** (record): `OutputPath`, `Width` and `Height` of the saved picture, `SourceWidth` and `SourceHeight` of
   the full decoded frame, the `Region` of the frame that the picture shows (full-frame pixels, a `CropRectangle`), the
-  `Camera`, and the `Format` that the camera streamed in.
+  `MeanBrightness` of the saved picture (0 to 1, before the grid), the `Camera`, and the `Format` that the camera
+  streamed in.
 
 #### Key Methods
 
@@ -37,15 +38,18 @@ request and result values, `SnapRequest` and `SnapResult`.
      take a snapshot; the first snapshot waits for the warm-up.
   4. Decode the frame, apply the output options against the real decoded size (a camera can deliver a size other than
      the one it announced), and save the result by the extension of the output path.
-  5. Return the result, with the size of the frame and the region in full-frame pixels.
+  5. Return the result, with the size of the frame, the region in full-frame pixels, and the mean brightness of the
+     saved picture (the front-end decides whether a very dark picture deserves a warning; the picture is saved in any
+     case).
 
 **ValidateRequest**, **CheckCropFitsFormat**, and **SaveFrame** (internal static): the steps that do not belong to the
 cold path alone. `ValidateRequest` is step 1 (the null checks, the options, the output path, and the output options),
 `CheckCropFitsFormat` is the pixel-crop check of step 2 against a given camera and format, and `SaveFrame` is step 4
 (decode, `ImageOutputOptions.Apply` against the real size, save, and report the size of the saved picture, the size of
-the frame, and the region). `Snap` itself calls them, and the `DaemonRequestHandler` of the Daemon subsystem calls the
-same members for a camera that is already open, so a picture taken through the daemon passes the same checks and
-produces the same file as a one-shot snapshot, by construction.
+the frame, the region, and the mean brightness of the picture, which `Apply` measured). `Snap` itself calls them, and
+the `DaemonRequestHandler` of the Daemon subsystem calls the same members for a camera that is already open, so a
+picture taken through the daemon passes the same checks and produces the same file as a one-shot snapshot, by
+construction.
 
 #### Error Handling
 

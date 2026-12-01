@@ -30,6 +30,10 @@ with a camera.
   code is 0; `--silent` hides the warning and `--log` keeps it. No other case warns.
 - A camera that cannot be opened without a capture option gives an error with the hint about a smaller capture format,
   on both routes.
+- A picture that is very dark (below 8% of full scale) is saved and reported with the usual line, a warning on the error
+  channel names the brightness and suggests to check the lighting, a privacy shutter, or the lens cover, and the exit
+  code is 0; the words are the same through the daemon and in this process, a picture just above the threshold and a lit
+  picture give no warning, and `--silent` hides the warning while `--log` keeps it.
 - An unknown camera, a camera that cannot be opened, a camera that fails, a missing folder, an unsupported extension,
   and a crop outside the picture each give a message that starts with `Error:` on the error channel and exit code 1;
   the message does not show parameter names of the library. A cell outside the grid does the same before any camera is
@@ -165,6 +169,20 @@ the small format is run through a daemon that has not opened the camera and in t
 small format, the two result lines are equal, and neither route warns. This scenario is tested by
 `SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes`.
 
+**SnapCommand_Run_DarkPicture_WarnsOnStderrOnBothRoutesAndKeepsExitCodeZero**: A fake camera whose frames are gray level
+5 (2% of full scale) is snapped through a daemon and in this process; both exit 0, print the usual `Saved` line on
+standard output, write exactly `Warning: The saved picture is very dark (mean brightness 2% of full scale). Check the
+lighting, a privacy shutter, or the lens cover, then snap again.` on the error channel, and save the picture. This
+scenario is tested by `SnapCommand_Run_DarkPicture_WarnsOnStderrOnBothRoutesAndKeepsExitCodeZero`.
+
+**SnapCommand_Run_BrightnessAroundThreshold_WarnsOnlyBelowEightPercentOnBothRoutes**: Gray levels 0 and 20 (7.8%) warn,
+and levels 21 (8.2%) and 200 do not, through a daemon and in this process, with equal error output on both routes. This
+scenario is tested by the test of the same name.
+
+**SnapCommand_Run_DarkPictureWarning_SilentSuppressesAndLogKeeps**: A dark picture with `--silent` and `--log` writes
+nothing to the console or the error channel, exits 0, and the log file holds the warning. This scenario is tested by the
+test of the same name.
+
 **SnapCommand_Run_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem**: A source whose camera cannot be opened is
 snapped in this process and through a daemon without a capture option, and in this process with one; the first two
 errors end with the hint that names `--capture-width 1280 --capture-height 720` and the USB hub, and the third does not.
@@ -203,3 +221,6 @@ the `snap` command or the capture library, a person checks by hand and records t
 9. A camera whose privacy shutter or switch is closed, or whose access the operating system denied, can deliver a
    placeholder picture (for example a dark blue screen with a crossed camera icon). This is device behavior and not a
    defect; opening the shutter or the privacy setting gives real pictures.
+10. With the lens covered, or with the privacy shutter closed on a camera that delivers black frames, `snap` exits 0,
+    saves the picture, and writes the warning about a very dark picture on the error channel, with and without the
+    daemon; with the lens uncovered the warning is gone.

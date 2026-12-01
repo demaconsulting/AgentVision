@@ -393,6 +393,50 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that a snap of a very dark picture saves it, prints the usual line on stdout, exits 0, and writes the
+    ///     warning to the error channel only, through the daemon and in process. The daemon runs in this process over fake
+    ///     cameras, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero()
+    {
+        // Arrange: a camera that sees nothing, through a daemon and in process
+        var camera = new CameraInfo("Fake:0", "Desk Camera", "Desk Camera (Fake)", "Fake", [new CameraFormat(64, 48, "JPEG", 30)]);
+        using var daemon = TestDaemon.Start(new FakeCameraSource([camera]) { SolidLevel = 4 });
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_dark_{Guid.NewGuid()}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var snapper = new CameraSnapper(new FakeCameraSource([camera]) { SolidLevel = 4 });
+
+            // Act: snap through the daemon, and in process with an endpoint that nobody serves
+            var viaDaemon = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "daemon.png"), "--warmup", "0");
+            var inProcess = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "local.png"), "--warmup", "0");
+
+            // Assert: success with the usual line on stdout, the picture exists, and the warning is on stderr only
+            foreach (var result in new[] { viaDaemon, inProcess })
+            {
+                Assert.Equal(0, result.ExitCode);
+                Assert.StartsWith("Saved ", result.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("Warning", result.Output, StringComparison.Ordinal);
+                Assert.StartsWith("Warning: The saved picture is very dark", result.Error, StringComparison.Ordinal);
+                Assert.Contains("lighting", result.Error, StringComparison.Ordinal);
+            }
+
+            Assert.True(File.Exists(Path.Combine(folder, "daemon.png")));
+            Assert.True(File.Exists(Path.Combine(folder, "local.png")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test the glance-then-focus workflow of the tool: a small picture of the whole frame with the grid, then a
     ///     picture of cells, each printing one line that names the picture, the frame, and the region in full-frame
     ///     pixels, and the focus can be reproduced by a crop of that region. The daemon runs in this process over fake

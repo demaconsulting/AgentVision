@@ -2,7 +2,7 @@ package AgentVisionCore_DaemonRequestHandler {
     private import SoftwareItemMetadata::*;
 
     part def DaemonRequestHandler {
-        doc /* Turns one request of the daemon protocol into one response with no input or output of its own: answers ping, status, open, close, snap, and shutdown, takes pictures with the steps of the one-shot snapshot (region, scale, and grid included, with the frame size and the region in the answer), reports the format that the capture options of a snap would have selected when a camera is already open in another one, and turns every failure of a request into an error response. */
+        doc /* Turns one request of the daemon protocol into one response with no input or output of its own: answers ping, status, open, close, snap, and shutdown, takes pictures with the steps of the one-shot snapshot (region, scale, and grid included, with the frame size, the region, and the mean brightness in the answer), reports the format that the capture options of a snap would have selected when a camera is already open in another one, and turns every failure of a request into an error response. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Core/Daemon/DaemonRequestHandler.cs");

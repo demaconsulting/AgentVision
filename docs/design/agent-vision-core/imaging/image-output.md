@@ -24,7 +24,8 @@ mathematics need no imaging library; only the pipeline calls `CameraImage`.
 - **ImageOutputOptions** (immutable record): `Region` and `Scale` (both optional), `Grid` (default 8x6), and `ShowGrid`.
   `ImageOutputOptions.None` is the identity.
 - **RenderedImage** (disposable): `Image` (the picture, owned by the result), `SourceWidth` and `SourceHeight` (the full
-  frame), and `Region` (the region of the full frame that the picture shows, in full-frame pixels).
+  frame), `Region` (the region of the full frame that the picture shows, in full-frame pixels), and `MeanBrightness` (0
+  to 1, the brightness of the picture before the grid was drawn).
 
 Options are values and can be shared between threads; a `RenderedImage` is not thread-safe.
 
@@ -65,7 +66,11 @@ exist in the grid.
    independent of the source.
 3. Scale the copy with `CameraImage.Scale` to the size that `ImageScale.Resolve` gives; nothing happens when the size is
    unchanged.
-4. Draw the grid with `CameraImage.DrawGrid`, passing the grid, the region, and the frame size, so that lines and labels
+4. Measure the brightness of the picture that is kept with `CameraImage.MeasureBrightness`, before the grid is drawn, so
+   that the bright lines and names of the grid cannot hide that a picture is dark. The measure is taken after the scale,
+   so it is cheap, and it describes what the caller receives (a cell on a dark part of the scene is dark although the
+   frame as a whole is not).
+5. Draw the grid with `CameraImage.DrawGrid`, passing the grid, the region, and the frame size, so that lines and labels
    are those of the full frame mapped to the scaled picture. Drawing last keeps them sharp at the final size.
 
 - *Postconditions*: the source is not changed and not disposed; the result owns its picture; intermediate pictures are

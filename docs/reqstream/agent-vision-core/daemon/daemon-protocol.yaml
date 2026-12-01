@@ -35,7 +35,8 @@ sections:
                   The DaemonProtocol shall carry the requests of every command (ping, status, open, close, snap, and
                   shutdown) with their options, including the capture width and capture height as captureWidth and
                   captureHeight and the output options of a snap (crop, region, cells, maxSize, scale, grid, and
-                  gridSize), and every kind of response payload, including the size of the frame, the region, and the
+                  gridSize), and every kind of response payload, including the size of the frame, the region, the mean
+                  brightness, and the
                   requested format of a snap, unchanged through a JSON line, and shall ignore members that it does not
                   know.
                 justification: |

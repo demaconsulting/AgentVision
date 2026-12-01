@@ -574,6 +574,39 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test the product promise of the dark-picture signal: a camera that sees nothing and a lit one are told apart by
+    ///     the result of a snap, with the same value in one call and through a hot camera of the daemon, so that a
+    ///     front-end can warn about a dark picture whichever way it took it.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon()
+    {
+        // Arrange: a dark and a lit camera, each in a daemon with its camera open and as a one-shot snapper
+        await using var darkDaemon = TestDaemon.Start(TestCameras.StreamingSource(4));
+        await using var litDaemon = TestDaemon.Start(TestCameras.StreamingSource(180));
+        darkDaemon.Client.Open("0", TestCameras.QuickOptions());
+        litDaemon.Client.Open("0", TestCameras.QuickOptions());
+        using var folder = new TempDirectory();
+        var options = TestCameras.QuickOptions();
+
+        // Act: take a picture of each both ways
+        var darkOneShot = new CameraSnapper(TestCameras.StreamingSource(4))
+            .Snap(new SnapRequest("0", folder.File("dark-cold.png")) { Options = options });
+        var litOneShot = new CameraSnapper(TestCameras.StreamingSource(180))
+            .Snap(new SnapRequest("0", folder.File("lit-cold.png")) { Options = options });
+        var darkHot = darkDaemon.Client.Snap(new SnapRequest("0", folder.File("dark-hot.png")));
+        var litHot = litDaemon.Client.Snap(new SnapRequest("0", folder.File("lit-hot.png")));
+
+        // Assert: only the dark camera is very dark, and the daemon reports what the one-shot snapshot reports
+        Assert.True(CameraImage.IsDark(darkOneShot.MeanBrightness));
+        Assert.True(CameraImage.IsDark(darkHot.MeanBrightness));
+        Assert.False(CameraImage.IsDark(litOneShot.MeanBrightness));
+        Assert.False(CameraImage.IsDark(litHot.MeanBrightness));
+        Assert.Equal(darkOneShot.MeanBrightness, darkHot.MeanBrightness);
+        Assert.Equal(litOneShot.MeanBrightness, litHot.MeanBrightness);
+    }
+
+    /// <summary>
     ///     Test the product promise of the daemon: after a camera is opened, a snap does not open it again.
     /// </summary>
     [Fact]

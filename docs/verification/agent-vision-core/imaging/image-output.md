@@ -28,6 +28,8 @@ N/A - standard test environment. The tests need no files, no camera, and no netw
   never enlarges; a factor scales both sides with a floor of one pixel; values outside the ranges are rejected.
 - The pipeline selects the region, then scales it, then draws the grid; it returns an independent picture, the frame
   size, and the full-frame region; the source frame is not changed; invalid options are rejected.
+- The brightness of a rendered picture is that of the part it shows (a black half and a white half of one frame give 0
+  and 1), and it is the same with and without the grid.
 
 #### Test Scenarios
 
@@ -92,6 +94,14 @@ scenario is tested by `ImageOutputOptions_Apply_GridWithRegionAndScale_KeepsOutp
 than cells is rejected with the frame and the grid in the message; a missing or disposed frame is rejected; disposing
 the result disposes the picture and a second disposal does nothing. Each scenario is tested by the test of the same
 name.
+
+**ImageOutputOptions_Apply_CellsOfDarkAndBrightHalf_ReportTheirOwnBrightness**: On a 160x120 frame whose left half is
+black and whose right half is white, the cells `A1:D6` give a brightness of 0 and are very dark, the cells `E1:H6` give
+1 and are not, and the whole frame gives 0.5. This scenario is tested by the test of the same name.
+
+**ImageOutputOptions_Apply_GridOverDarkFrame_BrightnessIgnoresTheGrid**: A black frame scaled to 320 pixels measures 0
+with and without the grid, although the grid makes the saved picture brighter. This scenario is tested by the test of
+the same name.
 
 **ImageRegion_TryGet_EachKind_ReportsOnlyItsOwnRepresentation** and
 **ImageScale_TryGet_EachKind_ReportsOnlyItsOwnRepresentation**: A region made from pixels, from fractions, and from

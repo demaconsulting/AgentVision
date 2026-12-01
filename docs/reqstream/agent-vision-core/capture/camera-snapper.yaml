@@ -52,6 +52,19 @@ sections:
                   - CameraSnapper_Snap_CellOutsideGrid_ThrowsBeforeOpen
                   - CameraSnapper_Snap_InvalidOptions_ThrowsBeforeOpen
 
+              - id: AgentVisionCore-CameraSnapper-Brightness
+                title: >-
+                  The CameraSnapper shall report with its result the mean brightness (0 to 1) of the picture that it
+                  saved, measured before the grid is drawn, and shall save a very dark picture like any other.
+                justification: |
+                  A camera whose lens is covered or whose room is dark delivers a valid frame, so a successful snap
+                  cannot tell the caller that there is nothing to see. The brightness is reported with the result, and
+                  the decision about what to do with a dark picture stays with the caller: the picture is valid and is
+                  saved in any case.
+                tests:
+                  - CameraSnapper_Snap_DarkOrBrightFrames_ReportsMeanBrightness
+                  - CameraSnapper_Snap_RegionOfHalfDarkFrame_ReportsBrightnessOfTheRegion
+
               - id: AgentVisionCore-CameraSnapper-AlwaysCloses
                 title: >-
                   The CameraSnapper shall close the camera before it returns or throws, whatever step fails, and shall

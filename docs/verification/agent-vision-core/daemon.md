@@ -125,6 +125,11 @@ a hand-written version 1 snap line with the former `width` and `height` members 
 only one device was opened. This scenario is tested by
 `DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe`.
 
+**DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe**: A hand-written version 2 snap line over the real
+pipe to a daemon whose camera sees almost nothing gets a success answer that contains the member `meanBrightness`, whose
+value is very dark, and the file exists. This scenario is tested by
+`DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe`.
+
 #### Manual Verification Checklist
 
 On a Windows machine and on a Linux machine with a camera, before a release that changes the daemon, a person runs

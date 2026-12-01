@@ -21,7 +21,9 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - The camera is closed when the save fails, when no frame arrives, when the frame cannot be decoded, and when a crop
   does not fit the frame that was really delivered; fractions and cells are resolved against that real frame.
 - The shared steps validate, check the pixel crop, and apply the output options and save as the snapshot does, and
-  report the size of the saved picture, the frame, and the region.
+  report the size of the saved picture, the frame, the region, and the brightness.
+- The result reports the mean brightness of the saved picture: a very dark frame is below 8% of full scale, a lit frame
+  is not, a region has the brightness of the part it shows, and the dark picture is saved.
 
 #### Test Scenarios
 
@@ -32,6 +34,15 @@ can be created without a camera. Each scenario is tested by the test of the same
 **CameraSnapper_Snap_Valid_WritesImageAndReturnsResult**: A PNG of 64x48 is written, the result reports the path, the
 size, the camera, and the format, and the device was disposed. This scenario is tested by
 `CameraSnapper_Snap_Valid_WritesImageAndReturnsResult`.
+
+**CameraSnapper_Snap_DarkOrBrightFrames_ReportsMeanBrightness**: Cameras that stream gray levels 0, 10, 200, and 255 are
+snapped; the reported brightness is about the level over 255 (a JPEG frame is not exact), the levels 0 and 10 are very
+dark, the others are not, and the file exists in every case. This scenario is tested by
+`CameraSnapper_Snap_DarkOrBrightFrames_ReportsMeanBrightness`.
+
+**CameraSnapper_Snap_RegionOfHalfDarkFrame_ReportsBrightnessOfTheRegion**: A camera whose frames are black on the left
+and white on the right is snapped twice, keeping the left and the right half; the first result is very dark and the
+second is not. This scenario is tested by `CameraSnapper_Snap_RegionOfHalfDarkFrame_ReportsBrightnessOfTheRegion`.
 
 **CameraSnapper_Snap_WithCrop_SavesCroppedSize**: A crop of 16x12 gives a JPEG and a result of that size. This scenario
 is tested by `CameraSnapper_Snap_WithCrop_SavesCroppedSize`.

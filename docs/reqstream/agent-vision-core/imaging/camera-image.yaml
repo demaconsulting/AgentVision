@@ -93,6 +93,24 @@ sections:
                   - CameraImage_Scale_Result_IsIndependentOfSource
                   - CameraImage_Scale_InvalidSize_ThrowsWithMessage
 
+              - id: AgentVisionCore-CameraImage-Brightness
+                title: >-
+                  The CameraImage shall measure the mean brightness of the picture from 0 (black) to 1 (white) as the
+                  mean Rec. 601 luma of at most 64 by 64 sample pixels spread evenly over the picture, shall give the
+                  same value for the same pixels, and shall tell, by a threshold of 8% of full scale, whether a mean
+                  brightness is very dark.
+                justification: |
+                  A camera whose room is dark, whose privacy shutter is closed, or whose lens is covered still delivers
+                  a valid frame, so success alone does not tell an agent that there is nothing to see. A cheap
+                  measurement, independent of the picture size, lets every front-end judge a picture the same way
+                  without reading every pixel of a 4K frame.
+                tests:
+                  - CameraImage_MeasureBrightness_SolidGray_IsLevelOverFullScale
+                  - CameraImage_MeasureBrightness_PrimaryColors_UseLumaWeights
+                  - CameraImage_MeasureBrightness_HalfBlackHalfWhite_IsHalfAndRepeatable
+                  - CameraImage_MeasureBrightness_DisposedImage_ThrowsObjectDisposed
+                  - CameraImage_IsDark_Brightness_IsBelowEightPercent
+
               - id: AgentVisionCore-CameraImage-DrawGrid
                 title: >-
                   The CameraImage shall draw a labeled grid of the full frame over a copy of the picture, given the

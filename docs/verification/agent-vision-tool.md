@@ -156,6 +156,12 @@ opens the camera in the large format; a second snap of the same camera with `--c
 `agentvision close --camera 0` to the error channel only; the daemon's source opened one device. This scenario is tested
 by `AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero`.
 
+**AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero**: A daemon of the library runs in the test process over a
+fake camera that sees almost nothing. A snap through the daemon and a snap in this process each exit 0, write the
+`Saved` line to standard output only, write a warning that starts with `Warning: The saved picture is very dark` and
+mentions the lighting to the error channel only, and save the picture. This scenario is tested by
+`AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero`.
+
 **AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus**: A daemon of the library runs in the
 test process over a fake camera that delivers 64x48 pictures. A snap with `--max-size 32 --grid` prints `(32x24)`,
 `frame 64x48`, and `region 0,0,64,48`; a snap with `--cell C3:D4 --max-size 800` prints `(16x16)` and `region

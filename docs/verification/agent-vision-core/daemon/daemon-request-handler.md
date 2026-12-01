@@ -25,6 +25,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
   answer of a snap names the frame and the region of the frame in full-frame pixels.
 - A snap with capture options that select another format than the open one succeeds and reports the requested format;
   a snap that opens the camera, has no capture options, or selects the open format reports none.
+- The answer of a snap carries the mean brightness of the saved picture, equal to the value of the one-shot snapshot for
+  the same frames.
 - Every documented failure has its kind, an invalid snap request opens no camera and writes no file, and an unexpected
   failure is an internal error that is logged; the handler answers the next request in every case.
 - Another protocol version is refused except for ping and shutdown; shutdown closes the cameras and refuses later work.
@@ -58,6 +60,11 @@ scenario is tested by the test of the same name.
 **DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot**: Seven cases (PNG, JPEG, `.jpeg`, and BMP,
 with and without a crop) give files whose bytes equal those of the one-shot snapshot. This scenario is tested by the
 test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_DarkOrBrightFrames_ReportsTheBrightnessOfTheOneShotSnapshot**: A hot camera that
+streams gray level 10 and one that streams level 200 are snapped through the handler, and the same frames through the
+snapper; the answer carries exactly the brightness that the snapper reports, which is very dark for 10 and not for 200.
+This scenario is tested by the test of the same name.
 
 **DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage**: Two ways to name the region,
 two scales, a cell text that is no cell, a cell outside the grid, a grid size of 0x6, fractions that reach past the

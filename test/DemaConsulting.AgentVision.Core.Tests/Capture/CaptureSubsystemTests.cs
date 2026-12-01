@@ -262,6 +262,30 @@ public class CaptureSubsystemTests
     }
 
     /// <summary>
+    ///     Test that the one-shot snap reports the brightness of the saved picture, so that a camera that sees nothing is
+    ///     told from a lit one, and that the dark picture is saved all the same.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth()
+    {
+        // Arrange: a dark and a lit camera, and a folder
+        using var folder = new TempDirectory();
+        var options = TestCameras.QuickOptions();
+
+        // Act: snap both
+        var dark = new CameraSnapper(TestCameras.StreamingSource(3))
+            .Snap(new SnapRequest("0", folder.File("dark.png")) { Options = options });
+        var lit = new CameraSnapper(TestCameras.StreamingSource(190))
+            .Snap(new SnapRequest("0", folder.File("lit.png")) { Options = options });
+
+        // Assert: only the dark picture is very dark, and both files exist
+        Assert.True(CameraImage.IsDark(dark.MeanBrightness));
+        Assert.False(CameraImage.IsDark(lit.MeanBrightness));
+        Assert.True(File.Exists(folder.File("dark.png")));
+        Assert.True(File.Exists(folder.File("lit.png")));
+    }
+
+    /// <summary>
     ///     Test that the one-shot snap with a region, a scale, and a grid saves the picture and reports the frame and
     ///     the region of the frame that the picture shows, and closes the camera.
     /// </summary>

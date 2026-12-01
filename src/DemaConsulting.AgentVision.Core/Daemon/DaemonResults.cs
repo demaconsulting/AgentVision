@@ -129,6 +129,10 @@ public sealed record DaemonCloseResult(IReadOnlyList<DaemonCameraSummary> Closed
 /// <param name="SourceWidth">The width in pixels of the full frame that the picture was made from.</param>
 /// <param name="SourceHeight">The height in pixels of the full frame that the picture was made from.</param>
 /// <param name="Region">The region of the full frame that the picture shows, in full-frame pixels.</param>
+/// <param name="MeanBrightness">
+///     The mean brightness of the saved picture from 0 (black) to 1 (white), measured before the grid was drawn, as in
+///     <see cref="Capture.SnapResult.MeanBrightness"/>; test it with <see cref="CameraImage.IsDark(double)"/>.
+/// </param>
 /// <param name="Camera">The camera that was used and the format that it streams in.</param>
 /// <param name="OpenedNow"><see langword="true"/> when the snap had to open the camera first, so it was slow.</param>
 /// <param name="RequestedFormat">
@@ -143,6 +147,7 @@ public sealed record DaemonSnapResult(
     int SourceWidth,
     int SourceHeight,
     CropRectangle Region,
+    double MeanBrightness,
     DaemonCameraSummary Camera,
     bool OpenedNow,
     CameraFormat? RequestedFormat = null);

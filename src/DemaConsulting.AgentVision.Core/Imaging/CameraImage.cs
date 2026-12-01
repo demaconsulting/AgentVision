@@ -43,6 +43,22 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 public sealed class CameraImage : IDisposable
 {
     /// <summary>
+    ///     The mean brightness below which a picture counts as very dark: 8% of full scale.
+    /// </summary>
+    /// <remarks>
+    ///     A picture of a lit room has a mean far above this, and the picture of a camera whose lens is covered, or of a
+    ///     dark room, is well below it, because a camera's own noise floor and the compression of the frame leave a
+    ///     fully dark scene at a few percent. Eight percent (a mean level of about 20 out of 255) sits between the two,
+    ///     so the dark pictures are flagged and a picture of a dimly lit scene is not.
+    /// </remarks>
+    public const double DarkThreshold = 0.08;
+
+    /// <summary>
+    ///     The most samples that the brightness measurement takes along each side of the picture.
+    /// </summary>
+    private const int BrightnessSamplesPerSide = 64;
+
+    /// <summary>
     ///     The quality that JPEG files are saved with: high enough that text and faces stay legible, far
     ///     smaller than lossless.
     /// </summary>
@@ -266,6 +282,58 @@ public sealed class CameraImage : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    ///     Measures how bright the picture is, as the mean luma of a grid of sample pixels.
+    /// </summary>
+    /// <returns>
+    ///     The mean brightness from 0 (black) to 1 (white), the weighted average of the red, green, and blue values
+    ///     of the sampled pixels (Rec. 601 weights, 0.299, 0.587, and 0.114, applied to the stored values without
+    ///     gamma correction) divided by 255.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">Thrown when this image has been disposed.</exception>
+    /// <remarks>
+    ///     The measurement is cheap and does not depend on the picture size: it reads at most 64 by 64 pixels spread
+    ///     evenly over the picture (every pixel of a smaller picture), so even a 4K picture costs a few thousand
+    ///     reads. Being a sample, it can differ slightly from the mean of every pixel, which is good enough to tell
+    ///     a dark picture from a lit one; compare it with <see cref="DarkThreshold"/> through
+    ///     <see cref="IsDark(double)"/>. The result is the same for the same pixels. The image is not changed.
+    /// </remarks>
+    public double MeasureBrightness()
+    {
+        var surface = GetSurface();
+
+        // Sample the centers of an even grid of at most 64 x 64 cells; a smaller picture is read pixel by pixel
+        var columns = Math.Min(Width, BrightnessSamplesPerSide);
+        var rows = Math.Min(Height, BrightnessSamplesPerSide);
+        var total = 0.0;
+        for (var row = 0; row < rows; row++)
+        {
+            var y = (int)((((2L * row) + 1) * Height) / (2L * rows));
+            for (var column = 0; column < columns; column++)
+            {
+                var x = (int)((((2L * column) + 1) * Width) / (2L * columns));
+                var pixel = surface[x, y];
+                total += (0.299 * pixel.R) + (0.587 * pixel.G) + (0.114 * pixel.B);
+            }
+        }
+
+        return total / ((double)columns * rows * 255.0);
+    }
+
+    /// <summary>
+    ///     Tells whether a mean brightness is so low that the picture is very dark.
+    /// </summary>
+    /// <param name="meanBrightness">The mean brightness from 0 to 1, as <see cref="MeasureBrightness"/> returns it.</param>
+    /// <returns>
+    ///     <see langword="true"/> when <paramref name="meanBrightness"/> is below <see cref="DarkThreshold"/> (8% of
+    ///     full scale); otherwise <see langword="false"/>. A value that is not a number is not dark.
+    /// </returns>
+    /// <remarks>
+    ///     A very dark picture usually means that the room is dark, a privacy shutter is closed, or the lens is
+    ///     covered; the picture itself is still valid.
+    /// </remarks>
+    public static bool IsDark(double meanBrightness) => meanBrightness < DarkThreshold;
 
     /// <summary>
     ///     Saves the image to a file, in the format that the file extension names.

@@ -268,6 +268,24 @@ sections:
           - AgentVisionCore_Snap_FakeCamera_SavesCroppedPng
           - AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon
 
+      - id: AgentVisionCore-System-DarkPicture
+        title: >-
+          The library shall measure the mean brightness of the picture that a snapshot saves, in one call and through
+          the daemon alike with the same value, so that a front-end can tell a very dark picture (below 8% of full
+          scale) from a lit one; the picture shall be saved in any case.
+        tags: [system]
+        justification: |
+          At night, or with a covered lens or a closed privacy shutter, a camera delivers valid but useless pictures,
+          and a snapshot that succeeds silently leaves an agent to guess. The library, which owns all camera logic,
+          provides the measurement and the verdict, so that every front-end warns by the same rule and the route that
+          took the picture does not matter.
+        children:
+          - AgentVisionCore-Imaging-Brightness
+          - AgentVisionCore-Capture-SnapBrightness
+          - AgentVisionCore-Daemon-SnapBrightness
+        tests:
+          - AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon
+
       - id: AgentVisionCore-System-Daemon
         title: >-
           The library shall provide a background daemon that keeps cameras open for other processes, and a client that

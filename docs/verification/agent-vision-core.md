@@ -216,6 +216,12 @@ call and through a daemon whose camera is already open; the glance is 160x120 an
 snaps, and writes the same bytes. This scenario is tested by
 `AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon`.
 
+**AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon**: A camera that sees almost
+nothing (gray level 4) and a lit one (gray level 180) are snapped in one call and through a daemon whose camera is open;
+only the dark pictures are very dark by `CameraImage.IsDark`, and the daemon reports the very brightness that the
+one-shot snapshot reports. This scenario is tested by
+`AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon`.
+
 **AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening**: A daemon over a streaming camera opens
 the camera for a client; three snaps (PNG, JPEG, and a cropped PNG) take the newest frame, none of them opens the camera
 again, and only one device was ever opened. This scenario is tested by

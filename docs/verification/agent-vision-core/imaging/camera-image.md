@@ -25,6 +25,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
   and a dark outline, and a visible region outside the frame or a frame smaller than the grid is rejected.
 - Each supported extension (in any letter case) writes a file that loads again with the same size; PNG keeps exact
   pixels; each stream format writes its signature.
+- The mean brightness of a picture of one gray level is that level over 255, the luma weights are those of Rec. 601,
+  the measure repeats exactly, and a mean below 8% of full scale is very dark.
 - An unsupported extension is rejected with a message that lists the supported ones, and nothing is written.
 
 #### Test Scenarios
@@ -74,6 +76,21 @@ same name.
 **CameraImage_DrawGrid_RealCanvasNet_DrawsOutlinedLabel**: On a gray 100x100 picture with a 2x2 grid, pixels on the two
 lines change and pixels inside the cells (away from the labels) do not, and the label of the first cell has a nearly
 white fill and a nearly black outline. Each scenario is tested by the test of the same name.
+
+**CameraImage_MeasureBrightness_SolidGray_IsLevelOverFullScale** and
+**CameraImage_MeasureBrightness_PrimaryColors_UseLumaWeights**: Pictures of one gray level, from a single pixel to
+321x77, measure that level over 255 (a small picture is read pixel by pixel, a large one is sampled), and pure red,
+green, and blue measure 0.299, 0.587, and 0.114. Each scenario is tested by the test of the same name.
+
+**CameraImage_MeasureBrightness_HalfBlackHalfWhite_IsHalfAndRepeatable**: A picture whose left half is black and whose
+right half is white measures 0.5 at 10x4 and at 640x360, and a second measurement gives the same value. This scenario
+is tested by `CameraImage_MeasureBrightness_HalfBlackHalfWhite_IsHalfAndRepeatable`.
+
+**CameraImage_MeasureBrightness_DisposedImage_ThrowsObjectDisposed**: Measuring a disposed image fails with an
+object-disposed exception. This scenario is tested by the test of the same name.
+
+**CameraImage_IsDark_Brightness_IsBelowEightPercent**: 0, 0.02, and 0.0799 are very dark, 0.08, 0.2, 1, and a value that
+is not a number are not, and the threshold is 0.08. This scenario is tested by the test of the same name.
 
 **CameraImage_Save_Path_RealCanvasNet_RoundTrips**: Files named `.png`, `.jpg`, `.jpeg`, `.bmp`, `.PNG`, and `.JpG` are
 written and load again with the same size. This scenario is tested by `CameraImage_Save_Path_RealCanvasNet_RoundTrips`.

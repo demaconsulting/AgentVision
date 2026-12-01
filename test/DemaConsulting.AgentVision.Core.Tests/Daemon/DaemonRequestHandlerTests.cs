@@ -252,6 +252,34 @@ public class DaemonRequestHandlerTests
     }
 
     /// <summary>
+    ///     Test that the answer to a snap carries the mean brightness of the saved picture, the same value that the
+    ///     one-shot snapshot reports for the same frames, so that a dark picture is told through the daemon as well.
+    /// </summary>
+    /// <param name="level">The gray level of the frames of the camera.</param>
+    /// <param name="expectedDark">Whether the picture is expected to be very dark.</param>
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(200, false)]
+    public void DaemonRequestHandler_Handle_Snap_DarkOrBrightFrames_ReportsTheBrightnessOfTheOneShotSnapshot(byte level, bool expectedDark)
+    {
+        // Arrange: an open camera that streams frames of one gray level, and an equal camera for the one-shot snapshot
+        using var registry = new CameraRegistry(TestCameras.StreamingSource(level));
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
+
+        // Act: snap through the handler, and take the same picture with the snapper
+        var response = handler.Handle(Request(DaemonProtocol.SnapCommand, camera: "0", output: folder.File("a.png")));
+        var oneShot = new CameraSnapper(TestCameras.StreamingSource(level))
+            .Snap(new SnapRequest("0", folder.File("b.png")) { Options = TestCameras.QuickOptions() });
+
+        // Assert: the answer carries the brightness, which is the one of the one-shot snapshot and tells dark from bright
+        Assert.True(response.Ok);
+        Assert.Equal(oneShot.MeanBrightness, response.Snap!.MeanBrightness);
+        Assert.Equal(expectedDark, CameraImage.IsDark(response.Snap.MeanBrightness));
+    }
+
+    /// <summary>
     ///     Test that a snap of a camera that is not open opens it, keeps it hot, and that the next snap does not open it
     ///     again.
     /// </summary>

@@ -308,6 +308,22 @@ sections:
         tests:
           - AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero
 
+      - id: AgentVisionTool-System-DarkPictureWarning
+        title: >-
+          The tool shall, when the picture of a `snap` is very dark (a mean brightness below 8% of full scale), save it,
+          print the usual result line, write a warning to the error channel that suggests to check the lighting, a
+          privacy shutter, or the lens cover, with the same behavior whether the daemon or the tool itself took the
+          picture, and exit with code 0.
+        tags: [system]
+        justification: |
+          At night or with a covered lens a camera still delivers a picture, so a snap that succeeds without a word
+          leaves an agent unable to tell "lights off" from success. The warning goes to the error channel, so the
+          output that scripts read does not change, and the exit code stays 0 because the picture was saved.
+        children:
+          - AgentVisionTool-SnapCommand-DarkWarning
+        tests:
+          - AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero
+
       - id: AgentVisionTool-System-DefaultBehavior
         title: >-
           The tool shall display a banner, then guidance to the usage text and the help topics, when invoked

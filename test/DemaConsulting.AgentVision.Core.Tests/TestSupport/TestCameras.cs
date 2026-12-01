@@ -21,6 +21,7 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
+using DemaConsulting.CanvasNet.Canvas;
 
 namespace DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
@@ -121,6 +122,30 @@ internal static class TestCameras
             [new CameraFormat(width, height, "JPEG", 30)]);
         var jpeg = SyntheticFrames.ToJpeg(SyntheticFrames.Gradient(width, height));
         return new FakeCameraSource([camera])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
+    ///     Creates a fake source with one camera that streams 64x48 JPEG frames whose left half is black and whose right
+    ///     half is white, so that a region of the frame is dark or bright depending on the half that it shows.
+    /// </summary>
+    /// <returns>The source; the camera announces the 64x48 size.</returns>
+    public static FakeCameraSource HalfDarkStreamingSource()
+    {
+        using var surface = new Surface(FrameWidth, FrameHeight);
+        for (var y = 0; y < FrameHeight; y++)
+        {
+            for (var x = 0; x < FrameWidth; x++)
+            {
+                var level = (byte)(x < FrameWidth / 2 ? 0 : 255);
+                surface[x, y] = new Rgba32(level, level, level, 255);
+            }
+        }
+
+        var jpeg = SyntheticFrames.ToJpeg(surface);
+        return new FakeCameraSource([Camera()])
         {
             FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
         };

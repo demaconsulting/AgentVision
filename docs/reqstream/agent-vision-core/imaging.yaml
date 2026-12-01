@@ -116,3 +116,17 @@ sections:
               - AgentVisionCore-ImageOutput-Pipeline
             tests:
               - ImagingSubsystem_Grid_RegionScaleAndOverlay_ProducesSavedPicture
+
+          - id: AgentVisionCore-Imaging-Brightness
+            title: >-
+              The Imaging subsystem shall measure the mean brightness of a picture cheaply, report it with every
+              rendered picture, measured before the grid is drawn, and tell whether it is very dark.
+            justification: |
+              A dark room, a closed privacy shutter, or a covered lens gives a valid frame that shows nothing. A
+              cheap measurement that ignores the bright grid lets every front-end tell a dark picture from a lit one
+              in the same way.
+            children:
+              - AgentVisionCore-CameraImage-Brightness
+              - AgentVisionCore-ImageOutput-Brightness
+            tests:
+              - ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid

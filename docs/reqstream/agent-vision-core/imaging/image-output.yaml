@@ -89,3 +89,16 @@ sections:
                   - ImageOutputOptions_Apply_GridOnTinyFrame_Throws
                   - ImageOutputOptions_Apply_NullOrDisposedSource_Throws
                   - RenderedImage_Dispose_DisposesThePicture
+
+              - id: AgentVisionCore-ImageOutput-Brightness
+                title: >-
+                  The ImageOutput shall report with each rendered picture the mean brightness (0 to 1) of the part of
+                  the frame that the picture shows, measured after the region and the scale and before the grid is
+                  drawn.
+                justification: |
+                  An agent that looks at a cell of the frame needs to know whether that picture is dark, and a dark
+                  picture must stay recognizable when the labeled grid, which is bright, is drawn over it. Measuring
+                  the scaled picture is cheap and is what the caller receives.
+                tests:
+                  - ImageOutputOptions_Apply_CellsOfDarkAndBrightHalf_ReportTheirOwnBrightness
+                  - ImageOutputOptions_Apply_GridOverDarkFrame_BrightnessIgnoresTheGrid

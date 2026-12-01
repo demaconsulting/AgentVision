@@ -56,18 +56,28 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 ///         <see cref="CropRectangle"/> are immutable and may be shared between threads.
 ///     </para>
 ///     <para>
+///         <b>Dark pictures.</b> <see cref="RenderedImage.MeanBrightness"/> (and <see cref="CameraImage.MeasureBrightness"/>)
+///         is a cheap measure, from 0 for black to 1 for white, of how bright a picture is; it is taken before the grid is
+///         drawn. <see cref="CameraImage.IsDark(double)"/> is true below <see cref="CameraImage.DarkThreshold"/> (0.08, 8% of
+///         full scale), which is what a dark room, a closed privacy shutter, or a covered lens produce. A dark picture is
+///         still a valid picture; the measure only lets a program tell "nothing to see" from success.
+///     </para>
+///     <para>
 ///         <b>Cost.</b> Decoding grows with the pixel count: roughly 0.1 to 0.4 seconds for a 1080p JPEG and up to
 ///         about a second for 4K, depending on the machine and its load. Decode once and apply as many output options as needed to the
 ///         decoded image.
 ///     </para>
 /// </remarks>
 /// <example>
-///     Take a quick look at the whole frame with the grid, then save the cells that matter at full resolution:
+///     Capture one frame, take a quick look at the whole frame with the grid, then save the cells that matter at full
+///     resolution:
 ///     <code language="csharp"><![CDATA[
 /// using DemaConsulting.AgentVision.Core.Capture;
 /// using DemaConsulting.AgentVision.Core.Imaging;
 ///
-/// // frame is a CameraFrame from CameraSession.Snapshot()
+/// // Capture one frame from the first camera: opening is the slow step, and the session releases the camera on disposal.
+/// using var session = new CameraOpener().Open("0");
+/// var frame = session.Snapshot();
 /// using var image = frame.ToImage();
 ///
 /// // Glance: the whole frame, small, with the grid that names the cells.
@@ -75,6 +85,10 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 /// using (var overview = glance.Apply(image))
 /// {
 ///     overview.Image.Save("overview.png");
+///     if (CameraImage.IsDark(overview.MeanBrightness))
+///     {
+///         Console.WriteLine("The picture is very dark: check the lighting, a privacy shutter, or the lens cover.");
+///     }
 /// }
 ///
 /// // Focus: a block of cells at the full resolution of its pixels.

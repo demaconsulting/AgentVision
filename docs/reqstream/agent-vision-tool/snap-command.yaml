@@ -60,6 +60,23 @@ sections:
               - SnapCommand_Run_ConflictWarning_SilentSuppressesAndLogKeeps
               - SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes
 
+          - id: AgentVisionTool-SnapCommand-DarkWarning
+            title: >-
+              The SnapCommand class shall, when the picture that was saved is very dark (a mean brightness below 8% of
+              full scale, as the library measures and judges it), write one warning through the context that names the
+              brightness and suggests to check the lighting, a privacy shutter, or the lens cover, with the same words
+              on the in-process route and through the daemon, keep the result line unchanged, and leave the exit code at
+              0; it shall write no warning for a lit picture.
+            justification: |
+              A covered lens, a closed privacy shutter, or a dark room gives a picture that is valid and useless, and a
+              silent success makes an agent trust it. The picture is saved, so the command succeeds and the result line
+              stays the one scripts parse; the warning on the error channel carries the news and the remedy where the
+              user looks. Both routes warn alike because the library decides, and the tool only words the message.
+            tests:
+              - SnapCommand_Run_DarkPicture_WarnsOnStderrOnBothRoutesAndKeepsExitCodeZero
+              - SnapCommand_Run_BrightnessAroundThreshold_WarnsOnlyBelowEightPercentOnBothRoutes
+              - SnapCommand_Run_DarkPictureWarning_SilentSuppressesAndLogKeeps
+
           - id: AgentVisionTool-SnapCommand-OpenHint
             title: >-
               The SnapCommand class shall append the hint to ask for a smaller capture format (naming `--capture-width`

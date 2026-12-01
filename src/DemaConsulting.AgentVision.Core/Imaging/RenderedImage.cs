@@ -37,12 +37,14 @@ public sealed class RenderedImage : IDisposable
     /// <param name="sourceWidth">The width of the frame in pixels.</param>
     /// <param name="sourceHeight">The height of the frame in pixels.</param>
     /// <param name="region">The region of the frame that the picture shows, in full-frame pixels.</param>
-    internal RenderedImage(CameraImage image, int sourceWidth, int sourceHeight, CropRectangle region)
+    /// <param name="meanBrightness">The mean brightness of the picture before the grid was drawn, from 0 to 1.</param>
+    internal RenderedImage(CameraImage image, int sourceWidth, int sourceHeight, CropRectangle region, double meanBrightness)
     {
         Image = image;
         SourceWidth = sourceWidth;
         SourceHeight = sourceHeight;
         Region = region;
+        MeanBrightness = meanBrightness;
     }
 
     /// <summary>
@@ -65,6 +67,17 @@ public sealed class RenderedImage : IDisposable
     ///     region was selected. Given as a crop, it reproduces the same picture.
     /// </summary>
     public CropRectangle Region { get; }
+
+    /// <summary>
+    ///     Gets the mean brightness of the picture, from 0 (black) to 1 (white), measured after the region and the
+    ///     scale were applied and before the grid was drawn, so that the lines and names of the grid do not
+    ///     brighten a dark picture.
+    /// </summary>
+    /// <remarks>
+    ///     It is the value of <see cref="CameraImage.MeasureBrightness"/> for the picture that the options produced;
+    ///     <see cref="CameraImage.IsDark(double)"/> says whether it is very dark.
+    /// </remarks>
+    public double MeanBrightness { get; }
 
     /// <summary>
     ///     Disposes the picture. Disposing more than once has no effect.

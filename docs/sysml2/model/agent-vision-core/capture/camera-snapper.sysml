@@ -2,7 +2,7 @@ package AgentVisionCore_CameraSnapper {
     private import SoftwareItemMetadata::*;
 
     part def CameraSnapper {
-        doc /* Takes one picture with one call: checks the request, opens a camera, waits for the warm-up, takes one frame, applies the output options (region, scale, grid), saves it, and always closes the camera. Also owns the request and result values, and shares its validation, pixel crop check, and decode, apply-output-options, and save steps with the daemon. */
+        doc /* Takes one picture with one call: checks the request, opens a camera, waits for the warm-up, takes one frame, applies the output options (region, scale, grid), saves it, reports the size, the region, and the mean brightness of the picture, and always closes the camera. Also owns the request and result values, and shares its validation, pixel crop check, and decode, apply-output-options, and save steps with the daemon. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Core/Capture/CameraSnapper.cs");

@@ -92,6 +92,10 @@ of a 320x240 camera, scaled to 40 pixels, with the grid; the file is 40x40, the 
 80,80,80,80, and the device was closed. This scenario is tested by
 `CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion`.
 
+**CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth**: A camera that sees almost nothing and a
+lit camera are snapped in one call; only the first result is very dark, and both files exist. This scenario is tested by
+`CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth`.
+
 **CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported**: A camera delivers three frames on a manual
 clock; after the first snapshot the three frames have been counted, the age of the latest frame is exactly the time that
 the clock moved, and the open time is the start time of the clock.

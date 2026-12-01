@@ -20,6 +20,7 @@
 
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
+using DemaConsulting.CanvasNet.Canvas;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Imaging;
 
@@ -668,5 +669,73 @@ public class ImageOutputTests
         Assert.True(factor.TryGetFactor(out var value));
         Assert.Equal(0.5, value);
         Assert.False(factor.TryGetMaxSize(out _));
+    }
+
+    /// <summary>
+    ///     Test that the rendered picture reports the brightness of the part that it shows: the cell on the dark half
+    ///     of a frame is dark and the cell on the bright half is not.
+    /// </summary>
+    [Fact]
+    public void ImageOutputOptions_Apply_CellsOfDarkAndBrightHalf_ReportTheirOwnBrightness()
+    {
+        // Arrange: a 160x120 frame whose left half is black and right half is white, and one options value per half
+        using var image = HalfDarkImage(160, 120);
+        var darkCell = new ImageOutputOptions { Region = ImageRegion.FromCells("A1:D6") };
+        var brightCell = new ImageOutputOptions { Region = ImageRegion.FromCells("E1:H6") };
+
+        // Act: apply both, and the whole frame
+        using var dark = darkCell.Apply(image);
+        using var bright = brightCell.Apply(image);
+        using var whole = ImageOutputOptions.None.Apply(image);
+
+        // Assert: the brightness is that of the shown part, and only the dark part is very dark
+        Assert.Equal(0.0, dark.MeanBrightness, 6);
+        Assert.Equal(1.0, bright.MeanBrightness, 6);
+        Assert.Equal(0.5, whole.MeanBrightness, 6);
+        Assert.True(CameraImage.IsDark(dark.MeanBrightness));
+        Assert.False(CameraImage.IsDark(bright.MeanBrightness));
+    }
+
+    /// <summary>
+    ///     Test that the brightness is measured before the grid is drawn, so that the bright lines and names of the
+    ///     grid do not hide that a picture is dark.
+    /// </summary>
+    [Fact]
+    public void ImageOutputOptions_Apply_GridOverDarkFrame_BrightnessIgnoresTheGrid()
+    {
+        // Arrange: a black frame, scaled down, with and without the grid
+        using var image = ImagePixels.Solid(640, 480, 0);
+        var plain = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(320) };
+        var gridded = plain with { ShowGrid = true };
+
+        // Act: apply both
+        using var withoutGrid = plain.Apply(image);
+        using var withGrid = gridded.Apply(image);
+
+        // Assert: both are black, although the grid has drawn lines over the second picture
+        Assert.Equal(0.0, withoutGrid.MeanBrightness, 6);
+        Assert.Equal(0.0, withGrid.MeanBrightness, 6);
+        Assert.True(withGrid.Image.MeasureBrightness() > 0.0);
+    }
+
+    /// <summary>
+    ///     Creates a picture whose left half is black and whose right half is white.
+    /// </summary>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <returns>The image; the caller disposes it.</returns>
+    private static CameraImage HalfDarkImage(int width, int height)
+    {
+        using var surface = new Surface(width, height);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var level = (byte)(x < width / 2 ? 0 : 255);
+                surface[x, y] = new Rgba32(level, level, level, 255);
+            }
+        }
+
+        return CameraImage.Decode(SyntheticFrames.ToPng(surface));
     }
 }

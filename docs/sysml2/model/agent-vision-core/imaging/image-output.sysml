@@ -2,7 +2,7 @@ package AgentVisionCore_ImageOutput {
     private import SoftwareItemMetadata::*;
 
     part def ImageOutput {
-        doc /* Describes what happens to a decoded frame before it is saved and applies it: the region to keep (pixels, fractions of the frame, or grid cells), the scale (a longest side or a factor, never enlarging), and the grid, applied in the order region, scale, grid. Consists of the region, scale, options, and rendered image types. */
+        doc /* Describes what happens to a decoded frame before it is saved and applies it: the region to keep (pixels, fractions of the frame, or grid cells), the scale (a longest side or a factor, never enlarging), and the grid, applied in the order region, scale, grid, and reports the mean brightness of the picture before the grid is drawn. Consists of the region, scale, options, and rendered image types. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

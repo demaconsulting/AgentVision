@@ -31,7 +31,10 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 /// </remarks>
 /// <param name="Camera">
 ///     The camera to use: its index in the list that <c>CameraEnumerator.Enumerate</c> returns, its identifier, or
-///     its name.
+///     its name. A name that entries of several backends share (Windows lists one physical camera under the same
+///     name for DirectShow, Media Foundation, and Video for Windows) selects the entry of the first backend in that
+///     list, which is DirectShow; use the index or the identifier to choose another entry. See
+///     <see cref="CameraOpener.Open(string, CameraOpenOptions?)"/> for the rule and the recommendation.
 /// </param>
 /// <param name="OutputPath">
 ///     The file to write. The extension (<c>.png</c>, <c>.jpg</c>, <c>.jpeg</c>, or <c>.bmp</c>) chooses the format.
@@ -72,6 +75,12 @@ public sealed record SnapRequest(string Camera, string OutputPath)
 ///     The region of the full frame that the picture shows, in full-frame pixels; the whole frame when no region was
 ///     selected. Given as a crop, it reproduces the picture.
 /// </param>
+/// <param name="MeanBrightness">
+///     The mean brightness of the saved picture from 0 (black) to 1 (white), measured before the grid was drawn (see
+///     <see cref="RenderedImage.MeanBrightness"/>). Test it with <see cref="CameraImage.IsDark(double)"/>: a very dark
+///     picture usually means a dark room, a closed privacy shutter, or a covered lens. The picture is saved in any
+///     case.
+/// </param>
 /// <param name="Camera">The camera that was used.</param>
 /// <param name="Format">The format that the camera streamed in, which can differ from the request.</param>
 public sealed record SnapResult(
@@ -81,6 +90,7 @@ public sealed record SnapResult(
     int SourceWidth,
     int SourceHeight,
     CropRectangle Region,
+    double MeanBrightness,
     CameraInfo Camera,
     CameraFormat Format);
 
@@ -180,6 +190,7 @@ public sealed class CameraSnapper
             saved.SourceWidth,
             saved.SourceHeight,
             saved.Region,
+            saved.MeanBrightness,
             camera,
             session.Format);
     }
@@ -245,8 +256,8 @@ public sealed class CameraSnapper
     /// <param name="output">What to do with the frame: select the region, scale it, draw the grid.</param>
     /// <param name="outputPath">The file to write; an existing file is overwritten.</param>
     /// <returns>
-    ///     The size of the saved picture, the size of the full frame, and the region of the frame that the picture
-    ///     shows in full-frame pixels.
+    ///     The size of the saved picture, the size of the full frame, the region of the frame that the picture shows
+    ///     in full-frame pixels, and the mean brightness of the saved picture before the grid (0 to 1).
     /// </returns>
     /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
     /// <exception cref="ArgumentException">Thrown when the output options are invalid.</exception>
@@ -259,7 +270,7 @@ public sealed class CameraSnapper
     ///     background daemon, so that a picture is identical whether it comes from a camera that was just opened or
     ///     from one that has been hot for hours.
     /// </remarks>
-    internal static (int Width, int Height, int SourceWidth, int SourceHeight, CropRectangle Region) SaveFrame(
+    internal static (int Width, int Height, int SourceWidth, int SourceHeight, CropRectangle Region, double MeanBrightness) SaveFrame(
         CameraFrame frame,
         ImageOutputOptions output,
         string outputPath)
@@ -267,7 +278,7 @@ public sealed class CameraSnapper
         using var image = frame.ToImage();
         using var rendered = output.Apply(image);
         rendered.Image.Save(outputPath);
-        return (rendered.Image.Width, rendered.Image.Height, rendered.SourceWidth, rendered.SourceHeight, rendered.Region);
+        return (rendered.Image.Width, rendered.Image.Height, rendered.SourceWidth, rendered.SourceHeight, rendered.Region, rendered.MeanBrightness);
     }
 
     /// <summary>

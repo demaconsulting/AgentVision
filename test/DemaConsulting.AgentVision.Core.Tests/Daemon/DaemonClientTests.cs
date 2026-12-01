@@ -387,7 +387,7 @@ public class DaemonClientTests
         var answer = DaemonProtocol.Serialize(new DaemonResponse
         {
             Ok = true,
-            Snap = new DaemonSnapResult("x", 10, 8, 64, 48, new CropRectangle(1, 2, 10, 8), summary, false)
+            Snap = new DaemonSnapResult("x", 10, 8, 64, 48, new CropRectangle(1, 2, 10, 8), 0.5, summary, false)
         });
         using var scripted = new ScriptedDaemon(endpoint, line =>
         {

@@ -563,4 +563,130 @@ public class CameraImageTests
         Assert.Null(exception);
         Assert.Throws<ObjectDisposedException>(() => image.Save(new MemoryStream(), ImageFileFormat.Png));
     }
+
+    /// <summary>
+    ///     Test that the brightness of a picture of one gray level is that level as a fraction of full scale, for a small
+    ///     picture that is read pixel by pixel and for a large one that is sampled.
+    /// </summary>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="level">The gray level of every pixel.</param>
+    /// <param name="expected">The expected brightness.</param>
+    [Theory]
+    [InlineData(1, 1, 0, 0.0)]
+    [InlineData(8, 6, 255, 1.0)]
+    [InlineData(200, 120, 0, 0.0)]
+    [InlineData(200, 120, 255, 1.0)]
+    [InlineData(321, 77, 51, 0.2)]
+    public void CameraImage_MeasureBrightness_SolidGray_IsLevelOverFullScale(int width, int height, byte level, double expected)
+    {
+        // Arrange: a picture of one gray level
+        using var image = ImagePixels.Solid(width, height, level);
+
+        // Act: measure it
+        var brightness = image.MeasureBrightness();
+
+        // Assert: the brightness is the level as a fraction of full scale
+        Assert.Equal(expected, brightness, 6);
+    }
+
+    /// <summary>
+    ///     Test that the colors count with the luma weights, so that green is brighter than red, and red than blue.
+    /// </summary>
+    [Fact]
+    public void CameraImage_MeasureBrightness_PrimaryColors_UseLumaWeights()
+    {
+        // Arrange: a pure red, a pure green, and a pure blue picture
+        using var red = ImageOf(SyntheticFrames.Solid(16, 16, 255, 0, 0));
+        using var green = ImageOf(SyntheticFrames.Solid(16, 16, 0, 255, 0));
+        using var blue = ImageOf(SyntheticFrames.Solid(16, 16, 0, 0, 255));
+
+        // Act / Assert: each is its weight of the Rec. 601 luma
+        Assert.Equal(0.299, red.MeasureBrightness(), 6);
+        Assert.Equal(0.587, green.MeasureBrightness(), 6);
+        Assert.Equal(0.114, blue.MeasureBrightness(), 6);
+    }
+
+    /// <summary>
+    ///     Test that a picture that is half black and half white measures half, in the sampled and the pixel-by-pixel case, and
+    ///     that the result does not change when it is measured again.
+    /// </summary>
+    /// <param name="width">The width in pixels, even.</param>
+    /// <param name="height">The height in pixels.</param>
+    [Theory]
+    [InlineData(10, 4)]
+    [InlineData(640, 360)]
+    public void CameraImage_MeasureBrightness_HalfBlackHalfWhite_IsHalfAndRepeatable(int width, int height)
+    {
+        // Arrange: the left half is black and the right half is white
+        var surface = new Surface(width, height);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var level = (byte)(x < width / 2 ? 0 : 255);
+                surface[x, y] = new Rgba32(level, level, level, 255);
+            }
+        }
+
+        using var image = ImageOf(surface);
+
+        // Act: measure twice
+        var first = image.MeasureBrightness();
+        var second = image.MeasureBrightness();
+
+        // Assert: half, and the same both times
+        Assert.Equal(0.5, first, 6);
+        Assert.Equal(first, second);
+    }
+
+    /// <summary>
+    ///     Test that measuring a disposed image fails clearly.
+    /// </summary>
+    [Fact]
+    public void CameraImage_MeasureBrightness_DisposedImage_ThrowsObjectDisposed()
+    {
+        // Arrange: a disposed picture
+        var image = ImagePixels.Solid(4, 4, 100);
+        image.Dispose();
+
+        // Act / Assert: measuring it fails
+        Assert.Throws<ObjectDisposedException>(() => image.MeasureBrightness());
+    }
+
+    /// <summary>
+    ///     Test that a picture is very dark exactly when its brightness is below 8% of full scale.
+    /// </summary>
+    /// <param name="brightness">The mean brightness.</param>
+    /// <param name="expected">Whether the picture is very dark.</param>
+    [Theory]
+    [InlineData(0.0, true)]
+    [InlineData(0.02, true)]
+    [InlineData(0.0799, true)]
+    [InlineData(0.08, false)]
+    [InlineData(0.2, false)]
+    [InlineData(1.0, false)]
+    [InlineData(double.NaN, false)]
+    public void CameraImage_IsDark_Brightness_IsBelowEightPercent(double brightness, bool expected)
+    {
+        // Arrange / Act: ask about the brightness
+        var dark = CameraImage.IsDark(brightness);
+
+        // Assert: only a brightness below the threshold is dark, and the threshold is 8% of full scale
+        Assert.Equal(expected, dark);
+        Assert.Equal(0.08, CameraImage.DarkThreshold);
+    }
+
+    /// <summary>
+    ///     Wraps pixels as an image through a lossless file.
+    /// </summary>
+    /// <param name="surface">The pixels; the method disposes them.</param>
+    /// <returns>The image; the caller disposes it.</returns>
+    private static CameraImage ImageOf(Surface surface)
+    {
+        using (surface)
+        {
+            return CameraImage.Decode(SyntheticFrames.ToPng(surface));
+        }
+    }
 }

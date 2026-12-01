@@ -190,4 +190,31 @@ public class ImagingSubsystemTests
         Assert.Equal(new CropRectangle(160, 160, 160, 160), rendered.Region);
         Assert.NotEmpty(ImagePixels.Differences(plainPixels, saved));
     }
+
+    /// <summary>
+    ///     Test that the brightness of a decoded frame, the picture of the output pipeline, and the verdict agree: a black
+    ///     frame is very dark with and without the grid, a lit one is not.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid()
+    {
+        // Arrange: a nearly black and a lit frame, and options that scale with and without the grid
+        using var dark = CameraImage.Decode(SyntheticFrames.SolidJpeg(640, 480, 6));
+        using var lit = CameraImage.Decode(SyntheticFrames.SolidJpeg(640, 480, 180));
+        var plain = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(320) };
+        var gridded = plain with { ShowGrid = true };
+
+        // Act: render both frames both ways
+        using var darkPlain = plain.Apply(dark);
+        using var darkGrid = gridded.Apply(dark);
+        using var litPlain = plain.Apply(lit);
+        using var litGrid = gridded.Apply(lit);
+
+        // Assert: the dark frame is very dark either way, and the lit one is not
+        Assert.True(CameraImage.IsDark(darkPlain.MeanBrightness));
+        Assert.True(CameraImage.IsDark(darkGrid.MeanBrightness));
+        Assert.False(CameraImage.IsDark(litPlain.MeanBrightness));
+        Assert.False(CameraImage.IsDark(litGrid.MeanBrightness));
+        Assert.Equal(darkPlain.MeanBrightness, dark.MeasureBrightness(), 2);
+    }
 }

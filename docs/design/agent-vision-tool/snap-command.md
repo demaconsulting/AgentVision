@@ -64,6 +64,13 @@ warning names the camera as the user typed it, the open format, the format the o
 two commands that change the format: `agentvision close --camera <camera>`, then `agentvision open --camera <camera>`
 followed by the capture options the user gave (`DescribeConflict`, `DescribeCaptureOptions`). The exit code stays 0.
 
+After the result line (and a conflict warning), both routes call `WarnWhenDark` with the mean brightness of the saved
+picture, which the library measured (`SnapResult.MeanBrightness` and `DaemonSnapResult.MeanBrightness`). The library
+decides what is very dark (`CameraImage.IsDark`: below 8% of full scale); this unit words the warning, through
+`Context.WriteWarning`, so that the text is identical on both routes, the exit code stays 0 (the picture was saved), and
+`--silent` and `--log` apply as for every warning. The result line is unchanged: the brightness is reported only when it
+needs attention, which keeps the common line short for an agent that reads it.
+
 **WithOpenHint**: Appends the hint about the capture format to the message of a failure to open a camera, when the
 exception is a `CameraOpenException` or a `DaemonRequestException` of kind `cameraOpen` and no capture option was given.
 Without a capture option a camera opens at its highest resolution that offers at least 15 frames per second, which
@@ -87,6 +94,12 @@ On a conflict the error channel additionally receives, for example:
 
 ```text
 Warning: Camera 1 is already open in 1920x1080 JPEG 30 fps, so the capture options of this snap were ignored (they select 640x480 YUYV 30 fps); the picture was taken in the open format. The capture format is decided when a camera is opened: run 'agentvision close --camera 1', then 'agentvision open --camera 1 --capture-width 640 --capture-height 480'.
+```
+
+A very dark picture additionally receives, on the error channel and with exit code 0:
+
+```text
+Warning: The saved picture is very dark (mean brightness 2% of full scale). Check the lighting, a privacy shutter, or the lens cover, then snap again.
 ```
 
 ### Error Handling
@@ -115,7 +128,8 @@ writes it to stderr as an unexpected error and re-throws it, as for the other co
 - **Context** — the options (`Camera`, `OutputFile`, `Output`, `CaptureWidth`, `CaptureHeight`, `Fps`,
   `WarmupMilliseconds`) and the output channels `WriteLine`, `WriteWarning`, and `WriteError`, which honor `--silent`
   and `--log`.
-- **CropRectangle** of the AgentVisionCore library — the region in the result line.
+- **CropRectangle** and **CameraImage** (`IsDark`) of the AgentVisionCore library — the region in the result line and
+  the verdict on the brightness.
 
 ### Callers
 

@@ -274,6 +274,7 @@ internal sealed class DaemonRequestHandler
                 saved.SourceWidth,
                 saved.SourceHeight,
                 saved.Region,
+                saved.MeanBrightness,
                 Summarize(opened.Session.Camera, opened.Session.Format, opened.Index),
                 !opened.AlreadyOpen,
                 FindFormatConflict(options, opened))

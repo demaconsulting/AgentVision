@@ -255,7 +255,8 @@ internal static class DaemonProtocol
     ///     Version 2 renamed the request members <c>width</c> and <c>height</c> to <c>captureWidth</c> and
     ///     <c>captureHeight</c> (the capture format is an open-time decision), added the output members <c>region</c>,
     ///     <c>cells</c>, <c>maxSize</c>, <c>scale</c>, <c>grid</c>, and <c>gridSize</c> next to <c>crop</c> to the
-    ///     request of <c>snap</c>, and added <c>sourceWidth</c>, <c>sourceHeight</c>, <c>region</c>, and
+    ///     request of <c>snap</c>, and added <c>sourceWidth</c>, <c>sourceHeight</c>, <c>region</c>,
+    ///     <c>meanBrightness</c> (0 to 1, the brightness of the saved picture), and
     ///     <c>requestedFormat</c> to its answer. A daemon and a client of different versions refuse each other with a
     ///     message that says to stop and start the daemon.
     /// </remarks>

@@ -107,7 +107,8 @@ public sealed record ImageOutputOptions
     /// </summary>
     /// <param name="source">The full decoded frame. It is not changed and not disposed.</param>
     /// <returns>
-    ///     The picture, with the size of the frame and the region that it shows in full-frame pixels. The caller
+    ///     The picture, with the size of the frame, the region that it shows in full-frame pixels, and its mean
+    ///     brightness (measured before the grid is drawn). The caller
     ///     must dispose it. The picture is always independent of <paramref name="source"/>, also for
     ///     <see cref="None"/>.
     /// </returns>
@@ -149,7 +150,10 @@ public sealed record ImageOutputOptions
                 }
             }
 
-            // Step 4: draw the grid last, so that lines and labels are sharp at the final size
+            // Step 4: measure the brightness of the picture that is kept, before the grid adds bright lines and names
+            var brightness = current.MeasureBrightness();
+
+            // Step 5: draw the grid last, so that lines and labels are sharp at the final size
             if (ShowGrid)
             {
                 var drawn = current.DrawGrid(Grid, region, frameWidth, frameHeight);
@@ -157,7 +161,7 @@ public sealed record ImageOutputOptions
                 current = drawn;
             }
 
-            return new RenderedImage(current, frameWidth, frameHeight, region);
+            return new RenderedImage(current, frameWidth, frameHeight, region, brightness);
         }
         catch
         {

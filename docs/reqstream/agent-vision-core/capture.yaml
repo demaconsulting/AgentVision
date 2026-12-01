@@ -144,6 +144,18 @@ sections:
               - CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses
               - CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion
 
+          - id: AgentVisionCore-Capture-SnapBrightness
+            title: >-
+              The Capture subsystem shall report with the result of a one-shot snapshot the mean brightness of the
+              saved picture, and shall save a very dark picture like any other.
+            justification: |
+              A covered lens or a dark room gives a valid but useless picture, which a successful snap cannot signal by
+              itself. The brightness lets the caller tell, while the saved file stays what the camera delivered.
+            children:
+              - AgentVisionCore-CameraSnapper-Brightness
+            tests:
+              - CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth
+
           - id: AgentVisionCore-Capture-Statistics
             title: >-
               The Capture subsystem shall report, for an open camera, since when it is open, how many frames it has

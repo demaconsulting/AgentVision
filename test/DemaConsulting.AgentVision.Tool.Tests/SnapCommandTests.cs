@@ -801,6 +801,112 @@ public class SnapCommandTests
     }
 
     /// <summary>
+    ///     Test that a very dark picture is saved and reported as usual and gets one warning that names the brightness and
+    ///     the likely causes, with exit code 0, with the same words and the same result line on both routes.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DarkPicture_WarnsOnStderrOnBothRoutesAndKeepsExitCodeZero()
+    {
+        // Arrange: a camera that sees nothing (gray level 5, which is 2% of full scale), a running daemon over an equal
+        // camera, and an endpoint that nobody serves
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(new FakeCameraSource([DeskCamera]) { SolidLevel = 5 });
+        using var idle = new TempFolder();
+        try
+        {
+            var path = Path.Combine(folder, "dark.png");
+            var arguments = new[] { "snap", "--camera", "0", "--output", path, "--warmup", "0" };
+
+            // Act: take the picture through the daemon and in this process
+            var viaDaemon = RunRouted(CreateSource(), daemon.Endpoint, arguments);
+            var inProcess = RunRouted(new FakeCameraSource([DeskCamera]) { SolidLevel = 5 }, idle.NewEndpoint(), arguments);
+
+            // Assert: success with the usual line, the picture exists, and the warning is the same one on both routes
+            const string warning = "Warning: The saved picture is very dark (mean brightness 2% of full scale). " +
+                                   "Check the lighting, a privacy shutter, or the lens cover, then snap again.";
+            Assert.Equal(0, viaDaemon.ExitCode);
+            Assert.Equal(0, inProcess.ExitCode);
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", viaDaemon.Output.TrimEnd());
+            Assert.Equal(inProcess.Output, viaDaemon.Output);
+            Assert.Equal(warning, viaDaemon.Error.TrimEnd());
+            Assert.Equal(warning, inProcess.Error.TrimEnd());
+            Assert.Equal((64, 48), ReadSize(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the warning appears exactly below 8% of full scale: a gray level of 20 (7.8%) is dark and a level of
+    ///     21 (8.2%) and a bright picture are not, on both routes.
+    /// </summary>
+    /// <param name="level">The gray level of the picture.</param>
+    /// <param name="expectedWarning">Whether the warning is expected.</param>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(20, true)]
+    [InlineData(21, false)]
+    [InlineData(200, false)]
+    public void SnapCommand_Run_BrightnessAroundThreshold_WarnsOnlyBelowEightPercentOnBothRoutes(byte level, bool expectedWarning)
+    {
+        // Arrange: a daemon and a local source whose cameras see one gray level, and an endpoint that nobody serves
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(new FakeCameraSource([DeskCamera]) { SolidLevel = level });
+        using var idle = new TempFolder();
+        try
+        {
+            var path = Path.Combine(folder, "frame.png");
+            var arguments = new[] { "snap", "--camera", "0", "--output", path, "--warmup", "0" };
+
+            // Act: take the picture through the daemon and in this process
+            var viaDaemon = RunRouted(CreateSource(), daemon.Endpoint, arguments);
+            var inProcess = RunRouted(new FakeCameraSource([DeskCamera]) { SolidLevel = level }, idle.NewEndpoint(), arguments);
+
+            // Assert: both succeed, and both warn or neither does
+            Assert.Equal(0, viaDaemon.ExitCode);
+            Assert.Equal(0, inProcess.ExitCode);
+            Assert.Equal(expectedWarning, viaDaemon.Error.Contains("very dark", StringComparison.Ordinal));
+            Assert.Equal(expectedWarning, inProcess.Error.Contains("very dark", StringComparison.Ordinal));
+            Assert.Equal(inProcess.Error, viaDaemon.Error);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that --silent suppresses the warning about a dark picture on the console, that --log keeps it, and that
+    ///     the exit code stays 0.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DarkPictureWarning_SilentSuppressesAndLogKeeps()
+    {
+        // Arrange: a camera that sees nothing, and a log file
+        var folder = CreateFolder();
+        try
+        {
+            var log = Path.Combine(folder, "snap.log");
+
+            // Act: snap silently into a log
+            var result = RunCommand(
+                new FakeCameraSource([DeskCamera]) { SolidLevel = 0 },
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "dark.png"), "--warmup", "0", "--silent", "--log", log);
+
+            // Assert: nothing on the console, success, and the warning in the log
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(string.Empty, result.Output + result.Error);
+            Assert.Contains("Warning: The saved picture is very dark", File.ReadAllText(log), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that --silent suppresses the warning on the console, that --log keeps it, and that the exit code stays 0.
     /// </summary>
     [Fact]
@@ -922,6 +1028,7 @@ public class SnapCommandTests
                 20,
                 16,
                 new CropRectangle(2, 4, 10, 8),
+                0.5,
                 new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
                 false));
         string? received = null;

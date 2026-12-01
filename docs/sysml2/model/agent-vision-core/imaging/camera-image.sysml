@@ -3,7 +3,7 @@ package AgentVisionCore_CameraImage {
     private import OtsDependencies::*;
 
     part def CameraImage {
-        doc /* The library's picture: reports its size, crops a region into a new independent image, scales it into a new image, draws the labeled grid over a copy, and saves as PNG, JPEG, or BMP by the file extension. Also owns the crop rectangle and the file format types. */
+        doc /* The library's picture: reports its size, crops a region into a new independent image, scales it into a new image, draws the labeled grid over a copy, measures its mean brightness (and judges a picture very dark below 8% of full scale), and saves as PNG, JPEG, or BMP by the file extension. Also owns the crop rectangle and the file format types. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

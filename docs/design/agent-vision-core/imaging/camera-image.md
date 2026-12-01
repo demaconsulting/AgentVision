@@ -6,7 +6,8 @@
 
 `CameraImage` is the library's picture. It hides the imaging library behind a small type that applications can use
 without knowing it: it reports its size, crops a region into a new image, scales it into a new image of another size,
-draws the labeled grid over a copy, and saves as PNG, JPEG, or BMP by the file extension. It owns its pixels, so it is
+draws the labeled grid over a copy, measures how bright it is (so that a very dark picture can be told from a lit one),
+and saves as PNG, JPEG, or BMP by the file extension. It owns its pixels, so it is
 disposable. The unit also owns two small public types: `CropRectangle` (a region: position and size in pixels) and
 `ImageFileFormat` (`Png`, `Jpeg`, `Bmp`). What to crop, scale, and draw is decided by the `ImageOutput` unit, which
 calls the operations of this unit; the drawing itself is done by `GridOverlay`.
@@ -48,6 +49,21 @@ case does not matter); false for anything else, including a null, empty, or exte
   inside the frame, and the frame has a pixel for every cell of the grid.
 - *Postconditions*: the result is a new image of the same size with lines and cell names drawn by `GridOverlay`; this
   picture is not changed.
+
+**MeasureBrightness**: Measures how bright the picture is as the mean luma of sample pixels, from 0 (black) to 1
+(white).
+
+- *Method*: the centers of an even grid of at most 64 by 64 cells are read (every pixel of a smaller picture), so the
+  cost is a few thousand reads whatever the picture size, and the result is the same for the same pixels. The luma of a
+  pixel is `0.299 R + 0.587 G + 0.114 B` (Rec. 601, on the stored values without gamma correction), divided by 255.
+- *Postconditions*: the picture is not changed. A sample can differ slightly from the mean of every pixel, which is
+  enough to tell a dark picture from a lit one.
+
+**IsDark** (static) and **DarkThreshold** (constant): `IsDark(mean)` is true when the mean is below `DarkThreshold`,
+which is 0.08 (8% of full scale, a level of about 20 out of 255). The value separates the pictures of a dark room, a
+closed privacy shutter, or a covered lens (a few percent, because of the sensor noise floor and the compression of the
+frame) from a dimly lit scene. The unit defines the threshold so that every front-end judges a picture the same way; a
+value that is not a number is not dark.
 
 **Save (path)**: Writes a file in the format of the extension; the folder must exist and an existing file is
 overwritten. The extension is checked before the file is created.

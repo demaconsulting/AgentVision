@@ -34,7 +34,8 @@ request, response, error, and fraction-region records are `internal`, and the ve
 - **Payload records** (in `DaemonResults.cs`, namespace `DemaConsulting.AgentVision.Core.Daemon.Protocol`):
   `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
   `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries the saved size, `SourceWidth` and
-  `SourceHeight` of the full frame, the `Region` of the frame that the picture shows in full-frame pixels, and
+  `SourceHeight` of the full frame, the `Region` of the frame that the picture shows in full-frame pixels, the
+  `MeanBrightness` of the saved picture (0 to 1, JSON member `meanBrightness`), and
   `RequestedFormat`, the format that the capture options of the snap would have selected, only when it differs from the
   open format of the camera).
 - **Exceptions**: `DaemonException` (base), `DaemonNotRunningException`, `DaemonProtocolException`, and

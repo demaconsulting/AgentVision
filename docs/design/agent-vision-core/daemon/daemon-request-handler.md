@@ -62,7 +62,8 @@ that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, 
      conflict. A camera that this snap opened, a request without capture options, and a camera that was replaced after
      a disconnect never conflict.
   7. Answer with the file as requested, the size of the saved picture, the size of the full frame, the region of the
-     frame in full-frame pixels, the camera, whether the snap had to open the camera, and the requested format of a
+     frame in full-frame pixels, the mean brightness of the saved picture (from `SaveFrame`, so the same value as the
+     one-shot snapshot reports), the camera, whether the snap had to open the camera, and the requested format of a
      conflict (absent otherwise). The snap succeeds in every case; the client decides about the warning.
 
 **Shutdown**: Marks the shutdown as requested, shuts the registry down (closing every camera and refusing new ones), and

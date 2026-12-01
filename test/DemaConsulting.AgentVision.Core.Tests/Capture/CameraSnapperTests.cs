@@ -83,6 +83,60 @@ public class CameraSnapperTests
     }
 
     /// <summary>
+    ///     Test that a snap of a very dark scene and one of a bright scene report their brightness, that only the dark
+    ///     one counts as very dark, and that both pictures are saved.
+    /// </summary>
+    /// <param name="level">The gray level of the frames of the camera.</param>
+    /// <param name="expectedDark">Whether the picture is expected to be very dark.</param>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(10, true)]
+    [InlineData(200, false)]
+    [InlineData(255, false)]
+    public void CameraSnapper_Snap_DarkOrBrightFrames_ReportsMeanBrightness(byte level, bool expectedDark)
+    {
+        // Arrange: a camera that streams frames of one gray level
+        using var folder = new TempDirectory();
+        var path = folder.File("snap.png");
+        var request = new SnapRequest("0", path) { Options = TestCameras.QuickOptions() };
+
+        // Act: take the picture
+        var result = new CameraSnapper(TestCameras.StreamingSource(level)).Snap(request);
+
+        // Assert: the brightness is about the level (a JPEG frame is not exact), the verdict is the expected one, and the
+        // picture is saved in any case
+        Assert.Equal(level / 255.0, result.MeanBrightness, 1);
+        Assert.Equal(expectedDark, CameraImage.IsDark(result.MeanBrightness));
+        Assert.True(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     Test that the brightness is the one of the saved picture: a region of a frame that is half black and half
+    ///     white is as dark as the half that it shows.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_RegionOfHalfDarkFrame_ReportsBrightnessOfTheRegion()
+    {
+        // Arrange: a camera whose frames have a black left half and a white right half, and two requests
+        using var folder = new TempDirectory();
+        var source = TestCameras.HalfDarkStreamingSource();
+        var left = new SnapRequest("0", folder.File("left.png"))
+        {
+            Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 48)),
+            Options = TestCameras.QuickOptions()
+        };
+        var right = left with { OutputPath = folder.File("right.png"), Output = TestCameras.CropOutput(new CropRectangle(32, 0, 32, 48)) };
+
+        // Act: take both pictures
+        var darkResult = new CameraSnapper(source).Snap(left);
+        var brightResult = new CameraSnapper(source).Snap(right);
+
+        // Assert: the left region is very dark and the right one is not
+        Assert.True(CameraImage.IsDark(darkResult.MeanBrightness));
+        Assert.False(CameraImage.IsDark(brightResult.MeanBrightness));
+    }
+
+    /// <summary>
     ///     Test that a crop is applied before saving.
     /// </summary>
     [Fact]
@@ -369,8 +423,8 @@ public class CameraSnapperTests
         var cropped = CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(4, 4, 10, 6)), folder.File("part.jpg"));
 
         // Assert: the sizes, the frame size, and the region are reported and the files have the sizes
-        Assert.Equal((64, 48, 64, 48, new CropRectangle(0, 0, 64, 48)), whole);
-        Assert.Equal((10, 6, 64, 48, new CropRectangle(4, 4, 10, 6)), cropped);
+        Assert.Equal((64, 48, 64, 48, new CropRectangle(0, 0, 64, 48)), (whole.Width, whole.Height, whole.SourceWidth, whole.SourceHeight, whole.Region));
+        Assert.Equal((10, 6, 64, 48, new CropRectangle(4, 4, 10, 6)), (cropped.Width, cropped.Height, cropped.SourceWidth, cropped.SourceHeight, cropped.Region));
         using var savedWhole = PngCodec.Load(folder.File("whole.png"));
         using var savedPart = JpegCodec.Load(folder.File("part.jpg"));
         Assert.Equal((64, 48), (savedWhole.Width, savedWhole.Height));

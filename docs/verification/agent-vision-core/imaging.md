@@ -55,3 +55,8 @@ frame size. This scenario is tested by `ImagingSubsystem_Region_PixelsFractionsA
 grid are saved as a PNG; the file is 100x100, the region reported is the full-frame rectangle of the cells, and the grid
 changed pixels that the same region and scale without a grid leave alone. This scenario is tested by
 `ImagingSubsystem_Grid_RegionScaleAndOverlay_ProducesSavedPicture`.
+
+**ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid**: A nearly black and a lit 640x480 frame
+are rendered scaled to 320 pixels, with and without the grid; the black frame is very dark both ways, the lit frame is
+not, and the brightness of the rendered picture matches the measure of the frame. This scenario is tested by
+`ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid`.

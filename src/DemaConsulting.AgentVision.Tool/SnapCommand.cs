@@ -132,6 +132,7 @@ internal static class SnapCommand
                     context.WriteWarning(DescribeConflict(context, request.Camera, daemonResult, wanted));
                 }
 
+                WarnWhenDark(context, daemonResult.MeanBrightness);
                 return;
             }
 
@@ -144,6 +145,7 @@ internal static class SnapCommand
                 result.SourceWidth,
                 result.SourceHeight,
                 result.Region));
+            WarnWhenDark(context, result.MeanBrightness);
         }
         catch (Exception ex) when (ex is CameraException
                                        or DaemonException
@@ -181,6 +183,30 @@ internal static class SnapCommand
         string.Create(
             CultureInfo.InvariantCulture,
             $"Saved {path} ({width}x{height}) from {camera}; frame {sourceWidth}x{sourceHeight}, region {region}");
+
+    /// <summary>
+    ///     Writes the warning about a very dark picture, for both routes of <c>snap</c>.
+    /// </summary>
+    /// <param name="context">The context that receives the warning.</param>
+    /// <param name="meanBrightness">The mean brightness of the saved picture from 0 to 1, as the library measured it.</param>
+    /// <remarks>
+    ///     The library decides what is very dark (<see cref="CameraImage.IsDark(double)"/>); this unit only words the
+    ///     warning. The picture was saved, so the exit code stays 0. The text reads, for example,
+    ///     <c>Warning: The saved picture is very dark (mean brightness 2% of full scale). Check the lighting, a
+    ///     privacy shutter, or the lens cover, then snap again.</c>
+    /// </remarks>
+    private static void WarnWhenDark(Context context, double meanBrightness)
+    {
+        if (!CameraImage.IsDark(meanBrightness))
+        {
+            return;
+        }
+
+        var percent = (meanBrightness * 100).ToString("0.#", CultureInfo.InvariantCulture);
+        context.WriteWarning(
+            $"The saved picture is very dark (mean brightness {percent}% of full scale). " +
+            "Check the lighting, a privacy shutter, or the lens cover, then snap again.");
+    }
 
     /// <summary>
     ///     Appends the hint about the capture format to the message of a failure to open a camera.
