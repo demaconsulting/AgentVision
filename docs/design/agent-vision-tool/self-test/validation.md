@@ -27,9 +27,9 @@ tool's requirements; it verifies that the tool behaves correctly in the deployme
 Calls `PrintValidationHeader`, constructs a `TestResults` object named
 `"AgentVision Tool Self-Validation"`, calls `RunVersionTest`, `RunHelpTest`, and `RunCamerasTest`, prints
 totals (using `WriteError` if any tests failed), and calls `WriteResultsFile` if
-`context.ResultsFile` is set.
-
-**RunVersionTest**: Verifies that `--version` produces a version string.
+`context.ResultsFile` is set. An overload takes the source of the cameras (`ICameraSource`) for the cameras test and
+passes it to `Program.Run`, so that a test can run the self-validation over fake cameras; `Run(context)` uses the
+cameras of the host.: Verifies that `--version` produces a version string.
 
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.

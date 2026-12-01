@@ -47,6 +47,24 @@ sections:
             tests:
               - Program_Main_WithHelpVerb_PrintsHelpIndex
 
+          - id: AgentVisionTool-Program-HelpQuickStart
+            title: >-
+              The Program class shall start its usage text with a quick start of the common workflow, before the
+              commands and the options, keep the usage text to at most 50 lines after the banner, state in it that the
+              first snap of a camera opens it (taking several seconds) and that `open` pre-warms it, that a region
+              without a scale keeps full-resolution pixels, that a camera name shared by several backends picks the
+              first one (DirectShow), that the default high capture resolution gives full zoom detail but slower
+              overviews, and that comma lists are quoted, and follow the options with one-line pointers to the help
+              topics.
+            justification: |
+              The most common use must be reachable in the fewest steps. The quick start is what a user or an AI
+              agent sees first and may be all that it reads, so it comes first and the whole text stays short enough
+              to read at once, and the details are pointers to the topics. The cost of the first snap, the rule for
+              a duplicated camera name, and the resolution trade-off are what a first-time agent otherwise discovers
+              by surprise, so one line each belongs in the first screen.
+            tests:
+              - Program_Run_Help_QuickStartComesFirstAndFitsOneScreen
+
           - id: AgentVisionTool-Program-HelpFooter
             title: The Program class shall end its usage information with a pointer to the help command.
             justification: |
@@ -61,7 +79,8 @@ sections:
               The `cameras` command is how users and AI agents ask which cameras the machine offers. The
               Program class is the dispatcher that routes the parsed command to the code that answers it.
             tests:
-              - Program_Run_CamerasCommand_ListsOrReportsNone
+              - Program_Run_CamerasCommand_ListsCamerasOfSource
+              - Program_Run_CamerasCommandWithoutCameras_ReportsNone
 
           - id: AgentVisionTool-Program-Snap
             title: >-
@@ -74,6 +93,7 @@ sections:
             tests:
               - Program_Run_SnapCommand_RunsSnap
               - Program_Run_Help_ListsSnapAndOptions
+              - Program_Run_Help_StatesThatOutputIsRequired
 
           - id: AgentVisionTool-Program-NoCommand
             title: >-
@@ -106,18 +126,6 @@ sections:
               - Program_Run_StopCommand_WithoutDaemon_SucceedsAndSaysNotRunning
               - Program_Run_OpenCommand_WithoutDaemon_ReportsErrorWithStartHint
               - Program_Run_CloseCommand_AllWithoutDaemon_SucceedsAndSaysNoCameraIsOpen
-
-          - id: AgentVisionTool-Program-DaemonHost
-            title: >-
-              The Program class shall make the process the background daemon, before the version query and without
-              printing the banner, when the hidden `--daemon` argument is given.
-            justification: |
-              The `start` command launches a copy of the tool with the argument. The copy has no console that anyone
-              reads, so anything it printed, the banner included, would be noise, and nothing else may run first. A
-              dispatch that would block until the daemon ends can only be shown with a real process, so the
-              integration test runs the built tool with the argument.
-            tests:
-              - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
 
           - id: AgentVisionTool-Program-DaemonHelp
             title: >-

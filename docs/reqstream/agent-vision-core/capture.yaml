@@ -5,7 +5,7 @@
 # - Define requirements for the AgentVisionCore Capture subsystem
 # - The Capture subsystem spans CameraSelector (which camera and format a request means), CameraOpener (opens a
 #   camera), CameraSession (the open, "hot" camera that holds the latest frame), and CameraSnapper (the one-shot
-#   open, snap, crop, save, and close)
+#   open, snap, apply the output options, save, and close)
 # - Subsystem requirements decompose the system requirements for hot capture; they are validated by
 #   CaptureSubsystemTests.cs, which uses a hand-written camera source, so no camera hardware is needed
 
@@ -17,14 +17,17 @@ sections:
           - id: AgentVisionCore-Capture-HotFrame
             title: >-
               The Capture subsystem shall hold the newest frame of an open camera and return it to a snapshot
-              without waiting, except that the first snapshot waits for the first frame.
+              without waiting for the camera, except that a snapshot taken before any frame has arrived waits for
+              the first one.
             justification: |
               Low latency means that the work of getting a frame is done in the background, before the caller asks.
-              The session keeps the newest frame, and the snapshot only reads it; only the very first snapshot of a
-              session can have to wait, because no frame exists yet.
+              The session keeps the newest frame, and the snapshot only reads it; only a snapshot that is taken
+              before the
+              first frame has arrived can have to wait, because no frame exists yet.
             children:
               - AgentVisionCore-CameraSession-HoldLatest
               - AgentVisionCore-CameraSession-FirstFrame
+              - AgentVisionCore-CameraSession-NewestOnly
             tests:
               - CaptureSubsystem_HotFrame_SnapshotAfterEmit_ReturnsNewestFrame
 
@@ -43,22 +46,28 @@ sections:
               - AgentVisionCore-CameraSelector-AmbiguousName
             tests:
               - CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera
+              - CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened
 
           - id: AgentVisionCore-Capture-FormatSelection
             title: >-
               The Capture subsystem shall open a camera with the format that comes closest to the requested size and
-              frame rate, with a sensible default when nothing is requested, and shall reject invalid options.
+              frame rate, with the highest resolution that offers at least 15 frames per second when nothing is
+              requested, and shall reject invalid options.
             justification: |
               The selector chooses the format, the options say what was asked, and the opener passes the choice
               to the device. A request that the camera cannot meet exactly still gives a picture, and a request
-              that makes no sense is refused before any camera is touched.
+              that makes no sense is refused before any camera is touched. The format is an open-time decision, so
+              the default is the sharpest fast picture.
             children:
               - AgentVisionCore-CameraSelector-FormatDefault
+              - AgentVisionCore-CameraSelector-FormatSlowFallback
               - AgentVisionCore-CameraSelector-FormatBestMatch
+              - AgentVisionCore-CameraSelector-FormatRateFallback
               - AgentVisionCore-CameraSelector-FormatUsable
               - AgentVisionCore-CameraOpener-Options
             tests:
               - CaptureSubsystem_FormatSelection_RequestAndDefault_PassChosenFormatToSource
+              - CaptureSubsystem_FormatSelection_InvalidOptions_RefusedBeforeAnyCameraIsOpened
 
           - id: AgentVisionCore-Capture-WarmUp
             title: >-
@@ -121,6 +130,7 @@ sections:
               - AgentVisionCore-CameraSelector-NotFound
               - AgentVisionCore-CameraOpener-OpenFailure
               - AgentVisionCore-CameraSession-Disconnect
+              - AgentVisionCore-CameraSession-StaleFrame
               - AgentVisionCore-CameraSession-FirstFrame
             tests:
               - CaptureSubsystem_Errors_EachFailure_ThrowsDocumentedException
@@ -128,17 +138,36 @@ sections:
           - id: AgentVisionCore-Capture-OneShot
             title: >-
               The Capture subsystem shall take one picture in a single call: check the request, open the camera,
-              snapshot, crop, save, and close the camera on every path.
+              snapshot, apply the output options (region, scale, grid), save, report the frame and the region, and
+              close the camera on every path.
             justification: |
               The one-shot snapshot composes the other parts of the subsystem (select, open, snapshot, close) with
               the image operations. It validates first so that a wrong request fails at once, and it always closes
               the camera so that a failure never leaves one open.
             children:
               - AgentVisionCore-CameraSnapper-Snap
+              - AgentVisionCore-CameraSnapper-SnapReport
               - AgentVisionCore-CameraSnapper-EarlyValidation
+              - AgentVisionCore-CameraSnapper-EarlyOutputValidation
               - AgentVisionCore-CameraSnapper-AlwaysCloses
+              - AgentVisionCore-CameraSnapper-RealFrameSize
             tests:
               - CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses
+              - CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion
+              - CaptureSubsystem_OneShot_Snap_StepFails_ClosesCameraAndSavesNothing
+              - CaptureSubsystem_OneShot_Snap_Grid_IsDrawnOnTheSavedPicture
+
+          - id: AgentVisionCore-Capture-SnapBrightness
+            title: >-
+              The Capture subsystem shall report with the result of a one-shot snapshot the mean brightness of the
+              saved picture, and shall save a very dark picture like any other.
+            justification: |
+              A covered lens or a dark room gives a valid but useless picture, which a successful snap cannot signal by
+              itself. The brightness lets the caller tell, while the saved file stays what the camera delivered.
+            children:
+              - AgentVisionCore-CameraSnapper-Brightness
+            tests:
+              - CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth
 
           - id: AgentVisionCore-Capture-Statistics
             title: >-
@@ -150,13 +179,15 @@ sections:
               arrived, so these numbers cost nothing and need no extra device access.
             children:
               - AgentVisionCore-CameraSession-Statistics
+              - AgentVisionCore-CameraSession-FrameAge
             tests:
               - CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported
 
           - id: AgentVisionCore-Capture-SharedSnapshotSteps
             title: >-
-              The Capture subsystem shall let other parts of the library validate a snapshot request, check a crop
-              against a format, and decode, crop, and save a frame with exactly the rules of the one-shot snapshot.
+              The Capture subsystem shall let other parts of the library validate a snapshot request, check a pixel
+              crop against a format, and decode, apply the output options to, and save a frame with exactly the rules
+              of the one-shot snapshot.
             justification: |
               A picture taken from a camera that is already open (by the background daemon) must be identical to one
               taken by the one-shot snapshot, with the same checks and the same file. Sharing the steps, instead of

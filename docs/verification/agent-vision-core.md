@@ -10,8 +10,11 @@ System-level verification combines two kinds of evidence:
   documentation, and the publisher, license, README, and icon metadata. This is the evidence for the NuGet package
   requirement, because it inspects the artifact that is actually published.
 - **Assembly inspection**: tests in `AgentVisionCoreTests.cs` load the compiled `DemaConsulting.AgentVision.Core`
-  assembly by name and inspect its identity, metadata, target framework, and referenced assemblies through
-  reflection.
+  assembly by name and inspect its identity, metadata, target framework, referenced assemblies, public surface, and the
+  XML documentation file that the build writes next to it, through reflection and an XML reader.
+- **Example execution**: `NamespaceExampleTests.cs` holds a line-for-line copy of every getting-started example of the
+  namespace documentation and runs it against fake cameras and an in-process daemon, so that an example that no longer
+  compiles or no longer does what it says fails the build.
 
 The library has four subsystems, **Cameras**, **Capture**, **Imaging**, and **Daemon**, verified in their own documents
 (see *Cameras Verification*, *Capture Verification*, *Imaging Verification*, and *Daemon Verification*), and the system
@@ -46,17 +49,31 @@ after another.
   files under `lib/`, and the package declares FlashCap as a dependency.
 - The assembly identity and publisher metadata match the package metadata.
 - The library assembly does not reference the tool assembly.
-- A custom source is listed through the public API, no camera gives an empty list, and enumeration with the default
-  source completes with or without a camera.
+- A custom source is listed through the public API, an empty list is reported when no camera exists, and enumeration
+  with the default source completes with or without a camera.
 - No FlashCap and no CanvasNet type appears in a public signature of the library.
+- The wire plumbing (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonFractionRegion`) and the
+  implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, `ImageGrid.ColumnEdge` and
+  `RowEdge`) are not public, and `Capture` declares more public types than any other namespace.
+- Every namespace has a documented summary, remarks, and example, every constructible public type documents its
+  constructor, no documentation refers to the command line, and every example is compiled and, except the example that
+  hosts the daemon (which would start a daemon of the user and is only compiled), run.
 - A hot camera serves its newest frame to repeated snapshots, opens by index, identifier, and name, opens the requested
   or the default format, discards the warm-up frames, keeps two cameras independent, serves concurrent snapshots, and
   stops its device when it is closed.
 - Each failure (unknown camera, open failure, camera that stops, camera without frames) gives its documented exception.
-- A captured frame can be cropped and saved as PNG and JPEG, and one call takes a cropped picture and closes the camera.
-- A daemon keeps a camera open so that snaps do not open it again, speaks the versioned JSON-line protocol, is reachable
-  only through per-user pipes that only the current user may use, serves many clients, survives bad requests, and allows
-  one daemon per endpoint despite stale leftovers.
+- A captured frame can be cropped (in pixels, in fractions, or as cells), scaled, given a grid, and saved as PNG, JPEG,
+  and BMP (another extension is refused), and one call takes a picture with
+  the requested region, scale, and grid, reports the frame and the region, and closes the camera; the same options give
+  the same picture through the daemon.
+- A daemon keeps a camera open so that snaps do not open it again, opens, lists, snaps, and closes cameras for its
+  clients, speaks the versioned JSON-line protocol (a daemon of another version is recognized by ping and stopped by
+  shutdown, which closes its cameras and frees the endpoint), creates a per-user pipe whose server and client ends both
+  ask for the current-user-only restriction, serves many clients, survives bad requests, and allows one daemon per
+  endpoint despite stale leftovers.
+- Not covered by an automated test, and verified by hand (see the manual checklist of *Daemon Verification*): that a
+  second operating-system user is really refused by the pipe. It needs a second account on the machine, so the tests
+  show the endpoints and the pipe options and the operating system enforces the restriction.
 
 ## Test Scenarios
 
@@ -105,6 +122,57 @@ by `AgentVisionCore_Assembly_Loaded_PublicApiExposesNoFlashCapTypes`.
 checked, and none belongs to CanvasNet; a guard like the one for FlashCap, not linked to a requirement. This scenario is
 tested by `AgentVisionCore_Assembly_Loaded_PublicApiExposesNoCanvasNetTypes`.
 
+**AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing**: The five wire types exist in the assembly but are
+not exported, the helper members `TryGetFormat`, `MaxDuration`, `ColumnEdge`, and `RowEdge` are not public, and
+`DaemonClient.ProtocolVersion` is. This scenario is tested by
+`AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing`.
+
+**AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes**: The exported types are in exactly the five
+documented namespaces, and `Capture` has strictly more types than each of the others, which is the rule by which the
+API reference picks its start page. This scenario is tested by
+`AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes`.
+
+**AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample**: The XML documentation file next to the assembly
+holds a `NamespaceDoc` entry for each of the five namespaces, and each has a summary, remarks, and example code with
+text. This scenario is tested by `AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample`.
+
+**AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor**: Every exported type with a public or
+protected constructor has a constructor entry with a summary in the XML documentation, which includes the records whose
+constructor would otherwise be implicit. This scenario is tested by
+`AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor`.
+
+**AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine**: The text of the XML documentation file contains neither the
+command of the tool (`agentvision` followed by a space), nor the words command line and command-line, nor CLI. This
+scenario is tested by `AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine`.
+
+**NamespaceExample_Cameras_OneCamera_ListsItAndChoosesIt** and **NamespaceExample_Cameras_NoCamera_SaysSo**: The
+example of the `Cameras` namespace lists a one-camera source with its index and largest format and names the camera to
+open, and says that nothing can be captured for an empty source. Each scenario is tested by the test of the same name.
+
+**NamespaceExample_Capture_StreamingCamera_SavesTheFrameAndReleasesTheCamera**,
+**NamespaceExample_Capture_MissingOrBusyCamera_ReportsTheFailure**, and
+**NamespaceExample_CaptureSnapper_StreamingCamera_SavesOnePicture**: The examples of the `Capture` namespace save a
+frame and stop the device, report a missing camera and a camera that cannot be opened, and take one picture. Each
+scenario is tested by the test of the same name.
+
+**NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail**: The example of the `Imaging` namespace opens a
+camera, saves the glance (the whole 320x240 frame with the grid) and the focus (cells `C3:D4`, 80x80 pixels at full
+resolution), and releases the camera. This scenario is tested by
+`NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail`.
+
+**NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture**: The same example run against a camera that sees nothing
+starts its output with the warning that the picture is very dark. This scenario is tested by
+`NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture`.
+
+**NamespaceExample_Daemon_RunningDaemon_OpensSnapsAndCloses**,
+**NamespaceExample_Daemon_NoDaemonOrBrokenCamera_ReportsTheFailure**,
+**NamespaceExample_DaemonProtocol_SnapAndUnknownCamera_ReadsAnswerAndReactsToKind**, and
+**NamespaceExample_DaemonHosting_Compiled_TakesTheCancellationToken**: The examples of the `Daemon` and
+`Daemon.Protocol` namespaces open, snap, and close through a running in-process daemon, report that no daemon runs and
+that a camera cannot be opened, read the answer of a snap and react to the kind of a failure, and the hosting example
+compiles with the shape that the documentation shows (it is not run, because it would serve the daemon of the user who
+runs the tests). Each scenario is tested by the test of the same name.
+
 **AgentVisionCore_Capture_FakeCamera_Snapshot_ReturnsLatestFrameImmediately**: An open camera delivers a dark and then a
 bright frame; two snapshots are the newest frame, and it decodes to the delivered size. This scenario is tested by
 `AgentVisionCore_Capture_FakeCamera_Snapshot_ReturnsLatestFrameImmediately`.
@@ -115,8 +183,8 @@ and a name in other letter case, and all three sessions belong to it. This scena
 
 **AgentVisionCore_Capture_FakeCamera_RequestedFormat_IsOpened** and
 **AgentVisionCore_Capture_FakeCamera_NoRequest_OpensDefaultFormat**: A request for 1280x720 at 60 frames per second
-opens that format; without a request the largest size not above full HD is opened. Each scenario is tested by the test
-of the same name.
+opens that format; without a request the highest resolution that offers at least 15 frames per second (4K here) is
+opened. Each scenario is tested by the test of the same name.
 
 **AgentVisionCore_Capture_FakeCamera_WarmUp_DarkFramesAreNotServed**: A frame delivered during the warm-up is not
 served; the frame delivered after it is. This scenario is tested by
@@ -144,23 +212,65 @@ by the test of the same name.
 as a PNG and a JPEG file. This scenario is tested by
 `AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg`.
 
+**AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture**: A captured 640x480 frame is cut to the cells
+`C3:D4`, scaled to a maximum of 100 pixels, given the grid, and saved as a PNG; the picture is 100x100, and the reported
+region and frame size are the full-frame rectangle `160,160,160,160` and 640x480. This scenario is tested by
+`AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture`.
+
+**AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension**: A captured 64x48
+frame is cut to a region given in fractions (the full-frame rectangle `16,24,32,24`) and saved as a BMP, which decodes
+with the size of the region; saving under `.tiff` is refused with a message that names the extension, and no file is
+written. This scenario is tested by
+`AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension`.
+
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested
 by `AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`.
+
+**AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon**: A small picture of the whole
+320x240 frame with the grid (a maximum size of 160) and a picture of the cells C3 to D4 with the grid are taken in one
+call and through a daemon whose camera is already open; the glance is 160x120 and shows the whole frame, the focus is
+80x80 and shows the region 80,80,80,80, the daemon reports the same frame and region, does not open the camera for the
+snaps, and writes the same bytes. This scenario is tested by
+`AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon`.
+
+**AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon**: A camera that sees almost
+nothing (gray level 4) and a lit one (gray level 180) are snapped in one call and through a daemon whose camera is open;
+only the dark pictures are very dark by `CameraImage.IsDark`, and the daemon reports the very brightness that the
+one-shot snapshot reports. This scenario is tested by
+`AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon`.
 
 **AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening**: A daemon over a streaming camera opens
 the camera for a client; three snaps (PNG, JPEG, and a cropped PNG) take the newest frame, none of them opens the camera
 again, and only one device was ever opened. This scenario is tested by
 `AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening`.
 
+**AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat**: A daemon over a
+camera with a 64x48 and a 32x24 format opens the camera without a request (64x48); a snap that asks for 32x24 is
+answered with the picture of the open format and the requested format 32x24, and a snap without capture options reports
+no requested format; only one device was ever opened. This scenario is tested by
+`AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat`.
+
 **AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion**: Hand-written lines are sent to a daemon:
-a version 1 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
+a version 2 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
 status gets a protocol-version error in the same form. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion`.
 
+**AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork**: A daemon over two cameras opens one, lists
+it, snaps it (the snap does not open it again), closes it, then opens both and closes all; each answer reports what it
+did, the list is empty afterwards, and every device is disposed. This scenario is tested by
+`AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork`.
+
+**AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon**: A daemon with an open camera
+is sent lines of version 7: ping is answered as the daemon with its own version 2, status is refused with a
+protocol-version error, and shutdown is answered, after which the daemon stops with its camera disposed and the endpoint
+free. This scenario is tested by
+`AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon`.
+
 **AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly**: Two users and one instance of a
-user get three different pipe names, and both ends of the pipe ask for the current-user-only option (the cross-user
-denial itself is checked by the manual checklist of *Daemon Verification*). This scenario is tested by
+user get three different pipe names, and both ends of the pipe ask for the current-user-only option. The cross-user
+denial itself needs a second operating-system account and is not automated: it is checked by the manual checklist of
+*Daemon Verification*, so this scenario shows the configuration and not the refusal. This scenario is tested by
 `AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly`.
 
 **AgentVisionCore_DaemonConcurrency_ManyClientsAndBadRequest_AllServedAndDaemonSurvives**: Sixteen snaps of two cameras

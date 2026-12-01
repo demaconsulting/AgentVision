@@ -81,5 +81,5 @@ runs the built tool with an output reader that waits for the end of the output.
 - **AgentVisionCore Daemon subsystem**: `DaemonEndpoint`, `DaemonClient`, `DaemonServer`, the result records, and the
   exception types.
 - **Cli**: `Context` for the options and the output channels; `HelpCommand.ToolName` for the names in messages.
-- **SnapCommand**: `DaemonControlCommands.Open` maps the format options of the context with the same function as the
+- **SnapCommand**: `DaemonControlCommands.Open` maps the capture options of the context with the same function as the
   `snap` command, so both open a camera the same way.

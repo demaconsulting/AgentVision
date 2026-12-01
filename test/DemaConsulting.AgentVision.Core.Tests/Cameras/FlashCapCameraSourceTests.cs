@@ -264,6 +264,30 @@ public class FlashCapCameraSourceTests
     }
 
     /// <summary>
+    ///     Test that a characteristic without a size, and a frame rate that is not a usable number, never produce an
+    ///     invalid format: the characteristic is left out, and the rate becomes zero.
+    /// </summary>
+    [Fact]
+    public void FlashCapCameraSource_GetCameras_CharacteristicWithoutSize_IsExcludedAndDeviceStillListed()
+    {
+        // Arrange: a device with a characteristic of zero width, and one valid characteristic with a zero rate
+        var source = SourceOf(
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.V4L2,
+                "/dev/video0",
+                "Odd",
+                "Odd",
+                new VideoCharacteristics(PixelFormats.JPEG, 0, 480, new Fraction(30, 1)),
+                new VideoCharacteristics(PixelFormats.YUYV, 640, 480, new Fraction(0, 1))));
+
+        // Act: get the cameras
+        var cameras = source.GetCameras();
+
+        // Assert: the size-less characteristic is not a format, the other one is reported with rate zero
+        Assert.Equal([new CameraFormat(640, 480, "YUYV", 0)], Assert.Single(cameras).Formats);
+    }
+
+    /// <summary>
     ///     Test that a fractional frame rate is reported as an exact floating-point value.
     /// </summary>
     [Fact]

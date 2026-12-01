@@ -92,13 +92,20 @@ public sealed class DaemonToolHardwareSmokeTests : IDisposable
             var start = scope.Run(out var startOutput, "start");
             var processId = DaemonProcessScope.ParseProcessId(startOutput);
             var firstTimer = Stopwatch.GetTimestamp();
-            var first = scope.Run(out var firstOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "first.png"));
+            // The first snap opens the camera, so it names the capture format (a small one keeps the test light); the
+            // later snaps use the camera as it is open
+            var first = scope.Run(
+                out var firstOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "first.png"),
+                "--capture-width", "640", "--capture-height", "480");
             var firstTime = Stopwatch.GetElapsedTime(firstTimer);
             var secondTimer = Stopwatch.GetTimestamp();
             var second = scope.Run(out var secondOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "second.png"));
             var secondTime = Stopwatch.GetElapsedTime(secondTimer);
             var crop = scope.Run(
                 out var cropOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "crop.jpg"), "--crop", "0,0,64,48");
+            var cell = scope.Run(
+                out var cellOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "cell.png"), "--cell", "C3:D4",
+                "--max-size", "40", "--grid");
             var status = scope.Run(out var statusOutput, "status");
             var stop = scope.Run(out var stopOutput, "stop");
             var ended = DaemonProcessScope.WaitForExit(processId, TimeSpan.FromSeconds(30));
@@ -109,6 +116,9 @@ public sealed class DaemonToolHardwareSmokeTests : IDisposable
             Assert.True(first == 0, firstOutput);
             Assert.True(second == 0, secondOutput);
             Assert.True(crop == 0, cropOutput);
+            Assert.True(cell == 0, cellOutput);
+            Assert.Contains("; frame ", cellOutput);
+            Assert.Contains(", region ", cellOutput);
             Assert.Contains(camera.Name, statusOutput);
             Assert.Equal(0, status);
             Assert.True(stop == 0, stopOutput);

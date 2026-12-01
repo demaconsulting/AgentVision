@@ -97,8 +97,10 @@ public sealed class CameraOpener
     ///     Opens the camera that a selector names.
     /// </summary>
     /// <param name="camera">
-    ///     The index of the camera as <c>agentvision cameras</c> lists it (a number), the identifier of the camera,
-    ///     or its name (letter case does not matter). A purely numeric value is always an index.
+    ///     The index of the camera in the list that <see cref="CameraEnumerator.Enumerate"/> returns (a number), the
+    ///     identifier of the camera,
+    ///     or its name (letter case does not matter). A purely numeric value is always an index. A name that
+    ///     entries of several backends share selects the entry of the first backend of the list (see the remarks).
     /// </param>
     /// <param name="options">The format request, warm-up, and timeouts; <see langword="null"/> for the defaults.</param>
     /// <returns>
@@ -116,8 +118,31 @@ public sealed class CameraOpener
     ///     application holds it).
     /// </exception>
     /// <remarks>
-    ///     The camera list is read again on every call, so a camera that was attached after the application
-    ///     started can be opened.
+    ///     <para>
+    ///         The camera list is read again on every call, so a camera that was attached after the application
+    ///         started can be opened.
+    ///     </para>
+    ///     <para>
+    ///         <b>One camera, several entries.</b> Windows reports one physical camera through several capture
+    ///         backends, and the list that <see cref="CameraEnumerator.Enumerate"/> returns has one entry for each, with
+    ///         the same name and a different <see cref="CameraInfo.Backend"/> and <see cref="CameraInfo.Id"/>. A name
+    ///         that matches entries of different backends is not an error and does not fail over: it selects the
+    ///         first entry in list order, which is the first backend in the order DirectShow, Media Foundation, V4L2,
+    ///         and Video for Windows, and only that entry is opened. If it cannot be opened, the other entries are not
+    ///         tried. Only several entries of that one backend with the same name are ambiguous and rejected. The
+    ///         index and the identifier always select exactly one entry, so they are the way to choose another
+    ///         backend.
+    ///     </para>
+    ///     <para>
+    ///         <b>Recommendation on Windows:</b> use the DirectShow entry. A name already selects it, so the same
+    ///         name means the same entry in every call and every process. One physical camera can appear under several
+    ///         backend entries, and the index and the identifier can select another entry of it, so a program that keeps
+    ///         cameras hot per entry (the daemon does) can hold one physical camera through two entries when it mixes
+    ///         names with indexes or identifiers; staying with one form of selector avoids that. The Media Foundation
+    ///         entry opens as well and is chosen by its index or
+    ///         identifier, for example when a format is offered only there; the Video for Windows entry (often named
+    ///         <c>Default</c>) cannot be opened.
+    ///     </para>
     /// </remarks>
     public CameraSession Open(string camera, CameraOpenOptions? options = null)
     {

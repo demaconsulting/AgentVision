@@ -1,5 +1,6 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.DaemonCommands;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -292,6 +293,29 @@ public class StartCommandTests
     }
 
     /// <summary>
+    ///     Test that only the last five lines of the daemon log that are not blank are shown when no daemon answers.
+    /// </summary>
+    [Fact]
+    public void StartCommand_Run_NeverReady_ShowsOnlyLastFiveNonBlankLogLines()
+    {
+        // Arrange: a log of eight lines with blank lines between them, and a process that never serves the endpoint
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        File.WriteAllText(
+            endpoint.LogFilePath,
+            "log-1\nlog-2\n\nlog-3\nlog-4\n  \nlog-5\nlog-6\nlog-7\nlog-8\n");
+
+        // Act: run the command
+        var result = RunStart(endpoint, _ => new SpawnedDaemon(7, () => null));
+
+        // Assert: the five last lines that are not blank are shown, in order, and no earlier one
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("log-4 | log-5 | log-6 | log-7 | log-8", result.Error);
+        Assert.DoesNotContain("log-3", result.Error);
+        Assert.Contains(endpoint.LogFilePath, result.Error);
+    }
+
+    /// <summary>
     ///     Test that a process that cannot be created is reported as an error of the command.
     /// </summary>
     [Fact]
@@ -316,15 +340,10 @@ public class StartCommandTests
     [Fact]
     public void StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy()
     {
-        // Arrange: a daemon that answers every request as version 2
+        // Arrange: a daemon that answers every request as version 1, the protocol of the previous release
         using var folder = new TempFolder();
         var endpoint = folder.NewEndpoint();
-        var answer = DaemonProtocol.Serialize(new DaemonResponse
-        {
-            Version = 2,
-            Ok = true,
-            Ping = new DaemonPingResult(2, 77, DateTimeOffset.UtcNow)
-        });
+        var answer = WireJson.Success("ping", new DaemonPingResult(1, 77, DateTimeOffset.UtcNow), version: 1);
         using var scripted = new ScriptedDaemon(endpoint, answer);
 
         // Act: run the command with a spawner that must not be called
@@ -332,8 +351,8 @@ public class StartCommandTests
 
         // Assert: the error names both versions and the commands that replace the daemon
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("protocol version 2", result.Error);
-        Assert.Contains("version 1", result.Error);
+        Assert.Contains("protocol version 1", result.Error);
+        Assert.Contains("version 2", result.Error);
         Assert.Contains("agentvision stop", result.Error);
         Assert.Contains("agentvision start", result.Error);
     }

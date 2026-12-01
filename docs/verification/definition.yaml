@@ -37,6 +37,9 @@ input-files:
   - docs/verification/agent-vision-core/imaging.md
   - docs/verification/agent-vision-core/imaging/camera-image.md
   - docs/verification/agent-vision-core/imaging/frame-decoder.md
+  - docs/verification/agent-vision-core/imaging/image-grid.md
+  - docs/verification/agent-vision-core/imaging/image-output.md
+  - docs/verification/agent-vision-core/imaging/grid-overlay.md
   - docs/verification/agent-vision-tool.md
   - docs/verification/agent-vision-tool/program.md
   - docs/verification/agent-vision-tool/cameras-command.md

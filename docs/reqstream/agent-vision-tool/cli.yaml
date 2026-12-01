@@ -158,30 +158,55 @@ sections:
               - CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras
 
           - id: AgentVisionTool-Cli-Snap
-            title: >-
-              The Cli subsystem shall support the `snap` command and its options, and reject it when its required
-              options are missing.
+            title: The Cli subsystem shall support the `snap` command and its options.
             justification: |
               Users and AI agents take a picture with a command and options. The Cli subsystem parses them so
-              that the rest of the tool reads properties, and rejects an incomplete command before any camera
-              is switched on.
+              that the rest of the tool reads properties.
+            children:
+              - AgentVisionTool-Context-Snap
             tests:
               - CliSubsystem_Snap_ArgumentsAreParsed
+
+          - id: AgentVisionTool-Cli-SnapValidation
+            title: >-
+              The Cli subsystem shall reject the `snap` command, with an error on stderr and a non-zero exit code,
+              when its required options are missing or an option value is invalid.
+            justification: |
+              An incomplete or wrong command is rejected before any camera is switched on. Each malformed, duplicate,
+              missing, and invalid-value case is verified at the unit level by the Context requirements; this
+              requirement shows the rejection through the entry point.
+            children:
+              - AgentVisionTool-Context-SnapValidation
+              - AgentVisionTool-Context-SnapValueValidation
+              - AgentVisionTool-Context-SnapQuoteHint
+              - AgentVisionTool-Context-RemovedSizeOptions
+              - AgentVisionTool-Context-SnapOutputValidation
+              - AgentVisionTool-Context-SnapOutputValueValidation
+              - AgentVisionTool-Context-InvariantCulture
+            tests:
               - CliSubsystem_Snap_MissingRequiredOption_IsRejected
 
           - id: AgentVisionTool-Cli-DaemonCommands
             title: >-
               The Cli subsystem shall support the `start`, `stop`, `status`, `open`, and `close` commands, the `--all`
-              option, and the hidden `--daemon` argument, shall check which options each command accepts and requires,
-              and shall reject a wrong combination before any daemon or camera is touched.
+              option, and the hidden `--daemon` argument.
             justification: |
               Users and AI agents control the daemon with commands and options. The Cli subsystem parses them so that
-              the rest of the tool reads properties, and rejects a wrong command line at once with a message that names
-              what to change.
+              the rest of the tool reads properties.
             children:
               - AgentVisionTool-Context-DaemonCommands
-              - AgentVisionTool-Context-DaemonOptionValidation
               - AgentVisionTool-Context-HiddenDaemon
+            tests:
+              - CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched
+
+          - id: AgentVisionTool-Cli-DaemonOptionValidation
+            title: >-
+              The Cli subsystem shall check which options each daemon command accepts and requires, and shall reject a
+              wrong combination, before any daemon or camera is touched.
+            justification: |
+              A wrong command line is rejected at once with a message that names what to change.
+            children:
+              - AgentVisionTool-Context-DaemonOptionValidation
             tests:
               - CliSubsystem_DaemonCommands_ArgumentsAreParsedAndDispatched
 

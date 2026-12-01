@@ -37,11 +37,14 @@ sections:
               - AgentVisionCore-DaemonRequestHandler-Close
               - AgentVisionCore-DaemonRequestHandler-Snap
               - AgentVisionCore-DaemonRequestHandler-SameOutputAsCold
+              - AgentVisionCore-DaemonRequestHandler-SnapOutputOptions
+              - AgentVisionCore-DaemonRequestHandler-SnapReport
               - AgentVisionCore-DaemonClient-Commands
               - AgentVisionCore-DaemonServer-DeviceCameras
             tests:
               - DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce
               - DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize
+              - DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot
               - DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap
 
           - id: AgentVisionCore-Daemon-Protocol
@@ -56,11 +59,15 @@ sections:
             children:
               - AgentVisionCore-DaemonProtocol-LineFraming
               - AgentVisionCore-DaemonProtocol-Commands
+              - AgentVisionCore-DaemonProtocol-ResponsePayloads
+              - AgentVisionCore-DaemonProtocol-UnknownMembers
               - AgentVisionCore-DaemonProtocol-ErrorKinds
+              - AgentVisionCore-DaemonProtocol-MalformedLines
               - AgentVisionCore-DaemonProtocol-SizeLimit
               - AgentVisionCore-DaemonProtocol-Version
             tests:
               - DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine
+              - DaemonSubsystem_Protocol_MalformedAndOversizeLines_AnsweredWithErrorLines
 
           - id: AgentVisionCore-Daemon-VersionMismatch
             title: >-
@@ -75,8 +82,40 @@ sections:
               - AgentVisionCore-DaemonProtocol-FrozenEnvelope
               - AgentVisionCore-DaemonRequestHandler-VersionRefusal
               - AgentVisionCore-DaemonClient-VersionCheck
+              - AgentVisionCore-DaemonClient-CrossVersionCommands
+              - AgentVisionCore-DaemonClient-ProtocolVersion
             tests:
               - DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown
+
+          - id: AgentVisionCore-Daemon-CaptureFormatConflict
+            title: >-
+              The Daemon subsystem shall take the picture of a snap whose capture options select another format than the
+              one an open camera streams in, shall report the format that the options would have selected, and shall
+              neither reopen the camera nor report a conflict when the options select the open format or are absent.
+            justification: |
+              The capture format is decided when a camera is opened, so a hot camera cannot follow the capture options
+              of a later snap. The picture that the camera can deliver is still wanted, and the client needs the
+              requested format to tell the user how to change the open format. Comparing the selection instead of the
+              raw numbers keeps a request for a size that the open format already is from raising a false alarm.
+            children:
+              - AgentVisionCore-DaemonRequestHandler-CaptureFormatConflict
+              - AgentVisionCore-DaemonProtocol-Version
+            tests:
+              - DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe
+
+          - id: AgentVisionCore-Daemon-SnapBrightness
+            title: >-
+              The Daemon subsystem shall report in the answer to a snap, as the member `meanBrightness`, the mean
+              brightness of the saved picture with the value that the one-shot snapshot reports for the same frame.
+            justification: |
+              A client of the daemon must be able to tell a dark picture from a lit one exactly as an in-process caller
+              does, so that the front-end warns the same way on both routes. The value travels in the answer of the
+              snap, which costs nothing, and the daemon reads it from the very save step of the one-shot snapshot.
+            children:
+              - AgentVisionCore-DaemonRequestHandler-Brightness
+              - AgentVisionCore-DaemonProtocol-ResponsePayloads
+            tests:
+              - DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe
 
           - id: AgentVisionCore-Daemon-SingleInstance
             title: >-
@@ -132,8 +171,16 @@ sections:
               that the other clients rely on.
             children:
               - AgentVisionCore-DaemonRequestHandler-ErrorMapping
+              - AgentVisionCore-DaemonRequestHandler-PreOpenValidation
+              - AgentVisionCore-DaemonRequestHandler-Survives
               - AgentVisionCore-DaemonServer-BadClient
+              - AgentVisionCore-DaemonServer-SilentClient
+              - AgentVisionCore-DaemonServer-ClientLeaves
+              - AgentVisionCore-DaemonServer-AcceptRetry
+              - AgentVisionCore-DaemonServer-AcceptGiveUp
+              - AgentVisionCore-DaemonServer-BoundedTimeouts
               - AgentVisionCore-DaemonClient-RemoteError
+              - AgentVisionCore-DaemonClient-InvalidAnswer
             tests:
               - DaemonSubsystem_ErrorsKeepDaemonAlive_BadRequests_DaemonKeepsRunning
 
@@ -176,5 +223,6 @@ sections:
             children:
               - AgentVisionCore-DaemonClient-ConnectTimeout
               - AgentVisionCore-DaemonClient-ResponseTimeout
+              - AgentVisionCore-DaemonClient-BoundedTimeouts
             tests:
               - DaemonSubsystem_ClientTimeouts_UnresponsiveDaemon_ClientGivesUp

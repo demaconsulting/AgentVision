@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -33,6 +35,9 @@ namespace DemaConsulting.AgentVision.Tool.Tests;
 [Collection("Sequential")]
 public class IntegrationTests
 {
+    /// <summary>
+    ///     The path of the built tool assembly that the tests run with the dotnet host.
+    /// </summary>
     private readonly string _dllPath;
 
     /// <summary>
@@ -94,6 +99,41 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the usage text of the built tool starts with the quick start, before the commands and options.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_HelpFlag_Provided_ShowsQuickStartFirst()
+    {
+        // Act: run the tool with help flag
+        var exitCode = Runner.Run(out var output, "dotnet", _dllPath, "--help");
+
+        // Assert: the quick start with the glance and focus commands comes before the command list
+        Assert.Equal(0, exitCode);
+        var quickStart = output.IndexOf("Quick start", StringComparison.Ordinal);
+        Assert.True(quickStart >= 0, "The usage text has no quick start.");
+        Assert.True(quickStart < output.IndexOf("Commands:", StringComparison.Ordinal));
+        Assert.Contains("--output overview.png --max-size 640 --grid", output);
+        Assert.Contains("--output detail.png --cell C3:D4", output);
+    }
+
+    /// <summary>
+    ///     Test that a crop that arrives as a single number, as an unquoted PowerShell comma list does, is rejected
+    ///     with the hint to quote the value.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_CropSingleNumber_HintsToQuoteTheValue()
+    {
+        // Act: run the snap command with a crop of one number
+        var exitCode = Runner.Run(
+            out var output, "dotnet", _dllPath, "snap", "--camera", "0", "--output", "frame.png", "--crop", "100");
+
+        // Assert: the error names the option and tells how to write the value
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("--crop requires four integers x,y,width,height", output);
+        Assert.Contains("Quote the value", output);
+    }
+
+    /// <summary>
     ///     Test that no arguments displays the tool banner and runs default logic.
     /// </summary>
     [Fact]
@@ -146,8 +186,9 @@ public class IntegrationTests
         var path = Path.Combine(Path.GetTempPath(), $"integration_snap_{Guid.NewGuid()}.png");
 
         // Act: snap camera 99, which no machine has, so no camera is opened
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "snap",
@@ -156,9 +197,10 @@ public class IntegrationTests
             "--output",
             path);
 
-        // Assert: a clear message, a non-zero exit code, and no file
+        // Assert: a clear message on stderr only, a non-zero exit code, and no file
         Assert.NotEqual(0, exitCode);
-        Assert.Contains("Error: Camera '99' was not found", output);
+        Assert.Contains("Error: Camera '99' was not found", stderr);
+        Assert.DoesNotContain("Error", stdout);
         Assert.False(File.Exists(path));
     }
 
@@ -189,6 +231,40 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the snap command rejects output options that cannot be combined or are not valid, with the exit
+    ///     code of an error and a message that names the options, before any camera is looked up.
+    /// </summary>
+    /// <param name="options">The output options, separated by spaces.</param>
+    /// <param name="expected">The text that the message contains.</param>
+    [Theory]
+    [InlineData("--crop 0,0,10,10 --region 0,0,1,1", "--crop and --region cannot be used together")]
+    [InlineData("--crop 0,0,10,10 --cell C3", "--crop and --cell cannot be used together")]
+    [InlineData("--region 0,0,1,1 --cell C3", "--region and --cell cannot be used together")]
+    [InlineData("--max-size 640 --scale 0.5", "--max-size and --scale cannot be used together")]
+    [InlineData("--grid-size 4x3", "--grid-size requires --grid or --cell")]
+    [InlineData("--region 0,0,2,1", "--region requires four numbers")]
+    [InlineData("--cell 3C", "--cell requires one cell")]
+    [InlineData("--max-size 0", "--max-size requires an integer between 1 and 8192")]
+    [InlineData("--scale 1.5", "--scale requires a number above 0 and at most 1")]
+    [InlineData("--grid --grid-size 0x6", "--grid-size requires columns and rows as CxR")]
+    [InlineData("--cell I9", "does not exist in the 8x6 grid")]
+    public void AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero(string options, string expected)
+    {
+        // Arrange: (none — constructor initializes _dllPath)
+
+        // Act: run the snap command with the options; a camera that no machine has is never reached
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            [_dllPath, "snap", "--camera", "99", "--output", "frame.png", .. options.Split(' ')]);
+
+        // Assert: the error names the problem, and it is not the missing camera
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(expected, output);
+        Assert.DoesNotContain("not found", output);
+    }
+
+    /// <summary>
     ///     Test that the snap command rejects a missing output file.
     /// </summary>
     [Fact]
@@ -197,17 +273,220 @@ public class IntegrationTests
         // Arrange: (none — constructor initializes _dllPath)
 
         // Act: run the snap command without --output
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "snap",
             "--camera",
             "0");
 
-        // Assert: the error names the missing option
+        // Assert: the error names the missing option on stderr only
         Assert.NotEqual(0, exitCode);
-        Assert.Contains("requires --output", output);
+        Assert.Contains("requires --output", stderr);
+        Assert.DoesNotContain("requires --output", stdout);
+    }
+
+    /// <summary>
+    ///     Test that the capture options of the previous release, --width and --height, are unsupported arguments of the
+    ///     tool, so that a script that still uses them fails at once.
+    /// </summary>
+    /// <param name="option">The removed option.</param>
+    [Theory]
+    [InlineData("--width")]
+    [InlineData("--height")]
+    public void AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero(string option)
+    {
+        // Arrange: (none — constructor initializes _dllPath)
+
+        // Act: run the snap command with a removed option
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "snap",
+            "--camera",
+            "0",
+            "--output",
+            "frame.png",
+            option,
+            "640");
+
+        // Assert: the option is rejected by name
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains($"Unsupported argument '{option}'", output);
+    }
+
+    /// <summary>
+    ///     Test that --capture-width, --capture-height, and --fps are accepted by snap and open, and that they are read
+    ///     before the camera is looked up.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup()
+    {
+        // Arrange: an output file that must not be created
+        var path = Path.Combine(Path.GetTempPath(), $"integration_capture_{Guid.NewGuid()}.png");
+
+        // Act: snap camera 99 (which no machine has) with the three capture options
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "snap",
+            "--camera",
+            "99",
+            "--output",
+            path,
+            "--capture-width",
+            "640",
+            "--capture-height",
+            "480",
+            "--fps",
+            "30");
+
+        // Assert: the options parsed, and the only error is the unknown camera
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("Error: Camera '99' was not found", output);
+        Assert.DoesNotContain("Unsupported argument", output);
+        Assert.False(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     Test that a snap that asks for another capture format than the one a hot camera streams in saves the picture,
+    ///     exits 0, and writes the warning to the error channel only. The daemon runs in this process over fake
+    ///     cameras, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero()
+    {
+        // Arrange: a daemon over a camera with a large and a small format, opened by a first snap in the large one
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Desk Camera",
+            "Desk Camera (Fake)",
+            "Fake",
+            [new CameraFormat(64, 48, "JPEG", 30), new CameraFormat(32, 24, "JPEG", 15)]);
+        using var daemon = TestDaemon.Start(new FakeCameraSource([camera]));
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_conflict_{Guid.NewGuid()}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var snapper = new CameraSnapper(new FakeCameraSource([camera]));
+            var first = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "first.png"), "--warmup", "0");
+
+            // Act: snap again, asking for the small format
+            var second = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "second.png"), "--capture-width", "32");
+
+            // Assert: success with the usual line on stdout, and the warning, naming the remedy, on stderr only
+            Assert.Equal(0, first.ExitCode);
+            Assert.Equal(string.Empty, first.Error);
+            Assert.Equal(0, second.ExitCode);
+            Assert.Contains("Saved", second.Output);
+            Assert.DoesNotContain("Warning", second.Output);
+            Assert.StartsWith("Warning: ", second.Error);
+            Assert.Contains("agentvision close --camera 0", second.Error);
+            Assert.True(File.Exists(Path.Combine(folder, "second.png")));
+            Assert.Equal(1, daemon.Source.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a snap of a very dark picture saves it, prints the usual line on stdout, exits 0, and writes the
+    ///     warning to the error channel only, through the daemon and in process. The daemon runs in this process over fake
+    ///     cameras, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_DarkPicture_WarnsOnStderrAndExitsZero()
+    {
+        // Arrange: a camera that sees nothing, through a daemon and in process
+        var camera = new CameraInfo("Fake:0", "Desk Camera", "Desk Camera (Fake)", "Fake", [new CameraFormat(64, 48, "JPEG", 30)]);
+        using var daemon = TestDaemon.Start(new FakeCameraSource([camera]) { SolidLevel = 4 });
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_dark_{Guid.NewGuid()}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var snapper = new CameraSnapper(new FakeCameraSource([camera]) { SolidLevel = 4 });
+
+            // Act: snap through the daemon, and in process with an endpoint that nobody serves
+            var viaDaemon = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "daemon.png"), "--warmup", "0");
+            var inProcess = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "local.png"), "--warmup", "0");
+
+            // Assert: success with the usual line on stdout, the picture exists, and the warning is on stderr only
+            foreach (var result in new[] { viaDaemon, inProcess })
+            {
+                Assert.Equal(0, result.ExitCode);
+                Assert.StartsWith("Saved ", result.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("Warning", result.Output, StringComparison.Ordinal);
+                Assert.StartsWith("Warning: The saved picture is very dark", result.Error, StringComparison.Ordinal);
+                Assert.Contains("lighting", result.Error, StringComparison.Ordinal);
+            }
+
+            Assert.True(File.Exists(Path.Combine(folder, "daemon.png")));
+            Assert.True(File.Exists(Path.Combine(folder, "local.png")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test the glance-then-focus workflow of the tool: a small picture of the whole frame with the grid, then a
+    ///     picture of cells, each printing one line that names the picture, the frame, and the region in full-frame
+    ///     pixels, and the focus can be reproduced by a crop of that region. The daemon runs in this process over fake
+    ///     cameras, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus()
+    {
+        // Arrange: a daemon over a camera that delivers a 64x48 gradient, and a folder for the pictures
+        var camera = new CameraInfo("Fake:0", "Desk Camera", "Desk Camera (Fake)", "Fake", [new CameraFormat(64, 48, "JPEG", 30)]);
+        using var daemon = TestDaemon.Start(new FakeCameraSource([camera]));
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_glance_{Guid.NewGuid()}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var snapper = new CameraSnapper(new FakeCameraSource([camera]));
+            var glance = Path.Combine(folder, "glance.png");
+            var focus = Path.Combine(folder, "focus.png");
+            var again = Path.Combine(folder, "again.png");
+
+            // Act: glance at the whole frame with the grid, focus on cells C3 to D4, and crop the printed region
+            var first = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", glance, "--warmup", "0", "--max-size", "32", "--grid");
+            var second = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", focus, "--cell", "C3:D4", "--max-size", "800");
+            var third = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", again, "--crop", "16,16,16,16");
+
+            // Assert: the glance is half the frame, the focus is the 16x16 block at 16,16, and the crop gives the same picture
+            Assert.Equal($"Saved {glance} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48", first.Output.TrimEnd());
+            Assert.Equal($"Saved {focus} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", second.Output.TrimEnd());
+            Assert.Equal($"Saved {again} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", third.Output.TrimEnd());
+            Assert.All(new[] { first, second, third }, result => Assert.Equal(0, result.ExitCode));
+            Assert.Equal(File.ReadAllBytes(focus), File.ReadAllBytes(again));
+            Assert.Equal(1, daemon.Source.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>
@@ -343,16 +622,18 @@ public class IntegrationTests
         // Arrange: (none — constructor initializes _dllPath)
 
         // Act: run the tool with --version and --silent to produce deterministic silent output
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "--version",
             "--silent");
 
-        // Assert: no console output in silent mode
+        // Assert: no output on either channel in silent mode
         Assert.Equal(0, exitCode);
-        Assert.True(string.IsNullOrWhiteSpace(output), $"Expected no output in silent mode but got: {output}");
+        Assert.True(string.IsNullOrWhiteSpace(stdout), $"Expected no stdout in silent mode but got: {stdout}");
+        Assert.True(string.IsNullOrWhiteSpace(stderr), $"Expected no stderr in silent mode but got: {stderr}");
     }
 
     /// <summary>
@@ -436,16 +717,18 @@ public class IntegrationTests
         // Arrange: (none — constructor initializes _dllPath)
 
         // Act: run the tool with an unknown argument
-        var exitCode = Runner.Run(
-            out var output,
+        var exitCode = Runner.RunSeparate(
+            out var stdout,
+            out var stderr,
             "dotnet",
             _dllPath,
             "--unknown");
 
-        // Assert: non-zero exit code and error message naming the unrecognized flag
+        // Assert: non-zero exit code and the error naming the unrecognized flag on stderr only
         Assert.NotEqual(0, exitCode);
-        Assert.Contains("Error", output);
-        Assert.Contains("--unknown", output);
+        Assert.Contains("Error", stderr);
+        Assert.Contains("--unknown", stderr);
+        Assert.DoesNotContain("Error", stdout);
     }
 
     /// <summary>
@@ -630,6 +913,7 @@ public class IntegrationTests
         Assert.Contains($"AgentVision daemon is already running (process {processId}).", startAgain.Output);
         Assert.Equal(0, status.ExitCode);
         Assert.Contains("AgentVision daemon is running.", status.Output);
+        Assert.Contains($"  Instance:  {scope.Endpoint.Instance}", status.Output);
         Assert.Contains($"Process:   {processId}", status.Output);
         Assert.Contains("Open cameras: none", status.Output);
         Assert.Equal(0, stop.ExitCode);

@@ -22,6 +22,7 @@ using System.Collections.Concurrent;
 using System.IO.Pipes;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
@@ -147,13 +148,24 @@ public class DaemonServerTests
     }
 
     /// <summary>
-    ///     Test that many clients at once all get their answers: pings and snaps of two cameras.
+    ///     Test that many clients at once all get their answers, that the opens of two cameras overlap (so one slow
+    ///     request never delays a request for another camera), and that each camera is opened exactly once.
     /// </summary>
     [Fact]
-    public async Task DaemonServer_RunAsync_ManyConcurrentClients_AllSucceed()
+    public async Task DaemonServer_RunAsync_ManyConcurrentClients_AllSucceedWithOverlappingOpens()
     {
-        // Arrange: a daemon with two cameras, and 32 pings and 8 snaps that start together
-        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        // Arrange: a daemon with two cameras whose opens each wait for the other camera's open, so that they can only
+        // both finish when the server runs them at the same time; and 32 pings and 8 snaps that start together
+        var source = TestCameras.TwoCameraStreamingSource();
+        var opens = new ConcurrentDictionary<string, int>();
+        using var barrier = new Barrier(2);
+        var overlaps = new ConcurrentBag<bool>();
+        source.OpeningHook = camera =>
+        {
+            opens.AddOrUpdate(camera.Id, 1, (_, count) => count + 1);
+            overlaps.Add(barrier.SignalAndWait(Patience));
+        };
+        await using var daemon = TestDaemon.Start(source);
         using var folder = new TempDirectory();
         using var start = new ManualResetEventSlim(false);
         var calls = new List<Task<bool>>();
@@ -182,8 +194,12 @@ public class DaemonServerTests
         start.Set();
         var results = await Task.WhenAll(calls).WaitAsync(Patience, TestContext.Current.CancellationToken);
 
-        // Assert: every call succeeded, and each camera was opened once
+        // Assert: every call succeeded, the two opens were in progress together, and each camera was opened once
         Assert.All(results, result => Assert.True(result));
+        Assert.Equal(2, overlaps.Count);
+        Assert.All(overlaps, overlapped => Assert.True(overlapped));
+        Assert.Equal(2, opens.Count);
+        Assert.All(opens.Values, count => Assert.Equal(1, count));
         Assert.Equal(2, daemon.Source.Devices.Count);
     }
 
@@ -220,7 +236,7 @@ public class DaemonServerTests
 
         // Act: send text that is not a request, and a request with no command
         var garbage = await RawPipe.ExchangeAsync(daemon.Endpoint, "this is not json");
-        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1}");
+        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2}");
 
         // Assert: both are answered with an invalid-request error, and the daemon still answers
         Assert.Equal(DaemonErrorKind.InvalidRequest, DaemonProtocol.ParseResponse(garbage!).Error!.ErrorKind);
@@ -264,7 +280,7 @@ public class DaemonServerTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
         await using (var leaving = await ConnectRawAsync(daemon.Endpoint))
         {
-            await leaving.WriteAsync("{\"v\":1,\"cmd\":\"sn"u8.ToArray(), TestContext.Current.CancellationToken);
+            await leaving.WriteAsync("{\"v\":2,\"cmd\":\"sn"u8.ToArray(), TestContext.Current.CancellationToken);
             await leaving.FlushAsync(TestContext.Current.CancellationToken);
         }
 
@@ -420,6 +436,144 @@ public class DaemonServerTests
         Assert.Contains("pipe denied always", failure.Message);
         Assert.IsType<UnauthorizedAccessException>(failure.InnerException);
         Assert.False(endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that an access failure while accepting a client is retried like any accept failure, and that the server
+    ///     answers afterwards.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_AcceptDeniedThenRecovers_KeepsServing()
+    {
+        // Arrange: a wait for the client that is denied twice (as the runtime can do) and then waits for real
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var calls = 0;
+        using var thirdWait = new ManualResetEventSlim(false);
+        var log = new ConcurrentQueue<string>();
+        var options = new DaemonServerOptions
+        {
+            AcceptRetryDelay = TimeSpan.FromMilliseconds(1),
+            ConnectionWaiter = (pipe, token) =>
+            {
+                if (Interlocked.Increment(ref calls) <= 2)
+                {
+                    throw new UnauthorizedAccessException("accept denied today");
+                }
+
+                thirdWait.Set();
+                return pipe.WaitForConnectionAsync(token);
+            }
+        };
+        var server = new DaemonServer(TestCameras.StreamingSource(), endpoint, options, log.Enqueue);
+        using var cancel = new CancellationTokenSource();
+        var run = server.RunAsync(cancel.Token);
+
+        try
+        {
+            // Act: wait until the third wait is on a live pipe (a client that connected to a pipe that is about to be
+            // disposed after a denial would fail for a reason that is not under test), then ping the daemon
+            Assert.True(thirdWait.Wait(Patience, TestContext.Current.CancellationToken));
+            var ping = new DaemonClient(endpoint).Ping();
+
+            // Assert: it answers, the denial was logged, and the daemon did not end
+            Assert.Equal(Environment.ProcessId, ping.ProcessId);
+            Assert.Contains(log, line => line.Contains("accept denied today"));
+            Assert.False(run.IsCompleted);
+        }
+        finally
+        {
+            await cancel.CancelAsync();
+            Assert.Equal(DaemonRunOutcome.Stopped, await run.WaitAsync(Patience, CancellationToken.None));
+        }
+    }
+
+    /// <summary>
+    ///     Test that an accept failure that never goes away ends the run with an I/O failure after the bounded number of
+    ///     attempts, with the endpoint released.
+    /// </summary>
+    [Fact]
+    public async Task DaemonServer_RunAsync_AcceptAlwaysDenied_BacksOffThenEndsWithIOException()
+    {
+        // Arrange: a wait for the client that is always denied, with a pause so short that the test is quick
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var calls = 0;
+        var options = new DaemonServerOptions
+        {
+            AcceptRetryDelay = TimeSpan.FromTicks(10),
+            ConnectionWaiter = (_, _) =>
+            {
+                Interlocked.Increment(ref calls);
+                throw new UnauthorizedAccessException("accept denied always");
+            }
+        };
+        var server = new DaemonServer(TestCameras.StreamingSource(), endpoint, options);
+
+        // Act: run the server until it gives up
+        var failure = await Assert.ThrowsAsync<IOException>(() => server.RunAsync(TestContext.Current.CancellationToken));
+
+        // Assert: it tried a bounded number of times, names the reason, and freed the endpoint
+        Assert.Equal(DaemonServer.MaxAcceptFailures, calls);
+        Assert.Contains("accept denied always", failure.Message);
+        Assert.IsType<UnauthorizedAccessException>(failure.InnerException);
+        Assert.False(endpoint.IsDaemonLockHeld());
+    }
+
+    /// <summary>
+    ///     Test that the constructor rejects timing limits that are infinite, negative, or (where zero would mean no
+    ///     time at all) zero, so that the daemon never waits without a bound.
+    /// </summary>
+    [Theory]
+    [InlineData(-1, 5000, 250)]
+    [InlineData(0, 5000, 250)]
+    [InlineData(10000, -1, 250)]
+    [InlineData(10000, 0, 250)]
+    [InlineData(10000, 5000, -1)]
+    [InlineData(10000, 5000, -5)]
+    public void DaemonServer_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException(
+        int requestMilliseconds,
+        int drainMilliseconds,
+        int lockPatienceMilliseconds)
+    {
+        // Arrange: options with one invalid limit; -1 is Timeout.Infinite
+        var options = new DaemonServerOptions
+        {
+            RequestTimeout = TimeSpan.FromMilliseconds(requestMilliseconds),
+            DrainTimeout = TimeSpan.FromMilliseconds(drainMilliseconds),
+            LockPatience = TimeSpan.FromMilliseconds(lockPatienceMilliseconds)
+        };
+
+        // Act / Assert: the server refuses to be built with them
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new DaemonServer(TestCameras.StreamingSource(), options: options));
+    }
+
+    /// <summary>
+    ///     Test that the infinite timeout and a timeout beyond what the operating system can wait for are rejected.
+    /// </summary>
+    [Fact]
+    public void DaemonServer_Constructor_InfiniteAndHugeTimeouts_ThrowArgumentOutOfRangeException()
+    {
+        // Arrange / Act / Assert: Timeout.InfiniteTimeSpan and a timeout above the largest wait are refused
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DaemonServer(
+            TestCameras.StreamingSource(), options: new DaemonServerOptions { RequestTimeout = Timeout.InfiniteTimeSpan }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DaemonServer(
+            TestCameras.StreamingSource(), options: new DaemonServerOptions { DrainTimeout = TimeSpan.FromDays(60) }));
+    }
+
+    /// <summary>
+    ///     Test that a lock patience of zero (try once, do not wait) is accepted.
+    /// </summary>
+    [Fact]
+    public void DaemonServer_Constructor_ZeroLockPatience_IsAccepted()
+    {
+        // Arrange / Act: a server that does not wait for a held lock
+        var server = new DaemonServer(
+            TestCameras.StreamingSource(), options: new DaemonServerOptions { LockPatience = TimeSpan.Zero });
+
+        // Assert: it was built
+        Assert.NotNull(server);
     }
 
     /// <summary>

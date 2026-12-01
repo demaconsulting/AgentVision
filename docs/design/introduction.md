@@ -22,7 +22,8 @@ Local items:
   logic. It holds four subsystems: **Cameras** (camera enumeration and streaming; the **CameraEnumerator**,
   **FlashCapCameraSource**, and **FlashCapCameraDevice** units), **Capture** (hot cameras and one-shot snapshots; the
   **CameraSelector**, **CameraOpener**, **CameraSession**, and **CameraSnapper** units), **Imaging** (decoding,
-  cropping, and saving pictures; the **FrameDecoder** and **CameraImage** units), and **Daemon** (the background daemon
+  cropping, scaling, grid overlay, and saving pictures; the **FrameDecoder**, **CameraImage**, **ImageGrid**,
+  **ImageOutput**, and **GridOverlay** units), and **Daemon** (the background daemon
   that keeps cameras open for other processes, with its protocol and client; the **DaemonEndpoint**,
   **DaemonProtocol**, **CameraRegistry**, **DaemonRequestHandler**, **DaemonServer**, and **DaemonClient** units).
   Further subsystems and units are added together with the capabilities they provide.
@@ -46,6 +47,7 @@ OTS items:
 - **SarifMark**: integration and usage design.
 - **SonarMark**: integration and usage design.
 - **SysML2Tools**: integration and usage design.
+- **TestResults**: integration and usage design.
 - **VersionMark**: integration and usage design.
 - **WeasyPrint**: integration and usage design.
 - **xUnit**: integration and usage design.
@@ -57,23 +59,24 @@ The following topics are out of scope:
 
 ## Software Structure
 
-The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to the diagram
-below by SysML2Tools as part of the build pipeline. AI agents should query the SysML2 model
-directly (see the `sysml2tools-query` skill) rather than parsing this diagram or the prose
-elsewhere in this document. The model captures the shipped systems' runtime composition only.
-HelpCards, FlashCap, and CanvasNet, the runtime OTS libraries, are modeled in `docs/sysml2/model/ots.sysml` and drawn in
-the OTS view rather than in the overview below. The other OTS items listed in Scope above are
-build-time/pipeline tooling, documented separately (see `docs/design/ots.md`) rather than modeled
-as SysML2 parts.
+The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to the diagram below by SysML2Tools as
+part of the build pipeline. AI agents should query the SysML2 model directly (see the `sysml2tools-query` skill) rather
+than parsing this diagram or the prose elsewhere in this document. The model captures the shipped systems' runtime
+composition only. HelpCards, FlashCap, CanvasNet, and TestResults, the runtime OTS libraries, are modeled in
+`docs/sysml2/model/ots.sysml`, used as parts of the systems that depend on them, and drawn in the OTS view rather than
+in the overview below. The other OTS items listed in Scope above are build-time/pipeline tooling, documented separately
+(see `docs/design/ots.md`) rather than modeled as SysML2 parts.
 
 ![Software Structure](SoftwareStructureView.svg)
 
-The diagram below complements the structure view by showing how data flows at run time. A command of the tool runs as
-a short process that either asks the daemon through the per-user pipe (`DaemonClient`) or, when no daemon runs, opens
-the camera itself (`CameraSnapper`); `start` spawns the long-lived daemon process, which hosts the `DaemonServer`. Both
-processes use the same Core units: a `CameraSession` keeps a camera hot through FlashCap, and `CameraImage` crops and
-saves the pictures through CanvasNet. The SysML2 model remains the authority for the structure, and it wins when the
-two disagree.
+The diagram below complements the structure view by showing how data flows at run time. A command of the tool runs as a
+short process that either asks the daemon through the per-user pipe (`DaemonClient`) or, when no daemon runs, opens the
+camera itself (`CameraSnapper`); `start` spawns the long-lived daemon process, which hosts the `DaemonServer`. Both
+processes use the same Core units: a `CameraSession` keeps a camera hot through FlashCap, and `ImageOutputOptions` and
+`CameraImage` select the region, scale, grid, and save the pictures through CanvasNet (the `snap` options `--crop`,
+`--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size` travel to whichever process takes the
+picture, and the picture is the same either way). The SysML2 model remains the authority for the structure, and it wins
+when the two disagree.
 
 ![Runtime data flow: the agentvision command process (Program, Cli, the snap, start, and daemon control commands,
 DaemonClient, and CameraSnapper) talks through a per-user named pipe to the daemon process (DaemonHostCommand,
@@ -103,7 +106,7 @@ design, and verification, and the tool only gains the command-line options and o
   - **DemaConsulting.AgentVision.Core/** - library source
     - **Cameras/** - camera enumeration and streaming subsystem
     - **Capture/** - hot camera capture subsystem
-    - **Imaging/** - picture decoding, cropping, and saving subsystem
+    - **Imaging/** - picture decoding, cropping, scaling, grid overlay, and saving subsystem
     - **Daemon/** - background daemon subsystem (endpoint, protocol, registry, request handler, server, and client)
   - **DemaConsulting.AgentVision.Tool/** - command-line tool source
     - **Cli/** - command-line interface subsystem, including `HelpCommand.cs` for the built-in help
@@ -143,5 +146,5 @@ Review-sets: defined in `.reviewmark.yaml`
 
 ## References
 
-- AgentVision User Guide
-- AgentVision Repository (<https://github.com/demaconsulting/AgentVision>)
+N/A. This document relies on no external specification; the other project documents are cited by name where they
+are meant.

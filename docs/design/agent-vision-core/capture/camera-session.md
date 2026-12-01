@@ -28,12 +28,27 @@ derived exceptions.
 - **wakeUp** (manual-reset event): signaled by a frame, a failure, or disposal; never reset and never disposed.
 - **options**, **Camera**, **Format**: the validated options, the camera, and the chosen format.
 
-`CameraFrame` (immutable): `Sequence` (the frame number of the camera), `CapturedAt` (wall-clock arrival time), `Age`
-(monotonic time since arrival, computed on every read), `EncodedData` (the bytes of a complete image file, shared and
+`CameraFrame` (immutable): `Sequence` (the frame number of the camera), `CapturedAt` (wall-clock time at which the frame
+handler of this process received the frame; fixed), `Age` (monotonic time since that moment, computed on every read from
+the clock of the session, so it grows while the caller holds the frame), `EncodedData` (the bytes of a complete image
+file, JPEG or PNG as the camera delivers it and every other pixel format converted to a 24-bit BMP, shared and
 read-only), and `ToImage()`, which decodes on demand through the Imaging subsystem.
 
-`CameraOpenOptions` (immutable record): the requested `Width`, `Height`, and `FramesPerSecond` (all optional), `WarmUp`
-(default 1000 ms), `FirstFrameTimeout` (default 5 s), `StaleFrameTimeout` (default 5 s), and `MaxDuration` (one hour).
+**Frame age semantics.** Both `CapturedAt` and the arrival timestamp behind `Age` are taken in `OnFrameArrived`, that
+is, when the callback of the capture library runs, with the clock that the session was given. They exclude the latency
+before that moment (exposure, USB transfer, and driver), which the process cannot observe. Frames are not queued: a new
+frame replaces the held one, so the newest frame served right after a snapshot is at most about one camera frame period
+old (the frame rate of the format is the nominal rate; a camera in dim light delivers less). The age that a caller reads
+after decoding (roughly 0.1 to 0.4 seconds at 1080p, depending on the machine) or saving is that time plus the work of
+the caller, which is the explanation of ages of 230 to 380 ms that were reported on real hardware; the measured age
+right after a snapshot was at most 48 ms at p90 on two cameras, without any growth of the lag of the callback behind the
+camera clock.
+
+`CameraOpenOptions` (immutable record, with an explicit documented constructor): the requested `Width`, `Height`, and
+`FramesPerSecond` (all optional), `WarmUp` (default 1000 ms), `FirstFrameTimeout` (default 5 s), and
+`StaleFrameTimeout` (default 5 s), and the internal `MaxDuration` (one hour, stated in the documentation of the
+options). The options are read once when the camera is opened: the capture settings choose the format that the camera
+streams in and the warm-up is spent at open, so none of them can change on an open session.
 Its internal `Validate` method rejects a size or rate that is not positive, a rate that is not finite, a negative
 warm-up, a wait that is not positive, and any duration above one hour.
 
@@ -51,8 +66,17 @@ and names the camera or the selector.
   read the latest frame; if there is none, wait (see below); throw `CameraDisconnectedException` when the frame is
   older than the stale-frame timeout; return the frame.
 - *Waiting*: loop until the deadline (warm-up plus first-frame timeout after the start of streaming): wait on the event
-  for the time that remains; after every wake-up check closed, failed, and a published frame in that order; when
-  the deadline has passed without a frame throw `CameraTimeoutException`.
+  for the time that remains, so that no processor time is spent polling; after every wake-up check closed, failed, and
+  a published frame in that order; when the deadline has passed without a frame throw `CameraTimeoutException`. Only a
+  snapshot that is taken before the first frame after the warm-up has arrived waits; every later snapshot is a read.
+- *Concurrency*: the newest frame is handed from the device thread to the snapshots with one interlocked exchange and
+  volatile reads, without a lock, so a snapshot never blocks the device thread (which would make the camera drop
+  frames) and the snapshots never block each other.
+
+**States**: a session is *Created* (the constructor; frames are ignored), *Streaming* (after `Start`; frames inside the
+warm-up are dropped and later ones are published), *Faulted* (the device reported a failure; snapshots throw
+`CameraDisconnectedException`, and a further failure is ignored), or *Disposed* (after `Dispose`; snapshots throw
+`ObjectDisposedException`). Disposal ends every state, and a failed or stale session stays failed until it is disposed.
 
 **Dispose**: Idempotent; the first call sets the disposed flag, signals the event, disposes the device handle, and
 clears the held frame. It returns after the device has stopped.

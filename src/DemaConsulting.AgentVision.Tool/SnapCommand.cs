@@ -18,8 +18,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
+using System.Text;
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
+using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Tool.Cli;
 
 namespace DemaConsulting.AgentVision.Tool;
@@ -112,14 +117,35 @@ internal static class SnapCommand
             {
                 var absolute = request with { OutputPath = Path.GetFullPath(request.OutputPath) };
                 var daemonResult = new DaemonClient(endpoint).Snap(absolute);
-                context.WriteLine(
-                    $"Saved {request.OutputPath} ({daemonResult.Width}x{daemonResult.Height}) from {daemonResult.Camera.Name}");
+                context.WriteLine(DescribeSaved(
+                    request.OutputPath,
+                    daemonResult.Width,
+                    daemonResult.Height,
+                    daemonResult.Camera.Name,
+                    daemonResult.SourceWidth,
+                    daemonResult.SourceHeight,
+                    daemonResult.Region));
+
+                // The camera was hot in another format than the request names: the picture is taken, but say so
+                if (daemonResult.RequestedFormat is { } wanted)
+                {
+                    context.WriteWarning(DescribeConflict(context, request.Camera, daemonResult, wanted));
+                }
+
+                WarnWhenDark(context, daemonResult.MeanBrightness);
                 return;
             }
 
             var result = snapper.Snap(request);
-            context.WriteLine(
-                $"Saved {result.OutputPath} ({result.Width}x{result.Height}) from {result.Camera.Name}");
+            context.WriteLine(DescribeSaved(
+                result.OutputPath,
+                result.Width,
+                result.Height,
+                result.Camera.Name,
+                result.SourceWidth,
+                result.SourceHeight,
+                result.Region));
+            WarnWhenDark(context, result.MeanBrightness);
         }
         catch (Exception ex) when (ex is CameraException
                                        or DaemonException
@@ -128,8 +154,157 @@ internal static class SnapCommand
                                        or UnauthorizedAccessException
                                        or InvalidDataException)
         {
-            context.WriteError($"Error: {Describe(ex)}");
+            context.WriteError($"Error: {WithOpenHint(context, ex, Describe(ex))}");
         }
+    }
+
+    /// <summary>
+    ///     Writes the one result line of a snap, which is the same for both routes.
+    /// </summary>
+    /// <param name="path">The output path as the user typed it.</param>
+    /// <param name="width">The width of the saved picture in pixels.</param>
+    /// <param name="height">The height of the saved picture in pixels.</param>
+    /// <param name="camera">The name of the camera.</param>
+    /// <param name="sourceWidth">The width of the full frame in pixels.</param>
+    /// <param name="sourceHeight">The height of the full frame in pixels.</param>
+    /// <param name="region">The region of the full frame that the picture shows, in full-frame pixels.</param>
+    /// <returns>
+    ///     For example <c>Saved f.png (640x360) from Webcam; frame 1920x1080, region 0,0,1920,1080</c>. The region is
+    ///     written the way <c>--crop</c> takes it, so that it can be fed back to reproduce the picture.
+    /// </returns>
+    private static string DescribeSaved(
+        string path,
+        int width,
+        int height,
+        string camera,
+        int sourceWidth,
+        int sourceHeight,
+        CropRectangle region) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"Saved {path} ({width}x{height}) from {camera}; frame {sourceWidth}x{sourceHeight}, region {region}");
+
+    /// <summary>
+    ///     Writes the warning about a very dark picture, for both routes of <c>snap</c>.
+    /// </summary>
+    /// <param name="context">The context that receives the warning.</param>
+    /// <param name="meanBrightness">The mean brightness of the saved picture from 0 to 1, as the library measured it.</param>
+    /// <remarks>
+    ///     The library decides what is very dark (<see cref="CameraImage.IsDark(double)"/>); this unit only words the
+    ///     warning. The picture was saved, so the exit code stays 0. The text reads, for example,
+    ///     <c>Warning: The saved picture is very dark (mean brightness 2% of full scale). Check the lighting, a
+    ///     privacy shutter, or the lens cover, then snap again.</c>
+    /// </remarks>
+    private static void WarnWhenDark(Context context, double meanBrightness)
+    {
+        if (!CameraImage.IsDark(meanBrightness))
+        {
+            return;
+        }
+
+        var percent = (meanBrightness * 100).ToString("0.#", CultureInfo.InvariantCulture);
+        context.WriteWarning(
+            $"The saved picture is very dark (mean brightness {percent}% of full scale). " +
+            "Check the lighting, a privacy shutter, or the lens cover, then snap again.");
+    }
+
+    /// <summary>
+    ///     Appends the hint about the capture format to the message of a failure to open a camera.
+    /// </summary>
+    /// <param name="context">The context whose capture options say whether the user already chose a format.</param>
+    /// <param name="exception">The failure.</param>
+    /// <param name="message">The message of the failure.</param>
+    /// <returns>
+    ///     The message, followed by the hint when the camera could not be opened and no capture option was given;
+    ///     otherwise the message unchanged.
+    /// </returns>
+    /// <remarks>
+    ///     Without a capture option a camera opens at its highest resolution that offers at least 15 frames per
+    ///     second, which several high-resolution cameras on one USB hub may not afford together. The hint names the
+    ///     remedy so that an agent or user does not have to guess. It is shown for both routes of <c>snap</c> and
+    ///     for <c>open</c>.
+    /// </remarks>
+    internal static string WithOpenHint(Context context, Exception exception, string message)
+    {
+        var openFailed = exception is CameraOpenException
+                         || exception is DaemonRequestException { Kind: DaemonErrorKind.CameraOpen };
+        var optionGiven = context.CaptureWidth != null || context.CaptureHeight != null || context.Fps != null;
+        return openFailed && !optionGiven
+            ? $"{message} Without a capture option the camera opens at its highest resolution that offers at " +
+              "least 15 fps, which several cameras on one USB hub may not afford together: ask for a smaller " +
+              "capture format, for example --capture-width 1280 --capture-height 720."
+            : message;
+    }
+
+    /// <summary>
+    ///     Describes a snap whose capture options were ignored because the camera was already open in another format.
+    /// </summary>
+    /// <param name="context">The context with the capture options as the user gave them.</param>
+    /// <param name="camera">The camera as the user named it.</param>
+    /// <param name="result">The answer of the daemon, whose camera carries the open format.</param>
+    /// <param name="wanted">The format that the capture options would have selected.</param>
+    /// <returns>The warning text, which names the open format and how to change it.</returns>
+    private static string DescribeConflict(Context context, string camera, DaemonSnapResult result, CameraFormat wanted)
+    {
+        var open = DescribeFormat(result.Camera.Format);
+        var typed = QuoteArgument(camera);
+        return $"Camera {camera} is already open in {open}, so the capture options of this snap were ignored " +
+               $"(they select {DescribeFormat(wanted)}); the picture was taken in the open format. The capture format " +
+               $"is decided when a camera is opened: run 'agentvision close --camera {typed}', then " +
+               $"'agentvision open --camera {typed}{DescribeCaptureOptions(context)}'.";
+    }
+
+    /// <summary>
+    ///     Quotes a command-line argument so that a suggested command can be copied and run.
+    /// </summary>
+    /// <param name="value">The argument as the user typed it, such as a camera name.</param>
+    /// <returns>
+    ///     The value unchanged when it has no whitespace and no double quote; otherwise the value in double quotes, with
+    ///     each embedded double quote escaped by a backslash. A double-quoted value is read as one argument by
+    ///     PowerShell, cmd, and POSIX shells alike, which is what a camera name with a space needs.
+    /// </returns>
+    internal static string QuoteArgument(string value)
+    {
+        // A plain value needs no quotes; anything with whitespace, and the empty string, gets them
+        var needsQuotes = value.Length == 0 || value.Any(c => char.IsWhiteSpace(c) || c == '"');
+        return needsQuotes ? $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\"" : value;
+    }
+
+    /// <summary>
+    ///     Writes the capture options of the context the way they are typed on the command line.
+    /// </summary>
+    /// <param name="context">The context with the options.</param>
+    /// <returns>Each given option with a leading space, for example <c> --capture-width 1280 --fps 30</c>.</returns>
+    private static string DescribeCaptureOptions(Context context)
+    {
+        var text = new StringBuilder();
+        if (context.CaptureWidth is { } width)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" --capture-width {width}");
+        }
+
+        if (context.CaptureHeight is { } height)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" --capture-height {height}");
+        }
+
+        if (context.Fps is { } fps)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" --fps {fps}");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    ///     Describes a capture format for a message.
+    /// </summary>
+    /// <param name="format">The format.</param>
+    /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
+    internal static string DescribeFormat(CameraFormat format)
+    {
+        var rate = format.FramesPerSecond.ToString("0.###", CultureInfo.InvariantCulture);
+        return $"{format.Width}x{format.Height} {format.PixelFormat} {rate} fps";
     }
 
     /// <summary>
@@ -145,7 +320,7 @@ internal static class SnapCommand
         var output = context.OutputFile
                      ?? throw new InvalidOperationException("The 'snap' command requires --output <file>");
 
-        return new SnapRequest(camera, output) { Crop = context.Crop, Options = BuildOpenOptions(context) };
+        return new SnapRequest(camera, output) { Output = context.Output, Options = BuildOpenOptions(context) };
     }
 
     /// <summary>
@@ -161,8 +336,8 @@ internal static class SnapCommand
         // Options that were not given keep the defaults of the library
         var options = new CameraOpenOptions
         {
-            Width = context.Width,
-            Height = context.Height,
+            Width = context.CaptureWidth,
+            Height = context.CaptureHeight,
             FramesPerSecond = context.Fps
         };
         if (context.WarmupMilliseconds is { } warmup)

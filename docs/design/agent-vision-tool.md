@@ -80,8 +80,11 @@ temporary file paths.
   `snap`, `start`, `stop`, `status`, `open`, and `close` commands, which may stand among the options, and the arguments
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias
   for `--results`), `--depth <n>`, and `--log <file>`; the `snap`, `open`, and `close` commands also take
-  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>` and
-  `--crop <x,y,w,h>`, and the `snap` and `open` commands take `--width <px>`, `--height <px>`, `--fps <n>`, and
+  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>`, the region
+  options `--crop <x,y,w,h>`, `--region <x,y,w,h>`, and `--cell <c>[:<c>]` (at most one), the scale options
+  `--max-size <px>` and `--scale <f>` (at most one), and `--grid` and `--grid-size <cols>x<rows>`, and the `snap` and
+  `open` commands take `--capture-width <px>`, `--capture-height <px>`,
+  `--fps <n>`, and
   `--warmup <ms>`. The hidden argument `--daemon` makes the process the background daemon and is not part of the public
   contract. Returns exit code 0 for success and 1 for failures. The `cameras` command returns 0 also when no camera is
   found; the `snap` command returns 0 only when the picture was saved; `stop`, `status`, and `close --all` return 0 also
@@ -91,7 +94,11 @@ temporary file paths.
   values cause exit code 1 and an error message on stderr. Argument
   errors are found before `--silent` and `--log` take effect, so they are always printed and never
   logged. The environment variable `AGENTVISION_INSTANCE` (letters, digits, `-`, and `_`, at most 32 characters)
-  selects a separate daemon for the commands that use one.
+  selects a separate daemon for the commands that use one; the daemon is per user, so agents that share a machine each
+  set it to their own name, and `status` names the instance in use (`default` when it is not set). The usage text
+  (`--help`) starts with a quick start of the common workflow, and the `getting-started` topic holds that workflow, the
+  sizes that `snap` returns, the sharing of a machine, and the quoting of comma lists (PowerShell splits an unquoted
+  comma list, so `--crop` and `--region` values are quoted).
 
 **Background Daemon**: The long-lived process that keeps cameras open.
 
@@ -126,7 +133,7 @@ temporary file paths.
 
 - *Type*: Standard I/O.
 - *Role*: Provider.
-- *Contract*: Writes error messages in red when a failure occurs, including the camera, file, and crop errors of
+- *Contract*: Writes error messages in red when a failure occurs, including the camera, file, and region errors of
   the `snap` command. Suppressed when `--silent`
   is active but the exit code is still set to 1.
 - *Constraints*: Color output requires a terminal that supports `ConsoleColor`.
@@ -136,7 +143,8 @@ temporary file paths.
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When the `snap` command succeeds, `--output <file>` holds one picture of the camera in the
-  format that the extension (`.png`, `.jpg`, `.jpeg`, `.bmp`) chooses, cropped when `--crop` was given.
+  format that the extension (`.png`, `.jpg`, `.jpeg`, `.bmp`) chooses, with the region, scale, and grid that the options
+  ask for (select the region, scale it, then draw the grid).
   An existing file is overwritten.
 - *Constraints*: The folder must exist. When the command fails, no new file is written.
 
@@ -166,10 +174,9 @@ temporary file paths.
   subsystem uses its `DaemonServer`, `DaemonClient`, and `DaemonEndpoint` to host, reach, and find the daemon. The tool
   package bundles the library, and through it FlashCap (see
   *FlashCap Integration Design*) and CanvasNet (see *CanvasNet Integration Design*), which only the library uses.
-- **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
-  accumulating self-validation results.
-- **DemaConsulting.TestResults.IO**: provides `TrxSerializer` and `JUnitSerializer` for writing
-  results files.
+- **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, `TestOutcome`, `TrxSerializer`, and
+  `JUnitSerializer` for accumulating the self-validation results and writing the results files (see *TestResults*, the
+  OTS integration design).
 - **DemaConsulting.HelpCards**: loads, validates, and serves the built-in help cards for the
   `help` command (see *HelpCards*, the OTS integration design).
 
@@ -211,5 +218,8 @@ N/A - not a safety-classified software item.
   read-only thereafter.
 - Resource lifecycle: `Context` implements `IDisposable`; callers must dispose it to flush and
   close any open log file handle.
-- Path safety: all caller-supplied path components are validated by `PathHelpers.SafePathCombine`
-  before file-system use.
+- Path safety: the temporary file paths that `Validation` builds are combined with `PathHelpers.SafePathCombine`. The
+  paths that the user supplies (`--output`, `--log`, and `--results`) are not validated by the tool: they are used as
+  given and resolved against the working directory, and a path that cannot be written is reported as an error (the
+  log file as an `InvalidOperationException`, the picture file and the results file as an `Error: ...` message). The
+  AgentVisionCore library checks the output extension and folder of a picture.

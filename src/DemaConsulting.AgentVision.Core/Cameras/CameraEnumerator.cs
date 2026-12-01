@@ -69,7 +69,8 @@ public sealed class CameraEnumerator
     /// </summary>
     /// <returns>
     ///     The cameras ordered by backend and then by identifier (both ordinal), each with its formats ordered
-    ///     from the largest frame size and then the highest frame rate down, without duplicates. The list is
+    ///     from the largest frame size and then the highest frame rate down (then by pixel format name, ordinal, and
+    ///     the wider frame first), without duplicates. The list is
     ///     empty, not an error, when no camera is available, and it is independent of the source's own list.
     ///     A camera's position in the list is its index.
     /// </returns>
@@ -94,13 +95,11 @@ public sealed class CameraEnumerator
 
         // Order the cameras by backend and then identifier, with the ordinal comparison that makes
         // the order the same on every machine and culture
-        cameras.Sort((left, right) =>
-        {
-            var byBackend = string.CompareOrdinal(left.Backend, right.Backend);
-            return byBackend != 0 ? byBackend : string.CompareOrdinal(left.Id, right.Id);
-        });
-
-        return cameras.AsReadOnly();
+        return cameras
+            .OrderBy(camera => camera.Backend, StringComparer.Ordinal)
+            .ThenBy(camera => camera.Id, StringComparer.Ordinal)
+            .ToList()
+            .AsReadOnly();
     }
 
     /// <summary>
@@ -110,7 +109,8 @@ public sealed class CameraEnumerator
     /// <returns>A new read-only list of the distinct formats in order.</returns>
     /// <remarks>
     ///     Largest first puts the formats an application most often wants at the top. The pixel format name
-    ///     is the final key so that formats of equal size and rate have one fixed order.
+    ///     and then the width (the larger first; with the same area and rate it fixes the height too) are the final
+    ///     keys, so that two different formats always have one fixed order and none depends on the source.
     /// </remarks>
     private static IReadOnlyList<CameraFormat> OrderFormats(IReadOnlyList<CameraFormat> formats) =>
         formats
@@ -118,6 +118,7 @@ public sealed class CameraEnumerator
             .OrderByDescending(format => (long)format.Width * format.Height)
             .ThenByDescending(format => format.FramesPerSecond)
             .ThenBy(format => format.PixelFormat, StringComparer.Ordinal)
+            .ThenByDescending(format => format.Width)
             .ToList()
             .AsReadOnly();
 }

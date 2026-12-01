@@ -21,9 +21,11 @@
 using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Xml.Linq;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
@@ -43,6 +45,23 @@ public class AgentVisionCoreTests
     ///     The simple name of the AgentVisionCore library assembly, which is also its NuGet package ID.
     /// </summary>
     private const string LibraryAssemblyName = "DemaConsulting.AgentVision.Core";
+
+    /// <summary>
+    ///     The namespace of the natural entry point of the library, which must declare the most public types.
+    /// </summary>
+    private const string CaptureNamespace = "DemaConsulting.AgentVision.Core.Capture";
+
+    /// <summary>
+    ///     The namespaces of the public API: Cameras, Capture, Imaging, Daemon, and Daemon.Protocol.
+    /// </summary>
+    private static readonly string[] ExpectedNamespaces =
+    [
+        "DemaConsulting.AgentVision.Core.Cameras",
+        CaptureNamespace,
+        "DemaConsulting.AgentVision.Core.Imaging",
+        "DemaConsulting.AgentVision.Core.Daemon",
+        "DemaConsulting.AgentVision.Core.Daemon.Protocol"
+    ];
 
     /// <summary>
     ///     Loads the AgentVisionCore library assembly by name.
@@ -258,7 +277,7 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
-    ///     Test that without a request a sensible default format is opened.
+    ///     Test that without a request the highest resolution that is fast enough is opened.
     /// </summary>
     [Fact]
     public void AgentVisionCore_Capture_FakeCamera_NoRequest_OpensDefaultFormat()
@@ -281,8 +300,8 @@ public class AgentVisionCoreTests
         // Act: open without a request
         using var session = new CameraOpener(source).Open("0", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
 
-        // Assert: full HD, the largest size that is not above full HD
-        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), session.Format);
+        // Assert: 4K, the highest resolution that offers at least 15 frames per second
+        Assert.Equal(new CameraFormat(3840, 2160, "JPEG", 30), session.Format);
     }
 
     /// <summary>
@@ -456,6 +475,67 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a captured frame can be cut to grid cells, scaled down, given the labeled grid, and saved.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture()
+    {
+        // Arrange: a captured frame, the glance-then-focus options (cells C3:D4 at a maximum of 100 pixels with the
+        // grid), and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(640, 480, 128, 1));
+        var options = new ImageOutputOptions
+        {
+            Region = ImageRegion.FromCells("C3:D4"),
+            Scale = ImageScale.FromMaxSize(100),
+            ShowGrid = true
+        };
+
+        // Act: decode the snapshot, apply the options, and save the picture
+        using var image = session.Snapshot().ToImage();
+        using var rendered = options.Apply(image);
+        rendered.Image.Save(folder.File("focus.png"));
+
+        // Assert: the file exists, the picture is the scaled region, and the full-frame region and size are reported
+        Assert.True(new FileInfo(folder.File("focus.png")).Length > 0);
+        Assert.Equal((100, 100), (rendered.Image.Width, rendered.Image.Height));
+        Assert.Equal(new CropRectangle(160, 160, 160, 160), rendered.Region);
+        Assert.Equal((640, 480), (rendered.SourceWidth, rendered.SourceHeight));
+    }
+
+    /// <summary>
+    ///     Test that a captured frame can be selected by fractions of the frame, saved as a BMP file, and that a file
+    ///     name with an unsupported extension is refused.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension()
+    {
+        // Arrange: a captured 64x48 frame and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var options = new ImageOutputOptions { Region = ImageRegion.FromFractions(0.25, 0.5, 0.5, 0.5) };
+
+        // Act: select the area at 25% across, 50% down, half the width and half the height, and save it as BMP; then
+        // try another extension
+        using var image = session.Snapshot().ToImage();
+        using var rendered = options.Apply(image);
+        rendered.Image.Save(folder.File("part.bmp"));
+        var refused = Assert.Throws<ArgumentException>(() => rendered.Image.Save(folder.File("part.tiff")));
+
+        // Assert: the region is the fraction of the frame in pixels, the BMP file reads back with its size, and nothing
+        // was written for the other extension
+        Assert.Equal(new CropRectangle(16, 24, 32, 24), rendered.Region);
+        using var reloaded = CameraImage.Decode(File.ReadAllBytes(folder.File("part.bmp")));
+        Assert.Equal((32, 24), (reloaded.Width, reloaded.Height));
+        Assert.Contains(".tiff", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(folder.File("part.tiff")));
+    }
+
+    /// <summary>
     ///     Test that one call opens a camera, saves one cropped picture, and closes the camera, with the
     ///     real image libraries on every platform.
     /// </summary>
@@ -467,7 +547,7 @@ public class AgentVisionCoreTests
         var source = TestCameras.StreamingSource();
         var request = new SnapRequest("0", folder.File("snap.png"))
         {
-            Crop = new CropRectangle(4, 4, 24, 16),
+            Output = TestCameras.CropOutput(new CropRectangle(4, 4, 24, 16)),
             Options = TestCameras.QuickOptions()
         };
 
@@ -478,6 +558,82 @@ public class AgentVisionCoreTests
         Assert.Equal((24, 16), (result.Width, result.Height));
         Assert.True(File.Exists(request.OutputPath));
         Assert.True(source.LastDevice.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test the product promise of glance, then focus, end to end: a small picture of the whole frame with the grid
+    ///     and a picture of the cells of interest, taken both in one call and through a hot camera of the daemon, are
+    ///     identical, and the result names the frame and the region.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon()
+    {
+        // Arrange: a daemon with its camera open, a one-shot snapper over the same picture, and the two requests
+        await using var daemon = TestDaemon.Start(TestCameras.GradientStreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        using var folder = new TempDirectory();
+        var glance = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(160), ShowGrid = true };
+        var focus = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(800), ShowGrid = true };
+
+        // Act: take both pictures both ways
+        var oneShot = new[] { glance, focus }
+            .Select((output, index) => snapper.Snap(new SnapRequest("0", folder.File($"cold{index}.png"))
+            {
+                Output = output,
+                Options = TestCameras.QuickOptions()
+            }))
+            .ToArray();
+        var hot = new[] { glance, focus }
+            .Select((output, index) => daemon.Client.Snap(new SnapRequest("0", folder.File($"hot{index}.png")) { Output = output }))
+            .ToArray();
+
+        // Assert: the glance is small and shows the whole frame, the focus shows the cells at their own size, and the
+        // daemon saved the very same bytes and reported the very same frame and region
+        Assert.Equal((160, 120, new CropRectangle(0, 0, 320, 240)), (oneShot[0].Width, oneShot[0].Height, oneShot[0].Region));
+        Assert.Equal((80, 80, new CropRectangle(80, 80, 80, 80)), (oneShot[1].Width, oneShot[1].Height, oneShot[1].Region));
+        for (var index = 0; index < oneShot.Length; index++)
+        {
+            Assert.Equal((oneShot[index].SourceWidth, oneShot[index].SourceHeight), (hot[index].SourceWidth, hot[index].SourceHeight));
+            Assert.Equal(oneShot[index].Region, hot[index].Region);
+            Assert.False(hot[index].OpenedNow);
+            Assert.Equal(
+                await File.ReadAllBytesAsync(folder.File($"cold{index}.png"), TestContext.Current.CancellationToken),
+                await File.ReadAllBytesAsync(folder.File($"hot{index}.png"), TestContext.Current.CancellationToken));
+        }
+    }
+
+    /// <summary>
+    ///     Test the product promise of the dark-picture signal: a camera that sees nothing and a lit one are told apart by
+    ///     the result of a snap, with the same value in one call and through a hot camera of the daemon, so that a
+    ///     front-end can warn about a dark picture whichever way it took it.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon()
+    {
+        // Arrange: a dark and a lit camera, each in a daemon with its camera open and as a one-shot snapper
+        await using var darkDaemon = TestDaemon.Start(TestCameras.StreamingSource(4));
+        await using var litDaemon = TestDaemon.Start(TestCameras.StreamingSource(180));
+        darkDaemon.Client.Open("0", TestCameras.QuickOptions());
+        litDaemon.Client.Open("0", TestCameras.QuickOptions());
+        using var folder = new TempDirectory();
+        var options = TestCameras.QuickOptions();
+
+        // Act: take a picture of each both ways
+        var darkOneShot = new CameraSnapper(TestCameras.StreamingSource(4))
+            .Snap(new SnapRequest("0", folder.File("dark-cold.png")) { Options = options });
+        var litOneShot = new CameraSnapper(TestCameras.StreamingSource(180))
+            .Snap(new SnapRequest("0", folder.File("lit-cold.png")) { Options = options });
+        var darkHot = darkDaemon.Client.Snap(new SnapRequest("0", folder.File("dark-hot.png")));
+        var litHot = litDaemon.Client.Snap(new SnapRequest("0", folder.File("lit-hot.png")));
+
+        // Assert: only the dark camera is very dark, and the daemon reports what the one-shot snapshot reports
+        Assert.True(CameraImage.IsDark(darkOneShot.MeanBrightness));
+        Assert.True(CameraImage.IsDark(darkHot.MeanBrightness));
+        Assert.False(CameraImage.IsDark(litOneShot.MeanBrightness));
+        Assert.False(CameraImage.IsDark(litHot.MeanBrightness));
+        Assert.Equal(darkOneShot.MeanBrightness, darkHot.MeanBrightness);
+        Assert.Equal(litOneShot.MeanBrightness, litHot.MeanBrightness);
     }
 
     /// <summary>
@@ -494,13 +650,38 @@ public class AgentVisionCoreTests
         // Act: snap three times, the last one cropped
         var first = daemon.Client.Snap(new SnapRequest("0", folder.File("1.png")));
         var second = daemon.Client.Snap(new SnapRequest("0", folder.File("2.jpg")));
-        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png")) { Crop = new CropRectangle(0, 0, 16, 16) });
+        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png")) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 16, 16)) });
 
         // Assert: the camera was opened once, no snap had to open it, and the crop was applied
         Assert.Single(daemon.Source.Devices);
         Assert.All(new[] { first, second, third }, result => Assert.False(result.OpenedNow));
         Assert.Equal((64, 48), (first.Width, first.Height));
         Assert.Equal((16, 16), (third.Width, third.Height));
+    }
+
+    /// <summary>
+    ///     Test that a snap that asks for another capture format than the one a hot camera streams in still returns the
+    ///     picture and tells the caller which format the request would have selected, without opening the camera again.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat()
+    {
+        // Arrange: a daemon over a camera with a large and a small format, opened without a request (the large one)
+        await using var daemon = TestDaemon.Start(TestCameras.TwoFormatStreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: snap asking for the small format, then asking for nothing
+        var conflicting = daemon.Client.Snap(
+            new SnapRequest("0", folder.File("a.png")) { Options = new CameraOpenOptions { Width = 32, Height = 24 } });
+        var plain = daemon.Client.Snap(new SnapRequest("0", folder.File("b.png")));
+
+        // Assert: the picture came from the open format, the request's format is reported, the camera was opened once
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflicting.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), conflicting.RequestedFormat);
+        Assert.True(File.Exists(folder.File("a.png")));
+        Assert.Null(plain.RequestedFormat);
+        Assert.Single(daemon.Source.Devices);
     }
 
     /// <summary>
@@ -514,13 +695,73 @@ public class AgentVisionCoreTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
 
         // Act: send hand-written lines
-        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"ping\"}");
+        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"ping\"}");
         var other = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"status\"}");
 
         // Assert: the answers are single JSON lines that carry the version, and the other version is refused
-        Assert.StartsWith("{\"v\":1,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
         Assert.Contains("\"processId\":" + Environment.ProcessId, ping, StringComparison.Ordinal);
-        Assert.StartsWith("{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test the operations that the daemon offers its clients, end to end: open a camera, list the open cameras, snap
+    ///     it, close it, and open and close all of them again.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork()
+    {
+        // Arrange: a daemon over two cameras and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+
+        // Act: open one camera, list, snap it, close it, then open both and close all
+        var opened = daemon.Client.Open("Alpha", TestCameras.QuickOptions());
+        var listed = daemon.Client.GetStatus();
+        var snapped = daemon.Client.Snap(new SnapRequest("Alpha", folder.File("alpha.png")));
+        var closedOne = daemon.Client.Close("Alpha");
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        daemon.Client.Open("1", TestCameras.QuickOptions());
+        var closedAll = daemon.Client.CloseAll();
+        var listedAfter = daemon.Client.GetStatus();
+
+        // Assert: each operation reported what it did, and the pictures and the devices agree
+        Assert.False(opened.AlreadyOpen);
+        Assert.Equal("Fake:a", Assert.Single(listed.Cameras).Camera.Id);
+        Assert.Equal("Fake:a", snapped.Camera.Id);
+        Assert.False(snapped.OpenedNow);
+        Assert.True(File.Exists(folder.File("alpha.png")));
+        Assert.Equal("Fake:a", Assert.Single(closedOne.Closed).Id);
+        Assert.Equal(2, closedAll.Closed.Count);
+        Assert.Empty(listedAfter.Cameras);
+        Assert.All(daemon.Source.Devices, device => Assert.True(device.IsDisposed));
+    }
+
+    /// <summary>
+    ///     Test the wire protocol across versions: a daemon is recognized by a client of another version that sends ping,
+    ///     and is stopped by its shutdown, which closes the cameras and frees the endpoint.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon()
+    {
+        // Arrange: a daemon with an open camera
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: hand-written lines of another protocol version: ping, a command that needs the version, and shutdown
+        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"ping\"}");
+        var status = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"status\"}");
+        var shutdown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"shutdown\"}");
+        var outcome = await daemon.WaitForStopAsync();
+
+        // Assert: ping answers as the daemon with its own version, status is refused, and shutdown stops the daemon
+        // after it closed the camera and released the endpoint
+        Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", status, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":true,\"close\":{", shutdown, StringComparison.Ordinal);
+        Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+        Assert.True(daemon.Source.LastDevice.IsDisposed);
+        Assert.False(daemon.Endpoint.IsDaemonLockHeld());
     }
 
     /// <summary>
@@ -642,6 +883,151 @@ public class AgentVisionCoreTests
         // Assert: none are exposed
         Assert.Empty(leaked);
     }
+
+    /// <summary>
+    ///     Test that the wire plumbing and the implementation helpers are not part of the public API, so a consumer sees
+    ///     only what it can use and the protocol can change without breaking anyone.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing()
+    {
+        // Arrange: the library and the names of the types and members that must stay internal
+        var assembly = LoadLibrary();
+        var exported = assembly.GetExportedTypes().Select(type => type.Name).ToList();
+        var plumbing = new[] { "DaemonProtocol", "DaemonRequest", "DaemonResponse", "DaemonError", "DaemonFractionRegion" };
+
+        // Act: look the types up by name and read the visibility of the members
+        var plumbingTypes = plumbing.Select(name => assembly.GetType($"{typeof(DaemonClient).Namespace}.{name}")).ToList();
+        var publicStatic = BindingFlags.Public | BindingFlags.Static;
+
+        // Assert: the types exist but are not exported, and the helper members are not public
+        Assert.All(plumbing, name => Assert.DoesNotContain(name, exported));
+        Assert.All(plumbingTypes, type => Assert.NotNull(type));
+        Assert.Null(typeof(CameraImage).GetMethod("TryGetFormat", publicStatic));
+        Assert.Null(typeof(CameraOpenOptions).GetField("MaxDuration", publicStatic));
+        Assert.Null(typeof(ImageGrid).GetMethod("ColumnEdge", BindingFlags.Public | BindingFlags.Instance));
+        Assert.Null(typeof(ImageGrid).GetMethod("RowEdge", BindingFlags.Public | BindingFlags.Instance));
+
+        // The protocol version is available to consumers through the client
+        Assert.NotNull(typeof(DaemonClient).GetField(nameof(DaemonClient.ProtocolVersion), publicStatic));
+    }
+
+    /// <summary>
+    ///     Test that the Capture namespace declares the most public types and that the public API has exactly the five
+    ///     documented namespaces, so that an API reference that starts at the namespace with the most types starts at
+    ///     the natural entry point of the library.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes()
+    {
+        // Arrange / Act: count the exported types of each namespace
+        var counts = LoadLibrary().GetExportedTypes()
+            .GroupBy(type => type.Namespace)
+            .ToDictionary(group => group.Key!, group => group.Count());
+        var capture = counts[CaptureNamespace];
+
+        // Assert: these five namespaces, and Capture has more types than each of the others
+        Assert.Equal(ExpectedNamespaces.Order(StringComparer.Ordinal), counts.Keys.Order(StringComparer.Ordinal));
+        Assert.All(
+            counts.Where(pair => pair.Key != CaptureNamespace),
+            pair => Assert.True(capture > pair.Value, $"{pair.Key} has {pair.Value} public types, Capture has {capture}."));
+    }
+
+    /// <summary>
+    ///     Test that every namespace of the public API is documented with a summary, remarks, and an example, because
+    ///     the namespace page is the first thing that a consumer reads.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample()
+    {
+        // Arrange: the documentation file that the build writes next to the assembly
+        var members = LoadDocumentationMembers();
+
+        // Act: find the documentation carrier of every namespace
+        var carriers = ExpectedNamespaces.ToDictionary(name => name, name => members.GetValueOrDefault($"T:{name}.NamespaceDoc"));
+
+        // Assert: each carrier exists and has the three parts, each with text, and the example has code
+        Assert.All(
+            carriers,
+            pair =>
+            {
+                var carrier = pair.Value;
+                Assert.NotNull(carrier);
+                Assert.False(string.IsNullOrWhiteSpace(carrier.Element("summary")?.Value), $"{pair.Key} has no summary.");
+                Assert.False(string.IsNullOrWhiteSpace(carrier.Element("remarks")?.Value), $"{pair.Key} has no remarks.");
+                Assert.False(string.IsNullOrWhiteSpace(carrier.Element("example")?.Element("code")?.Value), $"{pair.Key} has no example code.");
+            });
+    }
+
+    /// <summary>
+    ///     Test that every public type that can be constructed documents its constructor, including the records whose
+    ///     constructor is implicit unless it is written out, so that the API reference has no undocumented members.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor()
+    {
+        // Arrange: the documentation members, and the exported types that have a public or protected constructor
+        var members = LoadDocumentationMembers();
+        var types = LoadLibrary().GetExportedTypes()
+            .Where(type => type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Any(constructor => constructor.IsPublic || constructor.IsFamily))
+            .ToList();
+
+        // Act: find the types whose constructor has no documentation with a summary
+        var undocumented = types
+            .Where(type =>
+            {
+                var prefix = $"M:{type.FullName!.Replace('+', '.')}.#ctor";
+                return !members.Any(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal)
+                                            && !string.IsNullOrWhiteSpace(pair.Value.Element("summary")?.Value));
+            })
+            .Select(type => type.FullName)
+            .ToList();
+
+        // Assert: none, and the check looked at a meaningful number of types
+        Assert.Empty(undocumented);
+        Assert.True(types.Count > 20, $"Only {types.Count} constructible types were found.");
+    }
+
+    /// <summary>
+    ///     Test that the documentation of the library does not refer to the command line, because the library is used
+    ///     by programs that have none, and a consumer must not be sent to a tool that it does not have.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine()
+    {
+        // Arrange: the whole text of the documentation file
+        var text = File.ReadAllText(LibraryDocumentationPath());
+
+        // Act: look for the command of the tool and the words that describe it
+        var found = new[] { "agentvision ", "command line", "command-line", " CLI" }
+            .Where(phrase => text.Contains(phrase, StringComparison.Ordinal))
+            .ToList();
+
+        // Assert: none appears
+        Assert.Empty(found);
+    }
+
+    /// <summary>
+    ///     Gets the path of the XML documentation file that the build writes next to the library.
+    /// </summary>
+    /// <returns>The full path of the file.</returns>
+    private static string LibraryDocumentationPath()
+    {
+        // The documentation file has the name of the assembly and lies next to it in the output folder
+        var path = Path.ChangeExtension(LoadLibrary().Location, ".xml");
+        Assert.True(File.Exists(path), $"The documentation file '{path}' does not exist.");
+        return path;
+    }
+
+    /// <summary>
+    ///     Reads the members of the XML documentation file of the library.
+    /// </summary>
+    /// <returns>The member elements by their documentation identifier, such as <c>T:Namespace.Type</c>.</returns>
+    private static Dictionary<string, XElement> LoadDocumentationMembers() =>
+        XDocument.Load(LibraryDocumentationPath())
+            .Descendants("member")
+            .ToDictionary(member => member.Attribute("name")!.Value, member => member);
 
     /// <summary>
     ///     Finds the types of a third-party namespace that appear in the public signatures of the library.

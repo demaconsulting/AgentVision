@@ -23,14 +23,22 @@ N/A - standard test environment.
 #### Test Scenarios
 
 **DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips**: A request of each of the six commands, with the options it
-uses (including a path with quotes), is written and read back equal. This scenario is tested by the test of the same
-name.
+uses (including a path with quotes, a snap with fractions, a factor, and a grid size, and a snap with cells, a maximum
+size, and the grid), is written and read back equal. This scenario is tested by the test of the same name.
 
-**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v`, `cmd`, `camera`, `fps`, and `warmupMs`, and
-leaves out the members that are null. This scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
+**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (2), `cmd`, `camera`, `captureWidth`,
+`captureHeight`, `fps`, and `warmupMs`, has no `width` or `height`, and leaves out the members that are null. This
+scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
 
-**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Responses with a ping, status, open, close, snap, and error
-payload are written and read back. This scenario is tested by `DaemonProtocol_ParseResponse_EveryPayload_RoundTrips`.
+**DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames**: A snap request with cells, a maximum size, the grid,
+and a grid size has `cells`, `maxSize`, `grid`, and `gridSize`, and none of `crop`, `region`, and `scale`; the answer
+has `sourceWidth`, `sourceHeight`, and `region` as an object, and no `requestedFormat`. This scenario is tested by
+`DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames`.
+
+**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Responses with a ping, status, open, close, snap (with and
+without a requested format, with the frame size and the region), and error payload are written and read back. This
+scenario is tested by
+`DaemonProtocol_ParseResponse_EveryPayload_RoundTrips`.
 
 **DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind maps to its camel-case text and
 back; an unknown text and a number are internal errors. This scenario is tested by
@@ -44,8 +52,12 @@ with a mistyped member are refused. This scenario is tested by the test of the s
 **DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored**: A request with members from the future is read. This scenario
 is tested by `DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored`.
 
-**DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope**: A version 2 snap whose crop has another type is read as
-its envelope only. This scenario is tested by `DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope`.
+**DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope**: A version 1 open with the former `width` and `height`
+members is read as its envelope only, with no capture size. This scenario is tested by
+`DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope`.
+
+**DaemonProtocol_ProtocolVersion_IsTwo**: The protocol version is 2, and a new request and a new response carry it.
+This scenario is tested by `DaemonProtocol_ProtocolVersion_IsTwo`.
 
 **DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed**: Ping and shutdown at version 99 are read in full.
 **DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk**: The envelope of a response with an unknown
@@ -66,3 +78,17 @@ feed is written. Each scenario is tested by the test of the same name.
 
 **DaemonProtocol_Serialize_NullArguments_ThrowsArgumentNullException**: Null requests, responses, and lines are
 rejected. This scenario is tested by the test of the same name.
+
+**DaemonProtocol_ParseResponse_IncompleteEnvelope_ThrowsProtocolException** and
+**DaemonProtocol_ParseResponse_MinimalEnvelope_IsAccepted**: A response without `v`, without `ok`, with either of the
+wrong type, a failure without an error, an array, `null`, and a response that describes a format with no size are
+refused with a protocol exception; a bare success and a failure with its error are accepted. Each scenario is tested by
+the test of the same name.
+
+**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Every payload kind is serialized and read again; the full
+payload records are compared, including every camera of a status and every closed camera, and the serialization of the
+read response is identical to the line that was read. This scenario is tested by the test of the same name.
+
+**DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind round-trips by its name; an unknown
+name, the number of every defined kind, a list of names, and an empty text are internal errors. This scenario is tested
+by the test of the same name.

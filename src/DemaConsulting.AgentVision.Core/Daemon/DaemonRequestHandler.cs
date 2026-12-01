@@ -21,6 +21,8 @@
 using System.Globalization;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
+using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Daemon;
 
@@ -37,7 +39,7 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 ///         request can never stop the daemon.
 ///     </para>
 ///     <para>
-///         A snap uses the same validation, crop check, and decode/crop/save steps as <see cref="CameraSnapper"/>
+///         A snap uses the same validation, pixel crop check, and decode/apply/save steps as <see cref="CameraSnapper"/>
 ///         (they are shared members of that unit), so a picture taken through the daemon is identical to one taken
 ///         in-process: the only difference is that the camera is already open.
 ///     </para>
@@ -227,13 +229,16 @@ internal sealed class DaemonRequestHandler
     /// <summary>
     ///     Answers <c>snap</c>: saves one picture of a camera that is open, opening it first when it is not.
     /// </summary>
-    /// <param name="request">The request with the camera, the absolute output path, the crop, and the options.</param>
+    /// <param name="request">The request with the camera, the absolute output path, the output options, and the capture options.</param>
     /// <returns>The response with the file, its size, and the camera.</returns>
     /// <remarks>
     ///     Everything that can be checked without a camera is checked first, with the rules of
     ///     <see cref="CameraSnapper"/>. The output path must be absolute, because the daemon's working directory is
     ///     not the caller's. A session that lost its camera is replaced once by a fresh one (an unplugged camera that was
-    ///     plugged in again works at the next snap); a session that fails on its first frame is closed again.
+    ///     plugged in again works at the next snap); a session that fails on its first frame is closed again. The
+    ///     capture options of the request apply only when the snap opens the camera; for a camera that is already hot
+    ///     the snap completes anyway and the response carries the format that the request would have selected, when it
+    ///     differs from the open one (the client turns that into a warning).
     /// </remarks>
     private DaemonResponse Snap(DaemonRequest request)
     {
@@ -247,28 +252,124 @@ internal sealed class DaemonRequestHandler
         }
 
         var options = BuildOptions(request);
-        var snapRequest = new SnapRequest(selector, output) { Crop = request.Crop, Options = options };
+        var snapRequest = new SnapRequest(selector, output) { Output = BuildOutput(request), Options = options };
         CameraSnapper.ValidateRequest(snapRequest);
 
-        // Step 2: the camera, hot or opened now, and the crop against the format that it really streams in
+        // Step 2: the camera, hot or opened now, and a pixel crop against the format that it really streams in
         var opened = _registry.GetOrOpen(selector, options);
         CameraSnapper.CheckCropFitsFormat(snapRequest, opened.Session.Camera, opened.Session.Format);
 
         // Step 3: the frame, with one fresh start for a camera that was lost while it was hot
         var frame = TakeFrame(selector, options, ref opened);
 
-        // Step 4: decode, crop, and save, with the very steps of the one-shot snapshot
-        var (width, height) = CameraSnapper.SaveFrame(frame, request.Crop, output);
+        // Step 4: decode, apply the output options, and save, with the very steps of the one-shot snapshot
+        var saved = CameraSnapper.SaveFrame(frame, snapRequest.Output, output);
         return new DaemonResponse
         {
             Ok = true,
             Snap = new DaemonSnapResult(
                 output,
-                width,
-                height,
+                saved.Width,
+                saved.Height,
+                saved.SourceWidth,
+                saved.SourceHeight,
+                saved.Region,
+                saved.MeanBrightness,
                 Summarize(opened.Session.Camera, opened.Session.Format, opened.Index),
-                !opened.AlreadyOpen)
+                !opened.AlreadyOpen,
+                FindFormatConflict(options, opened))
         };
+    }
+
+    /// <summary>
+    ///     Builds the output options of a snap request with the factories of the library.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The options; not yet validated against a grid.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when two ways to name the region, or two scales, are given, a <c>gridSize</c> comes without
+    ///     <c>grid</c> or <c>cells</c>, or a value is not valid; the message is
+    ///     the one that the library gives to an in-process caller, so both routes report a mistake the same way.
+    /// </exception>
+    private static ImageOutputOptions BuildOutput(DaemonRequest request)
+    {
+        // Step 1: at most one way to name the region, and at most one way to scale
+        var regions = new[] { request.Crop != null, request.Region != null, request.Cells != null }.Count(given => given);
+        if (regions > 1)
+        {
+            throw new ArgumentException("Give only one of 'crop', 'region', and 'cells'.");
+        }
+
+        if (request.MaxSize != null && request.Scale != null)
+        {
+            throw new ArgumentException("Give either 'maxSize' or 'scale', not both.");
+        }
+
+        // A grid size has no effect unless a grid is drawn or cells are named with it, which the tool also refuses
+        if (request.GridSize != null && request.Grid != true && request.Cells == null)
+        {
+            throw new ArgumentException(
+                "'gridSize' requires 'grid' or 'cells', because it only sets the grid that is drawn or that names the cells.");
+        }
+
+        // Step 2: the same factories that an in-process caller uses, so that a bad value has the same message
+        ImageRegion? region = null;
+        if (request.Crop is { } crop)
+        {
+            region = ImageRegion.FromPixels(crop);
+        }
+        else if (request.Region is { } fractions)
+        {
+            region = ImageRegion.FromFractions(fractions.X, fractions.Y, fractions.Width, fractions.Height);
+        }
+        else if (request.Cells != null)
+        {
+            region = ImageRegion.FromCells(request.Cells);
+        }
+
+        ImageScale? scale = null;
+        if (request.MaxSize is { } maxSize)
+        {
+            scale = ImageScale.FromMaxSize(maxSize);
+        }
+        else if (request.Scale is { } factor)
+        {
+            scale = ImageScale.FromFactor(factor);
+        }
+
+        return new ImageOutputOptions
+        {
+            Region = region,
+            Scale = scale,
+            Grid = request.GridSize != null ? ImageGrid.Parse(request.GridSize) : ImageGrid.Default,
+            ShowGrid = request.Grid == true
+        };
+    }
+
+    /// <summary>
+    ///     Finds out whether a snap asked for another capture format than the one the camera is open in.
+    /// </summary>
+    /// <param name="options">The options of the request.</param>
+    /// <param name="opened">The camera that served the snap.</param>
+    /// <returns>
+    ///     The format that the request would have opened the camera with, or <see langword="null"/> when the camera
+    ///     was opened by this snap, the request names no capture option, or the request selects the open format.
+    /// </returns>
+    /// <remarks>
+    ///     The capture format is decided when a camera is opened, so the options of a snap are ignored by a camera
+    ///     that is hot. The snap still succeeds; the conflict is reported so that the client can say how to change the
+    ///     format. The selection is compared, not the raw numbers: asking for 1280 wide when the camera streams the
+    ///     1280x720 format it offers is no conflict.
+    /// </remarks>
+    private static CameraFormat? FindFormatConflict(CameraOpenOptions options, OpenedCamera opened)
+    {
+        if (!opened.AlreadyOpen || (options.Width == null && options.Height == null && options.FramesPerSecond == null))
+        {
+            return null;
+        }
+
+        var wanted = CameraSelector.SelectFormat(opened.Session.Camera, options);
+        return wanted == opened.Session.Format ? null : wanted;
     }
 
     /// <summary>
@@ -348,8 +449,8 @@ internal sealed class DaemonRequestHandler
         var defaults = new CameraOpenOptions();
         return defaults with
         {
-            Width = request.Width,
-            Height = request.Height,
+            Width = request.CaptureWidth,
+            Height = request.CaptureHeight,
             FramesPerSecond = request.FramesPerSecond,
             WarmUp = request.WarmUpMilliseconds is { } warmUp ? TimeSpan.FromMilliseconds(warmUp) : defaults.WarmUp
         };
@@ -427,12 +528,32 @@ internal sealed class DaemonRequestHandler
                 // DirectoryNotFoundException is an IOException
                 return DaemonResponse.Failure(DaemonErrorKind.Io, exception.Message);
             default:
-                _log?.Invoke(string.Create(
+                Log(string.Create(
                     CultureInfo.InvariantCulture,
                     $"Unexpected failure while handling a request: {exception}"));
                 return DaemonResponse.Failure(
                     DaemonErrorKind.Internal,
                     $"The daemon failed unexpectedly ({exception.GetType().Name}: {exception.Message}). It keeps running.");
+        }
+    }
+
+    /// <summary>
+    ///     Writes a line to the injected log without ever letting a failure of the log escape.
+    /// </summary>
+    /// <param name="message">The line to log.</param>
+    /// <remarks>
+    ///     The log is only a diagnostic aid; a log that throws must not turn a handled failure into an unhandled one,
+    ///     so the request still gets its <see cref="DaemonErrorKind.Internal"/> response.
+    /// </remarks>
+    private void Log(string message)
+    {
+        try
+        {
+            _log?.Invoke(message);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Deliberately ignored: a failing diagnostic log must not change the response to the client
         }
     }
 

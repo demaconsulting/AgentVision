@@ -10,15 +10,19 @@ long-lived process (the daemon) that holds the cameras hot, and a client that as
 open and close cameras, to report what is open, and to save pictures. Every picture after the first of a camera is a
 read of the frame that the daemon already holds, so it costs milliseconds instead of seconds. The subsystem is part of
 the library, so that any .NET application can host a daemon or talk to one; the command-line tool only starts the
-process that hosts a daemon and maps its commands to client calls (see the *AgentVisionTool* design).
+process that hosts a daemon and maps its commands to client calls (see the *AgentVisionTool* design). The namespace is
+documented by the internal `NamespaceDoc` class (`NamespaceDoc.cs`), which says when to use a client, a server, or
+in-process capture, and its child namespace `Daemon.Protocol` (the answer records and `DaemonErrorKind`) by a second
+carrier (`ProtocolNamespaceDoc.cs`).
 
 It separates six responsibilities so that each can be tested without a camera, and most without a pipe:
 
 - `DaemonEndpoint` names the places where one daemon lives for one user and an optional instance: the pipe, the lock
   file, and the log file. The lock file is the single authority for "a daemon runs".
-- `DaemonProtocol` defines the versioned protocol: one JSON object per line, the request and response records, the
-  error kinds, the size limit, and the part of the format that every version shares. It also owns the exception types
-  of the daemon (`DaemonException` and its three derived types).
+- `DaemonProtocol` defines the versioned protocol: one JSON object per line, the (internal) request and response
+  records, the size limit, and the part of the format that every version shares. It also owns the public answer
+  records and error kinds (child namespace `Daemon.Protocol`) and the exception types of the daemon (`DaemonException`
+  and its three derived types).
 - `CameraRegistry` holds the open cameras: one session per camera, opened once, with the camera list cached.
 - `DaemonRequestHandler` turns one request into one response with no input or output of its own, and maps every failure
   to an error response.
@@ -60,8 +64,12 @@ and reaches pictures through the Imaging subsystem; nothing in it knows a captur
   limit of 108 characters.
 
 **Wire protocol**: The commands and their members. Every request has the version `v` and the command `cmd`; every
-response has `v`, `ok`, and (on failure) `error`. The open options are the optional members `width`, `height`, `fps`,
-and `warmupMs`.
+response has `v`, `ok`, and (on failure) `error`. The open options are the optional members `captureWidth`,
+`captureHeight`, `fps`, and `warmupMs`. They apply only when the daemon opens the camera. A `snap` also carries its
+output options: one of the alternative regions `crop` (pixels), `region` (fractions), or `cells` (such as `C3:D4`), one
+of the scales `maxSize` or `scale`, and `grid` with an optional `gridSize` (such as `4x3`; it requires `grid` or
+`cells`, as `--grid-size` does). The daemon builds the same output options that an in-process caller would build, with
+the same factories of the library.
 
 | Command | Request members | Success payload (member of the response) |
 | --- | --- | --- |
@@ -69,12 +77,17 @@ and `warmupMs`.
 | `status` | none | `status`: ping data and the open cameras |
 | `open` | `camera`, open options | `open`: the camera and `alreadyOpen` |
 | `close` | `camera`, or `all` | `close`: the cameras that were closed |
-| `snap` | `camera`, absolute `output`, `crop`, open options | `snap`: file, size, camera, `openedNow` |
+| `snap` | `camera`, absolute `output`, output options, options | `snap`: file, size, frame, region, camera, flags |
 | `shutdown` | none | `close`: the cameras that were closed |
 
+A `snap` answer names the `file`, the size of the saved picture, `sourceWidth` and `sourceHeight` of the full frame, the
+`region` of the frame that the picture shows in full-frame pixels, the camera, and `openedNow`. Its `requestedFormat` is
+present only when the open options of the request select another format than the one the camera is open in.
+
 An error has a `kind` (`cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`, `invalidRequest`, `io`,
-`image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 1; `ping` and `shutdown` are
-accepted at any version.
+`image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 2 (version 1 named the capture
+options `width` and `height` and had neither the output options, the frame size and region, nor `requestedFormat`);
+`ping` and `shutdown` are accepted at any version.
 
 **Files**: The lock file `daemon[-{instance}].lock` and the log file `daemon[-{instance}].log` in the `AgentVision`
 folder of the per-user application data folder. The daemon holds the lock exclusively for its whole life; the log file
@@ -121,8 +134,9 @@ other. The registry's own lock is held for dictionary access only and never duri
 
 **Hot path.** A snap of a camera that is open finds the session in the registry without listing devices (the camera
 list is cached and read again before a camera is opened, when nothing matches, and after a session failed), validates
-the request with the rules of `CameraSnapper`, takes the newest frame with one volatile read, and decodes, crops, and
-saves it with the shared steps of `CameraSnapper`. A camera that is not open is opened by the snap and stays open. A
+the request with the rules of `CameraSnapper`, takes the newest frame with one volatile read, and decodes it, applies
+the output options (region, scale, grid), and saves it with the shared steps of `CameraSnapper`. A camera that is not
+open is opened by the snap and stays open. A
 hot session that lost its camera is replaced once; a session that cannot deliver a frame is closed, as the one-shot
 snapshot would.
 
@@ -143,7 +157,8 @@ with both versions and the advice to stop and start the daemon.
 
 **Cross-hierarchy dependencies.** The subsystem depends on `CameraOpener`, `CameraSelector`, `CameraSession`,
 `CameraSnapper`, `CameraOpenOptions`, `SnapRequest`, and the exceptions of the Capture subsystem, on `ICameraSource`,
-`CameraEnumerator`, `CameraInfo`, and `CameraFormat` of the Cameras subsystem, and on `CropRectangle` of the Imaging
+`CameraEnumerator`, `CameraInfo`, and `CameraFormat` of the Cameras subsystem, and on `CropRectangle`,
+`ImageOutputOptions`, `ImageRegion`, `ImageScale`, and `ImageGrid` of the Imaging
 subsystem (and, through `CameraSnapper`, on `CameraImage`). The subsystem tests use a fake `ICameraSource` and the real
 Imaging subsystem, over real pipes in one process.
 

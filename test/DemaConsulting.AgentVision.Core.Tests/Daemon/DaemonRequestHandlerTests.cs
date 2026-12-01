@@ -21,6 +21,7 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 using DemaConsulting.CanvasNet.Codecs;
@@ -251,6 +252,34 @@ public class DaemonRequestHandlerTests
     }
 
     /// <summary>
+    ///     Test that the answer to a snap carries the mean brightness of the saved picture, the same value that the
+    ///     one-shot snapshot reports for the same frames, so that a dark picture is told through the daemon as well.
+    /// </summary>
+    /// <param name="level">The gray level of the frames of the camera.</param>
+    /// <param name="expectedDark">Whether the picture is expected to be very dark.</param>
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(200, false)]
+    public void DaemonRequestHandler_Handle_Snap_DarkOrBrightFrames_ReportsTheBrightnessOfTheOneShotSnapshot(byte level, bool expectedDark)
+    {
+        // Arrange: an open camera that streams frames of one gray level, and an equal camera for the one-shot snapshot
+        using var registry = new CameraRegistry(TestCameras.StreamingSource(level));
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
+
+        // Act: snap through the handler, and take the same picture with the snapper
+        var response = handler.Handle(Request(DaemonProtocol.SnapCommand, camera: "0", output: folder.File("a.png")));
+        var oneShot = new CameraSnapper(TestCameras.StreamingSource(level))
+            .Snap(new SnapRequest("0", folder.File("b.png")) { Options = TestCameras.QuickOptions() });
+
+        // Assert: the answer carries the brightness, which is the one of the one-shot snapshot and tells dark from bright
+        Assert.True(response.Ok);
+        Assert.Equal(oneShot.MeanBrightness, response.Snap!.MeanBrightness);
+        Assert.Equal(expectedDark, CameraImage.IsDark(response.Snap.MeanBrightness));
+    }
+
+    /// <summary>
     ///     Test that a snap of a camera that is not open opens it, keeps it hot, and that the next snap does not open it
     ///     again.
     /// </summary>
@@ -272,6 +301,127 @@ public class DaemonRequestHandlerTests
         Assert.False(second.Snap!.OpenedNow);
         Assert.Single(source.Devices);
         Assert.Single(registry.GetStatus());
+    }
+
+    /// <summary>
+    ///     Test that a snap that names another capture format than the one an open camera streams in still succeeds, does
+    ///     not open the camera again, and reports the format that the request would have selected.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_HotCameraOtherCaptureFormat_SucceedsAndReportsRequestedFormat()
+    {
+        // Arrange: a camera with two formats, opened without a request, which selects the larger one
+        var source = TestCameras.TwoFormatStreamingSource();
+        using var registry = new CameraRegistry(source);
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
+
+        // Act: snap and ask for the small format
+        var response = handler.Handle(
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: folder.File("a.png"), width: 32, height: 24));
+
+        // Assert: the picture exists, the camera stays in its open format, and the conflict is reported
+        Assert.True(response.Ok);
+        Assert.False(response.Snap!.OpenedNow);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), response.Snap.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.RequestedFormat);
+        Assert.True(File.Exists(folder.File("a.png")));
+        Assert.Single(source.Devices);
+    }
+
+    /// <summary>
+    ///     Test that a snap whose capture options select the format that is open is no conflict, whatever the way the
+    ///     options say it, and that a snap without capture options never is.
+    /// </summary>
+    /// <param name="width">The requested width, or zero for none.</param>
+    /// <param name="height">The requested height, or zero for none.</param>
+    /// <param name="fps">The requested frame rate, or zero for none.</param>
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(64, 48, 0)]
+    [InlineData(64, 0, 0)]
+    [InlineData(0, 0, 30)]
+    [InlineData(1000, 1000, 0)]
+    public void DaemonRequestHandler_Handle_Snap_HotCameraSameFormatSelected_ReportsNoConflict(int width, int height, int fps)
+    {
+        // Arrange: a camera with two formats, opened without a request, which selects the larger one
+        using var registry = new CameraRegistry(TestCameras.TwoFormatStreamingSource());
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
+
+        // Act: snap with options that select the open format (the size that is nearest to 1000x1000 is the larger one)
+        var response = handler.Handle(
+            Request(
+                DaemonProtocol.SnapCommand,
+                camera: "0",
+                output: folder.File("a.png"),
+                width: width == 0 ? null : width,
+                height: height == 0 ? null : height,
+                fps: fps == 0 ? null : fps));
+
+        // Assert: success without a conflict
+        Assert.True(response.Ok);
+        Assert.Null(response.Snap!.RequestedFormat);
+    }
+
+    /// <summary>
+    ///     Test that a snap of a camera that is not open opens it with the capture options of the request, which is no
+    ///     conflict.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_ColdCameraWithCaptureOptions_OpensRequestedFormatWithoutConflict()
+    {
+        // Arrange: a camera with two formats that is not open
+        var source = TestCameras.TwoFormatStreamingSource();
+        using var registry = new CameraRegistry(source);
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+
+        // Act: snap and ask for the small format
+        var response = handler.Handle(
+            Request(
+                DaemonProtocol.SnapCommand,
+                camera: "0",
+                output: folder.File("a.png"),
+                width: 32,
+                height: 24,
+                warmUpMilliseconds: 0));
+
+        // Assert: the camera was opened in the requested format, and nothing conflicts
+        Assert.True(response.Ok);
+        Assert.True(response.Snap!.OpenedNow);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.Camera.Format);
+        Assert.Null(response.Snap.RequestedFormat);
+    }
+
+    /// <summary>
+    ///     Test that the picture of a snap that opens the camera is the picture of the one-shot snapshot with the same
+    ///     capture options: both routes open the requested format and save the same bytes.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_CaptureOptions_SameFormatAndFileAsOneShotSnapshot()
+    {
+        // Arrange: the same two-format camera on two sources
+        using var folder = new TempDirectory();
+        var coldPath = folder.File("cold.png");
+        var hotPath = folder.File("hot.png");
+        var snapper = new CameraSnapper(TestCameras.TwoFormatStreamingSource());
+        using var registry = new CameraRegistry(TestCameras.TwoFormatStreamingSource());
+        var handler = new DaemonRequestHandler(registry);
+
+        // Act: take the picture both ways, asking for the small format
+        var options = TestCameras.QuickOptions() with { Width = 32, Height = 24 };
+        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Options = options });
+        var hot = handler.Handle(
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: hotPath, width: 32, height: 24, warmUpMilliseconds: 0));
+
+        // Assert: the same format was opened, no conflict exists on either route, and the files are identical
+        Assert.True(hot.Ok);
+        Assert.Equal(cold.Format, hot.Snap!.Camera.Format);
+        Assert.Null(hot.Snap.RequestedFormat);
+        Assert.Equal(File.ReadAllBytes(coldPath), File.ReadAllBytes(hotPath));
     }
 
     /// <summary>
@@ -300,7 +450,11 @@ public class DaemonRequestHandlerTests
         var handler = new DaemonRequestHandler(registry);
 
         // Act: take the picture both ways
-        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Crop = crop, Options = TestCameras.QuickOptions() });
+        var cold = snapper.Snap(new SnapRequest("0", coldPath)
+        {
+            Output = crop is { } area ? TestCameras.CropOutput(area) : ImageOutputOptions.None,
+            Options = TestCameras.QuickOptions()
+        });
         var hot = handler.Handle(Request(DaemonProtocol.SnapCommand, camera: "0", output: hotPath, crop: crop, warmUpMilliseconds: 0));
 
         // Assert: same size, same bytes
@@ -346,6 +500,97 @@ public class DaemonRequestHandlerTests
         Assert.Equal(DaemonErrorKind.InvalidRequest, response.Error!.ErrorKind);
         Assert.Empty(source.Devices);
         Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that output options that are wrong (two ways to name the region, two scales, values the library
+    ///     refuses, a cell outside the grid) are invalid requests with the very message that the library gives to an
+    ///     in-process caller, and that no camera is opened for them.
+    /// </summary>
+    /// <param name="scenario">The scenario: which part of the output options is wrong.</param>
+    [Theory]
+    [InlineData("two-regions")]
+    [InlineData("two-scales")]
+    [InlineData("bad-cells")]
+    [InlineData("cell-outside-grid")]
+    [InlineData("bad-grid-size")]
+    [InlineData("grid-size-without-grid-or-cells")]
+    [InlineData("bad-fractions")]
+    [InlineData("bad-max-size")]
+    [InlineData("bad-scale")]
+    public void DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage(string scenario)
+    {
+        // Arrange: a handler, a request that is wrong in one way, and the exception that an in-process caller gets
+        var source = TestCameras.StreamingSource();
+        using var registry = new CameraRegistry(source);
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        var path = folder.File("a.png");
+        var (request, expected) = scenario switch
+        {
+            "two-regions" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, crop: new CropRectangle(0, 0, 8, 8)) with { Cells = "C3" },
+                "Give only one of 'crop', 'region', and 'cells'."),
+            "two-scales" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { MaxSize = 100, Scale = 0.5 },
+                "Give either 'maxSize' or 'scale', not both."),
+            "bad-cells" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Cells = "3C" },
+                WithoutParameter(Record.Exception(() => ImageRegion.FromCells("3C"))!)),
+            "cell-outside-grid" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Cells = "I9" },
+                WithoutParameter(Record.Exception(() => new ImageOutputOptions { Region = ImageRegion.FromCells("I9") }.Validate())!)),
+            "bad-grid-size" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Grid = true, GridSize = "0x6" },
+                WithoutParameter(Record.Exception(() => ImageGrid.Parse("0x6"))!)),
+            "grid-size-without-grid-or-cells" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { GridSize = "4x3" },
+                "'gridSize' requires 'grid' or 'cells', because it only sets the grid that is drawn or that names the cells."),
+            "bad-fractions" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Region = new DaemonFractionRegion(0.5, 0, 0.75, 1) },
+                WithoutParameter(Record.Exception(() => ImageRegion.FromFractions(0.5, 0, 0.75, 1))!)),
+            "bad-max-size" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { MaxSize = 0 },
+                WithoutParameter(Record.Exception(() => ImageScale.FromMaxSize(0))!)),
+            _ => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Scale = 2 },
+                WithoutParameter(Record.Exception(() => ImageScale.FromFactor(2))!))
+        };
+
+        // Act: handle it
+        var response = handler.Handle(request);
+
+        // Assert: an invalid request with the library's message, no device, and no file
+        Assert.False(response.Ok);
+        Assert.Equal(DaemonErrorKind.InvalidRequest, response.Error!.ErrorKind);
+        Assert.Equal(expected, response.Error.Message);
+        Assert.Empty(source.Devices);
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that a snap with output options answers with the size of the frame and the region of the frame that
+    ///     the picture shows, and that the picture has the size that the options give.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_CellsAndMaxSize_ReportsSourceSizeAndRegion()
+    {
+        // Arrange: a handler over a 320x240 camera
+        using var registry = new CameraRegistry(TestCameras.GradientStreamingSource());
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        var path = folder.File("focus.png");
+
+        // Act: snap cells C3 to D4 of the default 8x6 grid, scaled to at most 40 pixels
+        var response = handler.Handle(
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: path, warmUpMilliseconds: 0) with { Cells = "d4:c3", MaxSize = 40 });
+
+        // Assert: cells are 40x40 pixels, so the block is 80x80 at 80,80, shown at 40x40 from a 320x240 frame
+        Assert.True(response.Ok, response.Error?.Message);
+        Assert.Equal((40, 40), (response.Snap!.Width, response.Snap.Height));
+        Assert.Equal((320, 240), (response.Snap.SourceWidth, response.Snap.SourceHeight));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), response.Snap.Region);
+        Assert.Equal((40, 40), ImageSize(path));
     }
 
     /// <summary>
@@ -529,6 +774,29 @@ public class DaemonRequestHandlerTests
     }
 
     /// <summary>
+    ///     Test that a log that itself fails does not turn an unexpected failure into an exception: the client still gets
+    ///     an internal-error response and the handler keeps working.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_UnexpectedFailureAndLogThrows_ReturnsInternalErrorAndKeepsWorking()
+    {
+        // Arrange: a source whose camera list fails unexpectedly, and a log that throws
+        var source = new FakeCameraSource([TestCameras.Camera()]) { Failure = new InvalidOperationException("boom") };
+        using var registry = new CameraRegistry(source);
+        var handler = new DaemonRequestHandler(registry, _ => throw new IOException("the log disk is full"));
+
+        // Act: a request that fails unexpectedly, then one that does not
+        var failed = handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0"));
+        var ping = handler.Handle(Request(DaemonProtocol.PingCommand));
+
+        // Assert: the response is the internal error of the original failure, and the handler still answers
+        Assert.False(failed.Ok);
+        Assert.Equal(DaemonErrorKind.Internal, failed.Error!.ErrorKind);
+        Assert.Contains("boom", failed.Error.Message, StringComparison.Ordinal);
+        Assert.True(ping.Ok);
+    }
+
+    /// <summary>
     ///     Test that an unknown command is an invalid request that lists the commands.
     /// </summary>
     [Fact]
@@ -626,6 +894,7 @@ public class DaemonRequestHandlerTests
     /// <param name="warmUpMilliseconds">The warm-up in milliseconds.</param>
     /// <param name="all">Whether the request applies to all cameras.</param>
     /// <param name="height">The requested height.</param>
+    /// <param name="fps">The requested frame rate.</param>
     /// <returns>The request.</returns>
     private static DaemonRequest Request(
         string command,
@@ -635,18 +904,31 @@ public class DaemonRequestHandlerTests
         int? width = null,
         int? warmUpMilliseconds = null,
         bool? all = null,
-        int? height = null) =>
+        int? height = null,
+        double? fps = null) =>
         new()
         {
             Command = command,
             Camera = camera,
             Output = output,
             Crop = crop,
-            Width = width,
-            Height = height,
+            CaptureWidth = width,
+            CaptureHeight = height,
+            FramesPerSecond = fps,
             WarmUpMilliseconds = warmUpMilliseconds,
             All = all
         };
+
+    /// <summary>
+    ///     Gets the message of an exception without the parameter suffix, the way the daemon reports it.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <returns>The message up to the parameter suffix.</returns>
+    private static string WithoutParameter(Exception exception)
+    {
+        var marker = exception.Message.IndexOf(" (Parameter '", StringComparison.Ordinal);
+        return marker >= 0 ? exception.Message[..marker] : exception.Message;
+    }
 
     /// <summary>
     ///     Reads the size of a picture file.

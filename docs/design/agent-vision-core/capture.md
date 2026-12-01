@@ -6,8 +6,10 @@
 
 The `Capture` subsystem keeps cameras open ("hot") and hands out their newest frame with almost no delay. It is the
 capability that the product exists for: opening a camera takes a second or more, so a long-running application opens
-each camera once and then reads frames from memory, from any thread, as often as it wishes. It separates four
-responsibilities so that each can be tested without a camera:
+each camera once and then reads frames from memory, from any thread, as often as it wishes. It is the natural entry
+point of the public API: its namespace declares the most public types and is documented by the internal `NamespaceDoc`
+class (`NamespaceDoc.cs`) with the open, keep hot, snapshot, and dispose flow and the exceptions to catch. It separates
+four responsibilities so that each can be tested without a camera:
 
 - `CameraSelector` decides *which* camera and *which* format a request means (pure functions).
 - `CameraOpener` opens a camera: it checks the options, asks the selector, starts the device through an
@@ -15,8 +17,9 @@ responsibilities so that each can be tested without a camera:
 - `CameraSession` is the open camera: it receives the frames of the device, discards the warm-up, publishes the newest
   frame, serves snapshots, and stops the device when it is disposed. It also owns the value types of the subsystem:
   `CameraFrame`, `CameraOpenOptions`, and the exceptions (`CameraException` and its four derived types).
-- `CameraSnapper` is the cold path: one call that opens a camera, takes one frame, optionally crops it, saves it, and
-  closes the camera again. The command-line tool calls it so that the tool stays a thin front-end.
+- `CameraSnapper` is the cold path: one call that opens a camera, takes one frame, applies the output options (region,
+  scale, grid), saves it, and closes the camera again. The command-line tool calls it so that the tool stays a thin
+  front-end.
 
 The subsystem knows no capture library: it reaches cameras only through `ICameraSource`, which belongs to the
 Cameras subsystem, and it reaches pictures only through the Imaging subsystem.
@@ -45,7 +48,8 @@ Cameras subsystem, and it reaches pictures only through the Imaging subsystem.
 
 - *Type*: In-process .NET instance method; part of the public API.
 - *Role*: Provider.
-- *Contract*: Takes a `SnapRequest` (camera, output path, optional crop, options) and returns a `SnapResult`. The
+- *Contract*: Takes a `SnapRequest` (camera, output path, output options, capture options) and returns a `SnapResult`
+  (the saved size, the size of the frame, the region of the frame in full-frame pixels, the camera, and the format). The
   camera is closed before the method returns or throws.
 - *Constraints*: Overwrites an existing output file. Writes nothing when it throws before the save.
 
@@ -77,22 +81,28 @@ definition. The default is one second; zero disables it.
 included, so that `FramesReceived`, `OpenedAt`, and `LastFrameAge` of a session can be read at any time without a
 snapshot and without waiting. A host such as the background daemon uses them to show that a camera is alive.
 
-**Shared snapshot steps.** `CameraSnapper` exposes its request validation, its crop-against-format check, and its
-decode, crop, and save step as internal members, and its own `Snap` uses them. The Daemon subsystem calls the same
-members for cameras that are already open, so a picture taken through the daemon passes the same checks and has the
-same bytes as a one-shot snapshot.
+**Shared snapshot steps.** `CameraSnapper` exposes its request validation, its pixel-crop-against-format check, and its
+decode, apply-output-options, and save step as internal members, and its own `Snap` uses them. The Daemon subsystem
+calls the same members for cameras that are already open, so a picture taken through the daemon passes the same checks
+and has the same bytes as a one-shot snapshot.
 
-**Format policy.** `CameraSelector` ranks the formats that can be converted to a picture. Without a request the
-default is the largest size not above 1920x1080 with at least 15 frames per second, then the highest rate, then JPEG,
-YUYV, NV12, UYVY, RGB24, RGB32, ARGB32, PNG in that order. With a request the nearest size wins, then the frame rate
-that is not below the request, then the same pixel-format order. A requested size that the camera lacks never fails.
+**Format policy.** `CameraSelector` ranks the formats that can be converted to a picture. The capture format is an
+open-time decision: a camera keeps the format it was opened with, and a crop or scale afterwards can only discard
+detail. Without a request the default is the highest resolution that offers at least 15 frames per second (a camera that
+reports no rate counts as fast enough), then the highest rate, then JPEG, YUYV, NV12, UYVY, RGB24, RGB32, ARGB32, PNG in
+that order; there is no upper limit on the size, and when no format reaches 15 frames per second the highest rate wins,
+then the highest resolution. With a request the nearest size wins, then the frame rate that is not below the request,
+then the same pixel-format order. A requested size that the camera lacks never fails. The default can be too much for
+the USB bandwidth of a hub that serves several cameras; the tool hints at a smaller capture format when a camera cannot
+be opened.
 
 **Disposal.** `CameraSession.Dispose` is idempotent. It marks the session closed, wakes waiting snapshots (which then
 throw `ObjectDisposedException`), disposes the device handle (which stops the camera and returns when no callback can
 run any more), and drops the held frame.
 
 **Cross-hierarchy dependencies.** The subsystem depends on `ICameraSource`, `CameraInfo`, `CameraFormat`,
-`CameraEnumerator`, and `EncodedFrame` of the Cameras subsystem, and on `CameraImage` and `CropRectangle` of the Imaging
+`CameraEnumerator`, and `EncodedFrame` of the Cameras subsystem, and on `CameraImage`, `CropRectangle`, and
+`ImageOutputOptions` of the Imaging
 subsystem (`CameraFrame.ToImage` and the snapper). The Cameras subsystem in turn throws `CameraOpenException` of this
 subsystem, so the two namespaces refer to each other by design: the exception is the one failure vocabulary of the
 library. The subsystem tests use a fake `ICameraSource` and the real Imaging subsystem.

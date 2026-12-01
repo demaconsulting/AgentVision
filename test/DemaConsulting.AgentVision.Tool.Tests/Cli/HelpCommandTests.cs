@@ -66,6 +66,175 @@ public class HelpCommandTests
     }
 
     /// <summary>
+    ///     Prints a help card with the shipped options and returns what it wrote.
+    /// </summary>
+    /// <param name="id">The id of the card.</param>
+    /// <returns>The output text.</returns>
+    private static string PrintCard(string id)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = HelpCommand.Create(output, error);
+        var answered = command.TryRun(["help", id], out var exitCode);
+        Assert.True(answered);
+        Assert.Equal(0, exitCode);
+        return output.ToString();
+    }
+
+    /// <summary>
+    ///     Test that the getting-started topic holds the whole basic workflow, so that nothing else must be read.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_GettingStarted_ContainsWholeWorkflow()
+    {
+        // Act: print the topic
+        var text = PrintCard("getting-started");
+
+        // Assert: the steps of the workflow, in order, with their commands
+        var position = 0;
+        foreach (var step in new[]
+                 {
+                     "agentvision cameras",
+                     "agentvision start",
+                     "agentvision snap --camera <n> --output overview.png --max-size 640 --grid",
+                     "agentvision snap --camera <n> --output detail.png --cell C3:D4",
+                     "agentvision stop"
+                 })
+        {
+            var found = text.IndexOf(step, position, StringComparison.Ordinal);
+            Assert.True(found >= 0, $"The topic lacks '{step}' in order.");
+            position = found + step.Length;
+        }
+
+        // Assert: the no-daemon one-liner, the size rule, the sharing, and the quoting are on the same page
+        Assert.Contains("agentvision snap --camera <n> --output frame.png", text);
+        Assert.Contains("full-resolution pixels", text);
+        Assert.Contains("AGENTVISION_INSTANCE", text);
+        Assert.Contains("--crop \"100,50,400,300\"", text);
+    }
+
+    /// <summary>
+    ///     Test that the snap-output topic states the size semantics first.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_SnapOutput_StatesSizeSemantics()
+    {
+        // Act: print the topic
+        var text = PrintCard("snap-output");
+
+        // Assert: the whole frame, the full-resolution rule, and the cell arithmetic are stated before the options
+        Assert.Contains("whole capture frame", text);
+        Assert.Contains("3840x2160", text);
+        Assert.Contains("full-resolution pixels", text);
+        Assert.Contains("1440x1080", text);
+        Assert.Contains("480x360", text);
+        Assert.True(
+            text.IndexOf("1440x1080", StringComparison.Ordinal) < text.IndexOf("--grid-size <c>x<r>", StringComparison.Ordinal),
+            "The sizes must come before the option table.");
+    }
+
+    /// <summary>
+    ///     Test that the daemon topic explains how agents that share a machine select their own daemon, for both shells.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_Daemon_ShowsInstanceSharingForBothShells()
+    {
+        // Act: print the topic
+        var text = PrintCard("daemon");
+
+        // Assert: the per-user daemon, the variable, and the snippets for PowerShell and bash
+        Assert.Contains("one daemon per user", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("$env:AGENTVISION_INSTANCE = 'agent1'", text);
+        Assert.Contains("export AGENTVISION_INSTANCE=agent1", text);
+        Assert.Contains("prints the instance name in use", text);
+    }
+
+    /// <summary>
+    ///     Test that the help topics state the first-snap cost and the pre-warm, the resolution trade-off, the rule for a
+    ///     camera name that several backends share and the recommended entry, and the troubleshooting of dark and
+    ///     placeholder pictures.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting()
+    {
+        // Act: print the topics, with the line wrapping of the output removed
+        var gettingStarted = Flatten(PrintCard("getting-started"));
+        var snapOutput = Flatten(PrintCard("snap-output"));
+        var snap = Flatten(PrintCard("snap"));
+        var cameras = Flatten(PrintCard("cameras"));
+        var open = Flatten(PrintCard("open"));
+
+        // Assert: the first snap opens the camera, which takes seconds, and open after start pre-warms it
+        Assert.Contains("first `snap` of a camera opens it", gettingStarted);
+        Assert.Contains("agentvision open --camera <n>", gettingStarted);
+        Assert.Contains("several seconds", gettingStarted);
+        Assert.Contains("the first `snap` of a camera opens it (several seconds)", open);
+
+        // Assert: a high capture resolution gives zoom detail but slower overviews, and a lower one the reverse
+        Assert.Contains("every snap, also a small overview, decodes the **full frame**", snapOutput);
+        Assert.Contains("makes every snap, overviews included, faster, at the cost of zoom detail", snapOutput);
+
+        // Assert: a name that several backends share picks the first
+        Assert.Contains("picks the first, `DirectShow`, and opens only it", snap);
+        Assert.Contains("not an error", cameras);
+        Assert.Contains("V4L2", cameras);
+        Assert.Contains("the same name means the same entry in every command and every process", cameras);
+        Assert.Contains("one hot camera per entry", cameras);
+
+        // Assert: dark pictures and placeholder pictures are troubleshot in the cameras topic, which snap points to
+        Assert.Contains("Very dark picture", cameras);
+        Assert.Contains("Check the lighting, a privacy shutter, or the lens cover", cameras);
+        Assert.Contains("Camera off\" placeholder", cameras);
+        Assert.Contains("privacy setting of the operating system", cameras);
+        Assert.Contains("for dark pictures", snap);
+    }
+
+    /// <summary>
+    ///     Test that the cameras topic recommends the DirectShow entry on Windows and says why.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy()
+    {
+        // Act: print the topic, with the line wrapping of the output removed
+        var cameras = Flatten(PrintCard("cameras"));
+
+        // Assert: the recommendation and its rationale, a plain name picking the same entry everywhere
+        Assert.Contains("On Windows, prefer the `DirectShow` entry:", cameras);
+        Assert.Contains("a plain name already picks it", cameras);
+        Assert.Contains("the same name means the same entry in every command and every process", cameras);
+        Assert.Contains("does not merge entries", cameras);
+        Assert.Contains("name a physical camera the same way in `open`, `snap`, and `close`", cameras);
+        Assert.Contains("the second open usually fails because the device is busy", cameras);
+    }
+
+    /// <summary>
+    ///     Test that every topic that describes the snap size says that <c>--output</c> is required, and none claims
+    ///     that a snap can run without an output file.
+    /// </summary>
+    /// <param name="id">The id of the card.</param>
+    [Theory]
+    [InlineData("getting-started")]
+    [InlineData("snap")]
+    [InlineData("snap-output")]
+    public void HelpCommand_TryRun_SizeTopics_StateThatOutputIsRequired(string id)
+    {
+        // Act: print the topic, with the line wrapping of the output removed
+        var text = Flatten(PrintCard(id));
+
+        // Assert: the output file is always required, and the size rule is tied to the region, scale, and grid options
+        Assert.Contains("`--output` is always required", text);
+        Assert.Contains("With no region, scale, or grid option", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no output option", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     Collapses every run of white space to one space, so that a phrase can be found however the output wraps it.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text on one line.</returns>
+    private static string Flatten(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+
+    /// <summary>
     ///     Test that the shipped catalog passes validation with warnings treated as errors; the
     ///     validation covers the expected topics, the purpose tags, and the command examples.
     /// </summary>

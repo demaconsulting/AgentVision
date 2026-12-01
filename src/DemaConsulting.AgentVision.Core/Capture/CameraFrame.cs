@@ -70,26 +70,65 @@ public sealed class CameraFrame
     /// </summary>
     /// <remarks>
     ///     Two snapshots with the same sequence number are the same frame, so a caller can tell whether a new
-    ///     frame has arrived between two snapshots.
+    ///     frame has arrived between two snapshots. The numbers are assigned by the camera source and increase with
+    ///     every frame; a frame that the source never delivered (the library only keeps the latest one) leaves a gap.
     /// </remarks>
     public long Sequence { get; }
 
     /// <summary>
     ///     Gets the wall-clock time at which the library received the frame.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The time is taken when the frame handler of this process received the frame from the capture library
+    ///         and is fixed from then on. It does not include what happens before that: the exposure of the sensor, the
+    ///         transfer over USB, and the work of the driver, which the library cannot observe. The frame is therefore
+    ///         older than this time says by that latency, which is typically up to one frame period (about 33 to 50 ms
+    ///         at 20 to 30 frames per second) plus a bounded jitter of the transfer.
+    ///     </para>
+    ///     <para>
+    ///         Use <see cref="Age"/>, not the difference to the current time that you compute yourself, to judge how
+    ///         old a frame is: the age is measured with a monotonic clock that a change of the system time cannot
+    ///         disturb.
+    ///     </para>
+    /// </remarks>
     public DateTimeOffset CapturedAt { get; }
 
     /// <summary>
-    ///     Gets how long ago the frame arrived, measured with a monotonic clock.
+    ///     Gets how long ago the frame arrived in this process, measured with a monotonic clock when the property is read.
     /// </summary>
-    /// <remarks>The age grows with every read; it is not fixed when the frame is created.</remarks>
+    /// <remarks>
+    ///     <para>
+    ///         The age is the current time minus <see cref="CapturedAt"/>, where <see cref="CapturedAt"/> is the moment
+    ///         at which the frame handler of this process received the frame. It is not fixed when the frame is created,
+    ///         so it keeps growing for as long as the caller holds the frame: the time that the caller spends decoding
+    ///         (<see cref="ToImage"/>: roughly 0.1 to 0.4 seconds at 1080p and up to about a second at 4K), saving, or waiting is part of the
+    ///         age. Read it right after <see cref="CameraSession.Snapshot"/> to judge whether the frame is fresh: then
+    ///         it is at most about one camera frame period (see <see cref="Cameras.CameraFormat.FramesPerSecond"/>) plus
+    ///         the time that the snapshot itself took.
+    ///     </para>
+    ///     <para>
+    ///         Like <see cref="CapturedAt"/>, the age excludes the latency before the frame reached the library
+    ///         (exposure, USB transfer, and driver), which cannot be observed from the process.
+    ///     </para>
+    /// </remarks>
     public TimeSpan Age => _time.GetElapsedTime(_arrivedTimestamp);
 
     /// <summary>
     ///     Gets the bytes of the frame as a complete JPEG, PNG, or BMP image file.
     /// </summary>
     /// <remarks>
-    ///     The memory is shared by every holder of the frame and must be treated as read-only.
+    ///     <para>
+    ///         The format follows the camera format that the session streams in (see
+    ///         <see cref="CameraSession.Format"/> and <see cref="Cameras.CameraFormat.PixelFormat"/>): a camera that
+    ///         streams JPEG or PNG delivers its frames as the device encoded them, and every other pixel
+    ///         format, such as <c>YUYV</c> or <c>NV12</c>, is converted to an uncompressed 24-bit BMP. Use the bytes
+    ///         as they are to write the file or to send it on without decoding; use <see cref="ToImage"/> when pixels
+    ///         are needed (to crop, scale, or draw a grid, which <see cref="Imaging.ImageOutputOptions"/> does).
+    ///     </para>
+    ///     <para>
+    ///         The memory is shared by every holder of the frame and must be treated as read-only.
+    ///     </para>
     /// </remarks>
     public ReadOnlyMemory<byte> EncodedData { get; }
 
@@ -99,9 +138,12 @@ public sealed class CameraFrame
     /// <returns>A new image owned by the caller, who must dispose it.</returns>
     /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
     /// <remarks>
-    ///     Decoding costs time that depends on the frame size (tens of milliseconds for a full-HD JPEG), so it is
-    ///     done on demand and on the calling thread, never in the camera's capture thread. Each call decodes again
-    ///     and returns an independent image.
+    ///     Decoding costs time that grows with the pixel count: it takes roughly 0.1 to 0.4 seconds for a
+    ///     1080p JPEG and up to about a second for 4K, depending on the machine and its load. It is done on demand and on the calling
+    ///     thread, never in the camera's capture thread, and each call decodes again and returns an independent
+    ///     image. The cost is paid after the snapshot, so the <see cref="Age"/> of the frame grows by the same time:
+    ///     take the snapshot, read what is needed from the frame, then decode. A caller that needs pixels only at
+    ///     a lower resolution should open the camera at that resolution (see <see cref="CameraOpenOptions"/>).
     /// </remarks>
     public CameraImage ToImage() => CameraImage.Decode(EncodedData);
 }

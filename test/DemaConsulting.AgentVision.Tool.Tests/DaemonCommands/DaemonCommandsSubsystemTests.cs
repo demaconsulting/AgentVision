@@ -110,6 +110,57 @@ public class DaemonCommandsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a daemon that cannot be started is reported with an error and exit code 1 through the start command,
+    ///     and that no daemon is left behind.
+    /// </summary>
+    [Fact]
+    public void DaemonCommands_Start_NeverReady_ReportsErrorAndExitsOne()
+    {
+        // Arrange: an endpoint that nobody serves, and a spawner that starts a process that never serves it
+        using var folder = new TempFolder();
+        var endpoint = folder.NewEndpoint();
+        var options = new StartCommandOptions
+        {
+            ReadyTimeout = TimeSpan.FromMilliseconds(500),
+            PollInterval = TimeSpan.FromMilliseconds(20)
+        };
+
+        // Act: start, then ask for the status
+        var start = CommandCapture.Run(
+            c => StartCommand.Run(c, endpoint, _ => new SpawnedDaemon(7, () => null), options), "start");
+        var status = CommandCapture.Run(c => DaemonControlCommands.Status(c, endpoint), "status");
+
+        // Assert: the start failed as an error on stderr, and there is still no daemon
+        Assert.Equal(1, start.ExitCode);
+        Assert.StartsWith("Error: ", start.Error);
+        Assert.Contains("did not answer within 0.5 seconds", start.Error);
+        Assert.Equal(string.Empty, start.Output);
+        Assert.Contains("not running", status.Output);
+    }
+
+    /// <summary>
+    ///     Test that errors follow the silent and log options: the console stays empty, the log holds the error, and the
+    ///     exit code still reports the failure.
+    /// </summary>
+    [Fact]
+    public void DaemonCommands_Errors_SilentWithLog_KeepsConsoleEmptyAndLogsErrorWithExitCodeOne()
+    {
+        // Arrange: a running daemon and a log file
+        using var daemon = TestDaemon.Start(new FakeCameraSource([DeskCamera]));
+        var logFile = daemon.Folder.File("errors.log");
+
+        // Act: ask for a camera that does not exist, silently, with a log
+        var open = CommandCapture.Run(
+            c => DaemonControlCommands.Open(c, daemon.Endpoint), "--silent", "--log", logFile, "open", "--camera", "99");
+
+        // Assert: nothing on the console, the error in the log, and the exit code 1
+        Assert.Equal(1, open.ExitCode);
+        Assert.Equal(string.Empty, open.Output);
+        Assert.Equal(string.Empty, open.Error);
+        Assert.Contains("Error: Camera '99' was not found", File.ReadAllText(logFile));
+    }
+
+    /// <summary>
     ///     Test that the commands that need a daemon say so when none runs, and the idempotent ones succeed.
     /// </summary>
     [Fact]

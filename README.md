@@ -13,13 +13,14 @@
 AgentVision gives AI agents fast access to webcams. It is delivered as the `DemaConsulting.AgentVision.Core` .NET
 library and the `DemaConsulting.AgentVision.Tool` .NET tool (command `agentvision`), which is a thin command-line
 front-end for the library. The goal of the project is low-latency webcam capture: keeping multiple cameras open
-("hot") so that frames can be captured, cropped, and saved with almost no delay, using
+("hot") so that frames can be captured, cropped, scaled, and saved with almost no delay, using
 [FlashCap][link-flashcap] and [DemaConsulting.CanvasNet][link-canvasnet], with the command-line tool optionally
 running through a background daemon.
 
 **Status**: under active development. Both packages can list the cameras of a machine and the video formats each one
-supports (`agentvision cameras`, or `CameraEnumerator` in the library), save one picture of a camera, optionally
-cropped, as PNG, JPEG, or BMP (`agentvision snap`, or `CameraSnapper` in the library), and keep cameras open ("hot")
+supports (`agentvision cameras`, or `CameraEnumerator` in the library), save one picture of a camera, whole or in part
+(a region, scaled down, with a labeled grid), as PNG, JPEG, or BMP (`agentvision snap`, or `CameraSnapper` in the
+library), and keep cameras open ("hot")
 so that the newest frame can be handed out, cropped, and saved with almost no delay. The command-line tool reaches the
 hot cameras through a background daemon: `agentvision start` starts it, `agentvision snap` then takes every picture
 from the cameras that it already holds open, and `agentvision stop` ends it. Without a daemon, `agentvision snap` still
@@ -42,15 +43,20 @@ AgentVision provides:
 - **Camera Enumeration**: `agentvision cameras` lists the video capture devices of the machine with their stable
   identifiers, names, and supported formats (resolution, pixel format, and frame rate), using [FlashCap][link-flashcap];
   a machine without a camera is reported plainly and is not an error
-- **Snapshot Command**: `agentvision snap --camera <index|id|name> --output <file>` saves one picture (optionally
-  cropped) as PNG, JPEG, or BMP, taking it from the daemon when one runs and otherwise opening the camera, waiting for
+- **Snapshot Command**: `agentvision snap --camera <index|id|name> --output <file>` saves one picture as PNG, JPEG, or
+  BMP, taking it from the daemon when one runs and otherwise opening the camera, waiting for
   it to warm up, and closing it again; problems give a clear message on standard error and a non-zero exit code
+- **Glance, Then Focus**: `snap` can keep a region (`--crop`, `--region`, or `--cell`), scale the picture down
+  (`--max-size` or `--scale`, never enlarging it), and draw a labeled grid (`--grid`), so that an agent takes a small
+  look at the whole frame first and then asks for the cells that matter; the one-line result names the picture size, the
+  frame size, and the region of the frame
 - **Hot Camera Capture (library)**: `CameraOpener` opens one or several cameras by index, identifier, or name and keeps
   them streaming; `CameraSession.Snapshot()` returns the newest frame from any thread without waiting, after a
   configurable warm-up that discards the dark first frames; disposing a session stops the camera
 - **Daemon Client and Server (library)**: `DaemonServer` and `DaemonClient` in the library implement the daemon and its
   versioned JSON-lines protocol, so an application can host or call a daemon without the tool
-- **Image Operations (library)**: decode a frame, crop a region, and save it as PNG, JPEG, or BMP by the file
+- **Image Operations (library)**: decode a frame, select a region (pixels, fractions, or grid cells), scale it down,
+  draw the labeled grid of the full frame, and save it as PNG, JPEG, or BMP by the file
   extension, using [DemaConsulting.CanvasNet][link-canvasnet]
 - **Standardized Command-Line Interface**: Context class handling common arguments
   (`--version`, `--help`, `--silent`, `--validate`, `--results`, `--depth`, `--log`)
@@ -87,6 +93,20 @@ dotnet add package DemaConsulting.AgentVision.Core
 
 ## Usage
 
+The most common use is two pictures: a small overview of the whole frame with a labeled grid, then a detail of the
+cells that matter. Everything you need for that is at the top of `agentvision --help`:
+
+```bash
+agentvision cameras                                                        # <n> below is the camera number it shows
+agentvision start                                                          # keep the cameras open, so snaps are instant
+agentvision snap --camera <n> --output overview.png --max-size 640 --grid
+agentvision snap --camera <n> --output detail.png --cell C3:D4
+agentvision stop                                                           # close the cameras and end the daemon
+agentvision snap --camera <n> --output frame.png                           # no daemon: opens the camera itself, slower
+```
+
+The rest of this section and the following ones show every command and option.
+
 ```bash
 # Default behavior (no arguments) — displays banner, copyright, and a pointer to the help
 agentvision
@@ -97,8 +117,12 @@ agentvision cameras
 # Save one picture of a camera (by index, identifier, or name) to a file
 agentvision snap --camera 0 --output frame.png
 
-# Keep only a region (x,y,width,height), prefer a size and frame rate, and warm up for 2 seconds
-agentvision snap --camera 0 --output region.jpg --crop 100,50,400,300 --width 1280 --height 720 --fps 30 --warmup 2000
+# Capture at a smaller format, keep only a region (x,y,width,height; quote the value), and warm up for 2 seconds
+agentvision snap --camera 0 --output region.jpg --crop "100,50,400,300" --capture-width 1280 --capture-height 720 --fps 30 --warmup 2000
+
+# Glance at the whole frame, small and with a labeled grid, then focus on cells C3 to D4
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid
+agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
 
 # Keep the cameras open in a background daemon, so that every picture is fast
 agentvision start
@@ -118,6 +142,7 @@ agentvision help
 agentvision help getting-started
 agentvision help cameras
 agentvision help snap
+agentvision help snap-output
 agentvision help daemon
 
 # Run self-validation
@@ -170,24 +195,82 @@ agentvision snap --camera 0 --output frame.png
 
 The tool opens the camera, discards the frames of the warm-up (1 second by default, because most cameras deliver dark
 frames at first), saves the next frame, closes the camera, prints one line such as
-`Saved frame.png (1280x720) from Integrated Webcam`, and exits with code 0. When a daemon runs (see
-[Running the Daemon](#running-the-daemon)), the command asks the daemon for the picture instead, and the camera stays
-open for the next one. The camera is the index that
-`agentvision cameras` prints, its `Id`, or its name; the `Id` is the stable choice for scripts. The extension of the
-output file chooses the format: `.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing file is overwritten, and its folder
-must exist.
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720` (the size of the saved picture,
+the size of the full frame, and the part of the frame that the picture shows), and exits with code 0. When a daemon runs
+(see the Running the Daemon section), the command asks the daemon for the picture instead, and the camera stays open for
+the next one. The camera is the index that `agentvision cameras` prints, its `Id`, or its name; the `Id` is the stable
+choice for scripts. The extension of the output file chooses the format: `.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing
+file is overwritten, and its folder must exist.
 
 | Option | Description |
 | --- | --- |
 | `--camera <camera>` | Required. The index, identifier, or name of the camera |
 | `--output <file>` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
-| `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels |
-| `--width <px>`, `--height <px>` | Prefer a picture of this size; the closest format of the camera is used |
-| `--fps <n>` | Prefer this frame rate |
+| `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels of the frame; quote it |
+| `--region <x,y,w,h>` | Keep only this region, as fractions of the frame from 0 to 1, such as `"0.25,0.25,0.5,0.5"` |
+| `--cell <c>`, `--cell <c>:<c>` | Keep one grid cell such as `C3`, or the block between two corners such as `C3:D4` |
+| `--max-size <px>` | Shrink the picture so that its longer side is at most this many pixels (1 to 8192) |
+| `--scale <factor>` | Shrink both sides by this factor, above 0 and at most 1 |
+| `--grid` | Draw the grid lines and the cell names over the picture |
+| `--grid-size <cols>x<rows>` | The grid, up to 26 by 26 (default `8x6`); needs `--grid` or `--cell` |
+| `--capture-width <px>`, `--capture-height <px>` | Capture at this size; the closest format is used |
+| `--fps <n>` | Prefer this capture frame rate |
 | `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
 
+**Quote the comma lists.** Write
+`--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes (PowerShell splits an unquoted comma list into
+separate arguments; the quoted form is right in every shell, and a value that arrives as a single number gets an error
+that says so).
+
+### Glance, Then Focus
+
+A large frame costs time and tokens that a first look does not need. Look at the whole frame first, small and with a
+grid, and then ask for only the part that matters:
+
+```bash
+# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names (A1 at the top left)
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid
+
+# Focus: only cells C3 to D4, at most 800 pixels on the long side
+agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+```
+
+**What size do I get?** With no region, scale, or grid option (`--output` is always required), the picture is the whole
+capture frame, such as 3840x2160 on a 4K camera. `--cell`, `--region`, and `--crop` without `--max-size` or `--scale`
+return **full-resolution pixels**. The cells follow the full-frame grid: on a 3840x2160 frame with the default 8x6 grid
+every cell is 480x360 pixels, so `C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result.
+
+The grid always covers the **full frame**, whichever region and scale are chosen, so a cell has the same name and the
+same pixels in the glance and in the focus. Use the same `--grid-size` for both. Columns are letters from `A` at the
+left, rows are numbers from `1` at the top, and either corner order works in `C3:D4`.
+
+The steps always run in the same order: select the region, scale it, then draw the grid. At most one of `--crop`,
+`--region`, and `--cell` may be given, and at most one of `--max-size` and `--scale`; a picture is never enlarged. The
+line that `snap` prints names the region in pixels of the full frame in the syntax of `--crop`, for example
+`Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360`, so the same part of the frame can be
+taken again with `--crop "480,360,480,360"`. The options work the same with and without the daemon. Run
+`agentvision help snap-output` for the examples.
+
+### Choosing the Capture Format
+
+The capture format is an open-time decision: it is chosen when a camera is opened and stays the same for as long as the
+camera is open. With no capture option, the camera opens at the highest resolution that it offers at 15 frames per
+second or more (at the same resolution the higher frame rate wins, then compressed JPEG; a camera that cannot reach 15
+frames per second opens in its fastest format). There is no upper limit, so a 4K camera opens at 4K.
+
+A high default resolution has a cost: several high-resolution cameras on one USB hub may not open together, because the
+hub cannot carry all of their data. When a camera fails to open and no capture option was given, the error message
+says so. Ask for a smaller capture format to fix it, for example
+`agentvision snap --camera 1 --output frame.png --capture-width 1280 --capture-height 720`.
+
+When a daemon holds a camera open, `snap` and `open` cannot change its format: the capture options of a `snap` for an
+open camera in another format do not apply. The picture is still taken, in the open format, and the tool prints a
+warning on standard error (the exit code stays 0) that names the open format and how to change it: run
+`agentvision close --camera <camera>`, then `agentvision open --camera <camera>` with the capture options.
+
 A problem, such as an unknown camera, a camera that another program holds, a camera that delivers no frame within 5
-seconds after the warm-up, an unsupported extension, a missing folder, or a crop outside the picture, prints
+seconds after the warm-up, an unsupported extension, a missing folder, a crop outside the picture, or a cell outside the
+grid, prints
 `Error: ...` with the reason on standard error, writes no file, and exits with code 1. The camera is always closed.
 Run `agentvision help snap` for the examples.
 
@@ -219,9 +302,10 @@ agentvision start
 # As often as needed: the first snap of a camera opens it, every later snap is fast
 agentvision snap --camera 1 --output first.png
 agentvision snap --camera 1 --output second.png
-agentvision snap --camera 1 --output detail.jpg --crop 100,50,400,300
+agentvision snap --camera 1 --output detail.jpg --crop "100,50,400,300"
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid
 
-# See what the daemon holds open: process, protocol, and per camera the format, frame count, and last frame age
+# See what the daemon holds open: instance, process, protocol, and per camera the format, frame count, and last frame age
 agentvision status
 
 # Once, at the end: close the cameras and end the daemon (safe to repeat)
@@ -240,12 +324,14 @@ the command; your numbers depend on the camera and the machine.
 | `open --camera <camera>` | Open a camera in the daemon ahead of time, so that the first `snap` is fast |
 | `close --camera <camera>` or `close --all` | Close one camera, or every camera, and keep the daemon running |
 
-`open` also takes `--width`, `--height`, `--fps`, and `--warmup`. These options (and the same options of `snap`) apply
-only when the daemon opens the camera; a camera that is already open keeps its format until you `close` it. The daemon
-writes the picture files, so `snap` turns a relative `--output` into an absolute path first. When a daemon exists but
-does not answer, `snap` fails with a message and does not open the camera behind its back. There is no idle time-out:
-the daemon runs until `agentvision stop`, until you sign out, or until the machine restarts. A running daemon locks the
-program files of the tool, so run `agentvision stop` before you update or rebuild it.
+`open` also takes `--capture-width`, `--capture-height`, `--fps`, and `--warmup`. These options (and the same options of
+`snap`) apply only when the daemon opens the camera; a camera that is already open keeps its format until you `close`
+it, and a `snap` that asks for another format prints a warning (see the Choosing the Capture Format section). The
+daemon writes the picture files, so `snap` turns a
+relative `--output` into an absolute path first. When a daemon exists but does not answer, `snap` fails with a message
+and does not open the camera behind its back. There is no idle time-out: the daemon runs until `agentvision stop`, until
+you sign out, or until the machine restarts. A running daemon locks the program files of the tool, so run
+`agentvision stop` before you update or rebuild it.
 
 ### Security and IPC
 
@@ -255,19 +341,26 @@ The daemon is reached through a local named pipe (a Unix domain socket on Linux)
   daemon, and both the daemon and its clients use `PipeOptions.CurrentUserOnly`, so that other accounts are refused.
 - Nothing listens on a network port. The daemon runs with your rights and writes the files that you name, so it can
   write any path that you could write yourself; treat it like the tool itself.
-- The messages are versioned JSON lines. A daemon that speaks another protocol version is reported with the advice to
-  run `agentvision stop` and then `agentvision start`.
+- The messages are versioned JSON lines (protocol version 2). A daemon that speaks another protocol version, for example
+  one that was started before an update, is reported with the advice to run `agentvision stop` and then
+  `agentvision start`.
 - A lock file in the `AgentVision` folder of your local application data folder makes sure that only one daemon runs
   per user and instance, and lets `start` recognize and replace the stale endpoint of a daemon that crashed. The daemon
   writes its problems to `daemon.log` in the same folder.
 - The environment variable `AGENTVISION_INSTANCE` (letters, digits, `-`, and `_`, up to 32 characters) selects a
-  separate, independent daemon; give every command the same value to reach it:
+  separate, independent daemon; give every command the same value to reach it. The daemon is per user, so **agents that
+  share a machine each set it to their own name**, and `agentvision status` prints the instance in use (`default` when
+  the variable is not set), whether or not a daemon runs:
 
 ```bash
 export AGENTVISION_INSTANCE=lab
 agentvision start
 agentvision snap --camera 1 --output lab.png
 agentvision stop
+```
+
+```powershell
+$env:AGENTVISION_INSTANCE = 'lab'
 ```
 
 ### Camera Quirks
@@ -289,13 +382,23 @@ Run `agentvision help daemon` for the same information in the built-in help.
 The library keeps a camera open ("hot"): opening takes a second or more, but every snapshot after the first is a read of
 the newest frame that is already in memory, so it is safe and cheap to take snapshots from many threads.
 
+The public API is in five namespaces, and the natural entry point is `DemaConsulting.AgentVision.Core.Capture`
+(`CameraOpener`, `CameraSession`, `CameraFrame`, and `CameraSnapper`). `Cameras` lists the cameras and defines the
+`ICameraSource` seam for your own cameras, `Imaging` turns a frame into a picture (region, scale, grid, and save),
+`Daemon` hosts or calls the background daemon, and `Daemon.Protocol` holds the answers of the daemon client. Every
+namespace is documented with when to use it, thread safety, disposal, and a getting-started example. The wire format of
+the daemon is not public; `DaemonClient.ProtocolVersion` is the version number that a program can show.
+
 ```csharp
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 
 var opener = new CameraOpener();
 
-// Open by the index that `agentvision cameras` prints, by identifier, or by name; open as many cameras as you like
+// Open by the index in the list that CameraEnumerator.Enumerate returns (the number that `agentvision cameras` prints),
+// by identifier, or by name; open as many cameras as you like.
+// The capture format is decided here: without Width, Height, and FramesPerSecond the camera opens at its highest
+// resolution that offers at least 15 frames per second
 using var session = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720 });
 
 // The first snapshot waits for the warm-up (1 s by default); later ones return at once
@@ -306,8 +409,41 @@ using var detail = image.Crop(new CropRectangle(100, 50, 320, 240));
 detail.Save("detail.png");
 ```
 
+A frame is the bytes of a JPEG, PNG, or BMP file (a JPEG or PNG as the camera delivers it, every other pixel format
+converted to a BMP), so `CameraFrame.EncodedData` can be forwarded as it is. `CameraFrame.Age` is the time since the
+library received the frame, and it keeps growing while your code works on the frame: read it right after
+`Snapshot()` to judge freshness. Decoding with `ToImage()` takes roughly 0.1 to 0.4 seconds
+for a 1080p JPEG and up to about a second for 4K, depending on the machine and its load.
+
 For one picture with one call, `new CameraSnapper().Snap(new SnapRequest("0", "picture.jpg"))` opens the camera, saves a
-frame (optionally cropped), and closes the camera again, also when something fails.
+frame, and closes the camera again, also when something fails. The `Output` property of the request chooses what happens
+to the frame before it is saved, in the same order as on the command line (region, scale, grid), and the result reports
+the size of the frame and the region of the frame that the picture shows:
+
+```csharp
+using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
+
+// Glance: the whole frame, at most 640 pixels on the long side, with the labeled grid
+var glance = new SnapRequest("0", "glance.png")
+{
+    Output = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true }
+};
+
+// Focus: cells C3 to D4 of the same grid, shown at their own size (a picture is never enlarged)
+var focus = new SnapRequest("0", "focus.png")
+{
+    Output = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(800) }
+};
+
+var snapper = new CameraSnapper();
+var result = snapper.Snap(focus);
+Console.WriteLine($"{result.Width}x{result.Height} of the {result.SourceWidth}x{result.SourceHeight} frame, region {result.Region}");
+```
+
+`ImageRegion.FromPixels`, `FromFractions`, and `FromCells` name a region, `ImageScale.FromMaxSize` and `FromFactor` a
+scale, and `ImageGrid` the grid (default 8 columns by 6 rows); `DaemonClient.Snap` accepts the same request and gives
+the same picture.
 
 Disposing a session stops the camera deterministically. Failures are reported with documented exceptions
 (`CameraNotFoundException`, `CameraOpenException`, `CameraTimeoutException`, and `CameraDisconnectedException`, all
@@ -331,12 +467,12 @@ pwsh ./build.ps1 -All -Hardware
 
 | Command | Description |
 | --- | --- |
-| `start` | Start the background daemon that keeps cameras open; see [Running the Daemon](#running-the-daemon) |
+| `start` | Start the background daemon that keeps cameras open; see the Running the Daemon section |
 | `stop` | Stop the daemon and close its cameras |
 | `status` | Show the daemon and the cameras it holds open |
-| `open` | Open a camera in the daemon (`--camera`, optionally `--width`, `--height`, `--fps`, `--warmup`) |
+| `open` | Open a camera in the daemon (`--camera`, and optionally the capture options and `--warmup`) |
 | `close` | Close one camera (`--camera`) or every camera (`--all`) in the daemon |
-| `snap` | Save one picture of a camera to a file; see [Saving a Picture](#saving-a-picture) |
+| `snap` | Save one picture of a camera to a file; see the Saving a Picture section |
 | `cameras` | List the available cameras and the formats they support |
 | `help [topic]` | Display the built-in help topics |
 
@@ -351,7 +487,9 @@ pwsh ./build.ps1 -All -Hardware
 | `--log <file>` | Write output to log file |
 
 The command options are an error without a command that accepts them: `snap` takes `--camera`, `--output`, `--crop`,
-`--width`, `--height`, `--fps`, and `--warmup`; `open` takes `--camera`, `--width`, `--height`, `--fps`, and `--warmup`;
+`--region`, `--cell`, `--max-size`, `--scale`, `--grid`, `--grid-size`,
+`--capture-width`, `--capture-height`, `--fps`, and `--warmup`; `open` takes `--camera`, `--capture-width`,
+`--capture-height`, `--fps`, and `--warmup`;
 and `close` takes `--camera` or `--all`. The environment variable `AGENTVISION_INSTANCE` selects a separate daemon for
 every command that uses one.
 

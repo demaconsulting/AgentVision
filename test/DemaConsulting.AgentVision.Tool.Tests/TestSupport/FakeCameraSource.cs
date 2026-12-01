@@ -56,6 +56,12 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
     public bool Streams { get; init; } = true;
 
     /// <summary>
+    ///     Gets the gray level of every pixel of the frames, or <see langword="null"/> for the gradient picture whose
+    ///     pixel at (x, y) is (x, y, 128). A level near zero makes a camera that sees nothing.
+    /// </summary>
+    public byte? SolidLevel { get; init; }
+
+    /// <summary>
     ///     Gets the exception that the opened device reports as its failure, as a camera that is unplugged does, or
     ///     <see langword="null"/> for a device that does not fail.
     /// </summary>
@@ -112,7 +118,7 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
 
         if (Streams)
         {
-            _ = Task.Run(() => StreamAsync(format, frameArrived, device.Token), CancellationToken.None);
+            _ = Task.Run(() => StreamAsync(format, SolidLevel, frameArrived, device.Token), CancellationToken.None);
         }
 
         return device;
@@ -122,11 +128,13 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
     ///     Delivers a synthetic frame every few milliseconds until the token is canceled.
     /// </summary>
     /// <param name="format">The format that decides the size of the frames.</param>
+    /// <param name="level">The gray level of every pixel, or <see langword="null"/> for the gradient picture.</param>
     /// <param name="frameArrived">The receiver of the frames.</param>
     /// <param name="cancellationToken">The token that is canceled when the device is disposed.</param>
     /// <returns>A task that ends when the device is disposed.</returns>
     private static async Task StreamAsync(
         CameraFormat format,
+        byte? level,
         Action<EncodedFrame> frameArrived,
         CancellationToken cancellationToken)
     {
@@ -136,7 +144,7 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
             while (!cancellationToken.IsCancellationRequested)
             {
                 index++;
-                frameArrived(new EncodedFrame(GradientBmp(format.Width, format.Height), TimeSpan.FromMilliseconds(index * 33), index));
+                frameArrived(new EncodedFrame(GradientBmp(format.Width, format.Height, level), TimeSpan.FromMilliseconds(index * 33), index));
                 await Task.Delay(FrameInterval, cancellationToken);
             }
         }
@@ -152,8 +160,9 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
     /// </summary>
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
+    /// <param name="level">The gray level of every pixel, or <see langword="null"/> for the gradient.</param>
     /// <returns>The bytes of the BMP file.</returns>
-    private static byte[] GradientBmp(int width, int height)
+    private static byte[] GradientBmp(int width, int height, byte? level)
     {
         // Rows are padded to a multiple of four bytes
         var stride = ((width * 3) + 3) / 4 * 4;
@@ -181,9 +190,9 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
             for (var x = 0; x < width; x++)
             {
                 var offset = 54 + (row * stride) + (x * 3);
-                data[offset] = 128;
-                data[offset + 1] = (byte)y;
-                data[offset + 2] = (byte)x;
+                data[offset] = level ?? 128;
+                data[offset + 1] = level ?? (byte)y;
+                data[offset + 2] = level ?? (byte)x;
             }
         }
 

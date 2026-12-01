@@ -264,17 +264,17 @@ public class ContextTests
     {
         // Act: create a context from the snap command with every option
         using var context = Context.Create(
-            ["snap", "--camera", "Desk Camera", "--output", "frame.png", "--crop", "10,20,30,40", "--width", "1280",
-             "--height", "720", "--fps", "29.97", "--warmup", "500"]);
+            ["snap", "--camera", "Desk Camera", "--output", "frame.png", "--crop", "10,20,30,40", "--capture-width", "1280",
+             "--capture-height", "720", "--fps", "29.97", "--warmup", "500"]);
 
         // Assert: the command and every option are recorded, and there is no error
         Assert.True(context.Snap);
         Assert.False(context.Cameras);
         Assert.Equal("Desk Camera", context.Camera);
         Assert.Equal("frame.png", context.OutputFile);
-        Assert.Equal(new CropRectangle(10, 20, 30, 40), context.Crop);
-        Assert.Equal(1280, context.Width);
-        Assert.Equal(720, context.Height);
+        Assert.Equal(new CropRectangle(10, 20, 30, 40), context.Output.Region!.Resolve(100, 100, ImageGrid.Default));
+        Assert.Equal(1280, context.CaptureWidth);
+        Assert.Equal(720, context.CaptureHeight);
         Assert.Equal(29.97, context.Fps);
         Assert.Equal(500, context.WarmupMilliseconds);
         Assert.Equal(0, context.ExitCode);
@@ -291,9 +291,12 @@ public class ContextTests
 
         // Assert: the optional options are not set
         Assert.True(context.Snap);
-        Assert.Null(context.Crop);
-        Assert.Null(context.Width);
-        Assert.Null(context.Height);
+        Assert.Null(context.Output.Region);
+        Assert.Null(context.Output.Scale);
+        Assert.False(context.Output.ShowGrid);
+        Assert.Equal(ImageGrid.Default, context.Output.Grid);
+        Assert.Null(context.CaptureWidth);
+        Assert.Null(context.CaptureHeight);
         Assert.Null(context.Fps);
         Assert.Null(context.WarmupMilliseconds);
     }
@@ -362,8 +365,13 @@ public class ContextTests
     [InlineData("--camera", "0")]
     [InlineData("--output", "frame.png")]
     [InlineData("--crop", "0,0,1,1")]
-    [InlineData("--width", "640")]
-    [InlineData("--height", "480")]
+    [InlineData("--region", "0,0,1,1")]
+    [InlineData("--cell", "C3")]
+    [InlineData("--max-size", "640")]
+    [InlineData("--scale", "0.5")]
+    [InlineData("--grid-size", "4x3")]
+    [InlineData("--capture-width", "640")]
+    [InlineData("--capture-height", "480")]
     [InlineData("--fps", "30")]
     [InlineData("--warmup", "100")]
     public void Context_Create_SnapOptionWithoutSnap_ThrowsArgumentException(string option, string value)
@@ -398,6 +406,235 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that the region, scale, and grid options are all recorded in the output options, and that the region
+    ///     and the scale resolve to what the values say.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapOutputOptions_RecordsRegionScaleAndGrid()
+    {
+        // Act: create a context with a cell range, a maximum size, and a grid of another size
+        using var cells = Context.Create(
+            ["snap", "--camera", "0", "--output", "f.png", "--cell", "c3:b2", "--max-size", "640", "--grid", "--grid-size", "4x3"]);
+        using var fractions = Context.Create(
+            ["snap", "--camera", "0", "--output", "f.png", "--region", "0.25,0.5,0.5,0.5", "--scale", "0.5"]);
+
+        // Assert: the cells are normalized and resolved with the chosen grid, and the scale limits the long side
+        Assert.Equal(new CropRectangle(1, 1, 2, 2), cells.Output.Region!.Resolve(4, 3, cells.Output.Grid));
+        Assert.Equal((640, 360), cells.Output.Scale!.Resolve(1920, 1080));
+        Assert.True(cells.Output.ShowGrid);
+        Assert.Equal(new ImageGrid(4, 3), cells.Output.Grid);
+
+        // Assert: the fractions and the factor are read with the invariant culture and resolve to pixels
+        Assert.Equal(new CropRectangle(480, 540, 960, 540), fractions.Output.Region!.Resolve(1920, 1080, ImageGrid.Default));
+        Assert.Equal((960, 540), fractions.Output.Scale!.Resolve(1920, 1080));
+        Assert.False(fractions.Output.ShowGrid);
+    }
+
+    /// <summary>
+    ///     Test that a grid size is accepted with a cell, which needs it to name the cells, without drawing the grid.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapGridSizeWithCell_IsAcceptedAndGridNotShown()
+    {
+        // Act: create a context with a cell and a grid size but no --grid
+        using var context = Context.Create(
+            ["snap", "--camera", "0", "--output", "f.png", "--cell", "B2", "--grid-size", "4x3"]);
+
+        // Assert: the grid names the cell, and it is not drawn
+        Assert.Equal(new ImageGrid(4, 3), context.Output.Grid);
+        Assert.False(context.Output.ShowGrid);
+        Assert.Equal(new CropRectangle(4, 4, 4, 4), context.Output.Region!.Resolve(16, 12, context.Output.Grid));
+    }
+
+    /// <summary>
+    ///     Test that two ways to name the region, or two ways to scale, are rejected whichever order they are given in,
+    ///     with a message that names both options.
+    /// </summary>
+    /// <param name="first">The first option and its value.</param>
+    /// <param name="second">The second option and its value.</param>
+    /// <param name="expected">The expected message start.</param>
+    [Theory]
+    [InlineData("--crop 0,0,1,1", "--region 0,0,1,1", "--crop and --region cannot be used together")]
+    [InlineData("--region 0,0,1,1", "--crop 0,0,1,1", "--crop and --region cannot be used together")]
+    [InlineData("--crop 0,0,1,1", "--cell C3", "--crop and --cell cannot be used together")]
+    [InlineData("--cell C3", "--crop 0,0,1,1", "--crop and --cell cannot be used together")]
+    [InlineData("--region 0,0,1,1", "--cell C3", "--region and --cell cannot be used together")]
+    [InlineData("--cell C3", "--region 0,0,1,1", "--region and --cell cannot be used together")]
+    [InlineData("--max-size 640", "--scale 0.5", "--max-size and --scale cannot be used together")]
+    [InlineData("--scale 0.5", "--max-size 640", "--max-size and --scale cannot be used together")]
+    public void Context_Create_SnapExclusiveOptions_ThrowsArgumentException(string first, string second, string expected)
+    {
+        // Arrange: a snap command with the two options
+        var arguments = new[] { "snap", "--camera", "0", "--output", "f.png" }
+            .Concat(first.Split(' '))
+            .Concat(second.Split(' '))
+            .ToArray();
+
+        // Act & Assert: the message names both options
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments));
+        Assert.Contains(expected, exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a grid size without a grid or a cell is rejected, because it would have no effect.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapGridSizeWithoutGridOrCell_ThrowsArgumentException()
+    {
+        // Act & Assert: the message names what is missing
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--grid-size", "4x3"]));
+        Assert.Contains("--grid-size requires --grid or --cell", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that the grid flag without the snap command is rejected.
+    /// </summary>
+    [Fact]
+    public void Context_Create_GridWithoutSnap_ThrowsArgumentException()
+    {
+        // Act & Assert: the flag belongs to the snap command, also for a command that does not accept it
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(["open", "--camera", "0", "--grid"]));
+        Assert.Contains("--grid", exception.Message);
+        Assert.Contains("'snap'", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a region in fractions that is not four valid numbers inside the frame is rejected.
+    /// </summary>
+    /// <param name="region">The region value.</param>
+    [Theory]
+    [InlineData("0,0,1")]
+    [InlineData("0,0,1,1,1")]
+    [InlineData("a,b,c,d")]
+    [InlineData("0.5,0,0.75,1")]
+    [InlineData("0,0.5,1,0.75")]
+    [InlineData("-0.1,0,0.5,0.5")]
+    [InlineData("1,0,0.5,0.5")]
+    [InlineData("0,0,0,0.5")]
+    [InlineData("0,0,0.5,1.5")]
+    [InlineData("NaN,0,0.5,0.5")]
+    [InlineData("0,0,Infinity,0.5")]
+    [InlineData("")]
+    public void Context_Create_SnapRegionInvalid_ThrowsArgumentException(string region)
+    {
+        // Act & Assert: the message names the option and the expected form
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--region", region]));
+        Assert.Contains("--region requires four numbers x,y,width,height as fractions", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a cell that is not a column letter and a row number, or two of them around a colon, is rejected.
+    /// </summary>
+    /// <param name="cell">The cell value.</param>
+    [Theory]
+    [InlineData("3C")]
+    [InlineData("A0")]
+    [InlineData("AA1")]
+    [InlineData("A27")]
+    [InlineData("C3:")]
+    [InlineData("C3:D4:E5")]
+    [InlineData("C03")]
+    [InlineData("")]
+    public void Context_Create_SnapCellInvalid_ThrowsArgumentException(string cell)
+    {
+        // Act & Assert: the message names the option and the expected form
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--cell", cell]));
+        Assert.Contains("--cell requires one cell such as C3", exception.Message);
+        Assert.Contains($"but got '{cell}'", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a maximum size that is not an integer from 1 to 8192 is rejected.
+    /// </summary>
+    /// <param name="value">An invalid value.</param>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("8193")]
+    [InlineData("big")]
+    [InlineData("1.5")]
+    public void Context_Create_SnapMaxSizeInvalid_ThrowsArgumentException(string value)
+    {
+        // Act & Assert: the message names the option and the range
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--max-size", value]));
+        Assert.Contains("--max-size requires an integer between 1 and 8192", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a scale factor that is not a number above 0 and at most 1 is rejected.
+    /// </summary>
+    /// <param name="value">An invalid value.</param>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0.5")]
+    [InlineData("1.5")]
+    [InlineData("2")]
+    [InlineData("half")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("")]
+    public void Context_Create_SnapScaleInvalid_ThrowsArgumentException(string value)
+    {
+        // Act & Assert: the message names the option and says that a picture is never enlarged
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--scale", value]));
+        Assert.Contains("--scale requires a number above 0 and at most 1", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a grid size that is not columns and rows from 1 to 26 is rejected.
+    /// </summary>
+    /// <param name="value">An invalid value.</param>
+    [Theory]
+    [InlineData("8")]
+    [InlineData("0x6")]
+    [InlineData("8x0")]
+    [InlineData("27x6")]
+    [InlineData("8x27")]
+    [InlineData("axb")]
+    [InlineData("8x6x2")]
+    [InlineData("-8x6")]
+    [InlineData("")]
+    public void Context_Create_SnapGridSizeInvalid_ThrowsArgumentException(string value)
+    {
+        // Act & Assert: the message names the option and the form
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--grid", "--grid-size", value]));
+        Assert.Contains("--grid-size requires columns and rows as CxR", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that fractions and the scale factor are read with the invariant culture, so a dot is the decimal
+    ///     separator everywhere.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapRegionAndScaleWithDecimalPoint_UsesInvariantCulture()
+    {
+        // Arrange: a culture whose decimal separator is a comma
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            // Act: create a context with fractional values
+            using var context = Context.Create(
+                ["snap", "--camera", "0", "--output", "f.png", "--region", "0.25,0.5,0.5,0.5", "--scale", "0.5"]);
+
+            // Assert: the values mean a quarter, a half, and a half
+            Assert.Equal(new CropRectangle(25, 50, 50, 50), context.Output.Region!.Resolve(100, 100, ImageGrid.Default));
+            Assert.Equal((50, 50), context.Output.Scale!.Resolve(100, 100));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>
     ///     Test that a crop that is not four valid integers is rejected.
     /// </summary>
     /// <param name="crop">The crop value.</param>
@@ -422,16 +659,56 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that a crop or region that arrives as a single number, as PowerShell delivers an unquoted comma
+    ///     list, gets the hint to quote the value.
+    /// </summary>
+    /// <param name="option">The region option.</param>
+    /// <param name="value">The single number.</param>
+    [Theory]
+    [InlineData("--crop", "100")]
+    [InlineData("--region", "0.25")]
+    public void Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue(string option, string value)
+    {
+        // Act: give the option one number
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", option, value]));
+
+        // Assert: the usual message names the form, and the hint says to quote the value
+        Assert.Contains($"but got '{value}'", exception.Message);
+        Assert.Contains("Quote the value", exception.Message);
+        Assert.Contains($"{option} \"x,y,w,h\"", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a crop or region that is not a single number does not get the hint to quote the value.
+    /// </summary>
+    /// <param name="option">The region option.</param>
+    /// <param name="value">A wrong value that is not a single number.</param>
+    [Theory]
+    [InlineData("--crop", "1,2,3")]
+    [InlineData("--crop", "a,b,c,d")]
+    [InlineData("--region", "0,0,2,2")]
+    public void Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint(string option, string value)
+    {
+        // Act: give the option four wrong parts
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", option, value]));
+
+        // Assert: no hint, because quoting is not the problem
+        Assert.DoesNotContain("Quote the value", exception.Message);
+    }
+
+    /// <summary>
     ///     Test that sizes and the warm-up that are not integers in range are rejected.
     /// </summary>
     /// <param name="option">The option.</param>
     /// <param name="value">An invalid value.</param>
     [Theory]
-    [InlineData("--width", "0")]
-    [InlineData("--width", "-5")]
-    [InlineData("--width", "wide")]
-    [InlineData("--height", "0")]
-    [InlineData("--height", "1.5")]
+    [InlineData("--capture-width", "0")]
+    [InlineData("--capture-width", "-5")]
+    [InlineData("--capture-width", "wide")]
+    [InlineData("--capture-height", "0")]
+    [InlineData("--capture-height", "1.5")]
     [InlineData("--warmup", "-1")]
     [InlineData("--warmup", "60001")]
     [InlineData("--warmup", "soon")]
@@ -470,8 +747,13 @@ public class ContextTests
     [InlineData("--camera")]
     [InlineData("--output")]
     [InlineData("--crop")]
-    [InlineData("--width")]
-    [InlineData("--height")]
+    [InlineData("--region")]
+    [InlineData("--cell")]
+    [InlineData("--max-size")]
+    [InlineData("--scale")]
+    [InlineData("--grid-size")]
+    [InlineData("--capture-width")]
+    [InlineData("--capture-height")]
     [InlineData("--fps")]
     [InlineData("--warmup")]
     public void Context_Create_SnapOptionWithoutValue_ThrowsArgumentException(string option)
@@ -479,6 +761,52 @@ public class ContextTests
         // Act & Assert: the option is the last argument, so its value is missing
         var exception = Assert.Throws<ArgumentException>(() => Context.Create(["snap", option]));
         Assert.Contains($"{option} requires", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that an option followed by another option is a missing value, not a value that looks like an option.
+    /// </summary>
+    /// <param name="option">The option that takes a value.</param>
+    /// <param name="next">The token that follows it.</param>
+    [Theory]
+    [InlineData("--camera", "--output")]
+    [InlineData("--output", "--grid")]
+    [InlineData("--crop", "--grid")]
+    [InlineData("--region", "--grid")]
+    [InlineData("--cell", "--grid")]
+    [InlineData("--max-size", "--grid")]
+    [InlineData("--scale", "--grid")]
+    [InlineData("--grid-size", "--grid")]
+    [InlineData("--capture-width", "--fps")]
+    [InlineData("--capture-height", "--fps")]
+    [InlineData("--fps", "--warmup")]
+    [InlineData("--warmup", "--fps")]
+    [InlineData("--log", "--silent")]
+    [InlineData("--results", "--validate")]
+    [InlineData("--result", "--validate")]
+    [InlineData("--depth", "--validate")]
+    [InlineData("--camera", "-h")]
+    [InlineData("--output", "-?")]
+    [InlineData("--log", "-v")]
+    public void Context_Create_OptionFollowedByOption_ThrowsArgumentExceptionNamingTheOption(string option, string next)
+    {
+        // Act & Assert: the next token is an option, so the value of the first option is missing
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(["snap", option, next, "f.png"]));
+        Assert.Contains($"{option} requires", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a value that merely contains or starts with a single dash is still a value.
+    /// </summary>
+    [Fact]
+    public void Context_Create_ValueWithSingleDash_IsAccepted()
+    {
+        // Act: a camera name and an output file that start with a single dash
+        using var context = Context.Create(["snap", "--camera", "-Cam", "--output", "-f.png"]);
+
+        // Assert: both are taken as values
+        Assert.Equal("-Cam", context.Camera);
+        Assert.Equal("-f.png", context.OutputFile);
     }
 
     /// <summary>
@@ -801,6 +1129,86 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that WriteWarning writes a "Warning:" line to stderr and leaves the exit code at zero.
+    /// </summary>
+    [Fact]
+    public void Context_WriteWarning_NotSilent_WritesWarningLineToStderrAndKeepsExitCode()
+    {
+        // Arrange: capture stderr and stdout
+        var originalError = Console.Error;
+        var originalOut = Console.Out;
+        try
+        {
+            using var errWriter = new StringWriter();
+            using var outWriter = new StringWriter();
+            Console.SetError(errWriter);
+            Console.SetOut(outWriter);
+            using var context = Context.Create([]);
+
+            // Act: write a warning
+            context.WriteWarning("Something was ignored.");
+
+            // Assert: the line is on stderr only, with its prefix, and nothing counts as an error
+            Assert.Equal("Warning: Something was ignored." + Environment.NewLine, errWriter.ToString());
+            Assert.Equal(string.Empty, outWriter.ToString());
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that WriteWarning is suppressed on the console by --silent but still reaches the log file, with the
+    ///     exit code at zero.
+    /// </summary>
+    [Fact]
+    public void Context_WriteWarning_SilentWithLog_SuppressesConsoleButLogsWarning()
+    {
+        // Arrange: stderr is captured and a log file is named
+        var originalError = Console.Error;
+        var logFile = Path.GetTempFileName();
+        try
+        {
+            using var errWriter = new StringWriter();
+            Console.SetError(errWriter);
+
+            // Act: write a warning in silent mode
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                context.WriteWarning("Something was ignored.");
+                Assert.Equal(0, context.ExitCode);
+            }
+
+            // Assert: nothing on stderr, the line in the log
+            Assert.Equal(string.Empty, errWriter.ToString());
+            Assert.Contains("Warning: Something was ignored.", File.ReadAllText(logFile));
+        }
+        finally
+        {
+            Console.SetError(originalError);
+            File.Delete(logFile);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the capture options of the previous release, --width and --height, are no longer arguments.
+    /// </summary>
+    /// <param name="option">The removed option.</param>
+    [Theory]
+    [InlineData("--width")]
+    [InlineData("--height")]
+    public void Context_Create_RemovedWidthAndHeightOptions_AreUnsupportedArguments(string option)
+    {
+        // Act & Assert: the old names are rejected like any unknown argument
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "frame.png", option, "640"]));
+        Assert.Contains($"Unsupported argument '{option}'", exception.Message);
+    }
+
+    /// <summary>
     ///     Test creating a context with --log flag pointing to an invalid path throws InvalidOperationException.
     /// </summary>
     [Fact]
@@ -854,13 +1262,13 @@ public class ContextTests
     {
         // Act: create a context from the open command with every option that it accepts
         using var context = Context.Create(
-            ["open", "--camera", "Desk Camera", "--width", "640", "--height", "480", "--fps", "15", "--warmup", "0"]);
+            ["open", "--camera", "Desk Camera", "--capture-width", "640", "--capture-height", "480", "--fps", "15", "--warmup", "0"]);
 
         // Assert: the command and every option are recorded
         Assert.True(context.Open);
         Assert.Equal("Desk Camera", context.Camera);
-        Assert.Equal(640, context.Width);
-        Assert.Equal(480, context.Height);
+        Assert.Equal(640, context.CaptureWidth);
+        Assert.Equal(480, context.CaptureHeight);
         Assert.Equal(15, context.Fps);
         Assert.Equal(0, context.WarmupMilliseconds);
     }
@@ -907,7 +1315,7 @@ public class ContextTests
     /// <param name="expected">What the message must contain.</param>
     [Theory]
     [InlineData("open", "The 'open' command requires --camera")]
-    [InlineData("open --width 640", "The 'open' command requires --camera")]
+    [InlineData("open --capture-width 640", "The 'open' command requires --camera")]
     [InlineData("close", "requires --camera <index|id|name> or --all")]
     [InlineData("close --camera 0 --all", "either --camera <index|id|name> or --all, not both")]
     public void Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException(string arguments, string expected)
@@ -926,7 +1334,8 @@ public class ContextTests
     [Theory]
     [InlineData("start --output frame.png", "--output can be used only with the 'snap' command")]
     [InlineData("status --camera 0", "--camera can be used only with the 'snap', 'open', or 'close' command")]
-    [InlineData("stop --width 640", "--width can be used only with the 'snap' or 'open' command")]
+    [InlineData("stop --capture-width 640", "--capture-width can be used only with the 'snap' or 'open' command")]
+    [InlineData("close --camera 0 --capture-height 480", "--capture-height can be used only with the 'snap' or 'open' command")]
     [InlineData("open --camera 0 --output frame.png", "--output can be used only with the 'snap' command")]
     [InlineData("open --camera 0 --crop 0,0,1,1", "--crop can be used only with the 'snap' command")]
     [InlineData("close --camera 0 --warmup 5", "--warmup can be used only with the 'snap' or 'open' command")]

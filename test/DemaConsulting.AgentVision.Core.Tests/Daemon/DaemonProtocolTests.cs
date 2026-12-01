@@ -22,6 +22,7 @@ using System.Globalization;
 using System.Text;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
@@ -33,43 +34,69 @@ namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
 public class DaemonProtocolTests
 {
     /// <summary>
-    ///     Gets one request for every command, with the options that the command uses.
+    ///     One request for every command, with the options that the command uses. The request type is internal, so the
+    ///     theory addresses the requests by their position, <see cref="RequestIndexes"/>.
     /// </summary>
-    public static TheoryData<DaemonRequest> RequestsOfEveryCommand =>
-        new()
+    private static readonly DaemonRequest[] RequestsOfEveryCommand =
+    [
+        new DaemonRequest { Command = DaemonProtocol.PingCommand },
+        new DaemonRequest { Command = DaemonProtocol.StatusCommand },
+        new DaemonRequest
         {
-            new DaemonRequest { Command = DaemonProtocol.PingCommand },
-            new DaemonRequest { Command = DaemonProtocol.StatusCommand },
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.OpenCommand,
-                Camera = "Integrated Webcam",
-                Width = 1280,
-                Height = 720,
-                FramesPerSecond = 29.97,
-                WarmUpMilliseconds = 500
-            },
-            new DaemonRequest { Command = DaemonProtocol.CloseCommand, Camera = "1" },
-            new DaemonRequest { Command = DaemonProtocol.CloseCommand, All = true },
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.SnapCommand,
-                Camera = "0",
-                Output = "C:\\pictures\\a \"quoted\" name.png",
-                Crop = new CropRectangle(10, 20, 30, 40)
-            },
-            new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
-        };
+            Command = DaemonProtocol.OpenCommand,
+            Camera = "Integrated Webcam",
+            CaptureWidth = 1280,
+            CaptureHeight = 720,
+            FramesPerSecond = 29.97,
+            WarmUpMilliseconds = 500
+        },
+        new DaemonRequest { Command = DaemonProtocol.CloseCommand, Camera = "1" },
+        new DaemonRequest { Command = DaemonProtocol.CloseCommand, All = true },
+        new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\pictures\\a \"quoted\" name.png",
+            Crop = new CropRectangle(10, 20, 30, 40)
+        },
+        new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\pictures\\region.png",
+            Region = new DaemonFractionRegion(0.25, 0.125, 0.5, 0.75),
+            Scale = 0.5,
+            Grid = true,
+            GridSize = "4x3"
+        },
+        new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\pictures\\cells.png",
+            Cells = "C3:D4",
+            MaxSize = 800,
+            Grid = true
+        },
+        new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
+    ];
+
+    /// <summary>
+    ///     Gets the positions of the requests of <see cref="RequestsOfEveryCommand"/>.
+    /// </summary>
+    public static TheoryData<int> RequestIndexes =>
+        new(Enumerable.Range(0, RequestsOfEveryCommand.Length));
 
     /// <summary>
     ///     Test that every request survives the trip through its JSON line unchanged.
     /// </summary>
-    /// <param name="request">The request.</param>
+    /// <param name="index">The position of the request.</param>
     [Theory]
-    [MemberData(nameof(RequestsOfEveryCommand))]
-    public void DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips(DaemonRequest request)
+    [MemberData(nameof(RequestIndexes))]
+    public void DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips(int index)
     {
         // Arrange / Act: write and read the request
+        var request = RequestsOfEveryCommand[index];
         var line = DaemonProtocol.Serialize(request);
         var parsed = DaemonProtocol.ParseRequest(line);
 
@@ -89,8 +116,8 @@ public class DaemonProtocolTests
         {
             Command = DaemonProtocol.OpenCommand,
             Camera = "0",
-            Width = 640,
-            Height = 480,
+            CaptureWidth = 640,
+            CaptureHeight = 480,
             FramesPerSecond = 30,
             WarmUpMilliseconds = 250
         };
@@ -99,12 +126,60 @@ public class DaemonProtocolTests
         var line = DaemonProtocol.Serialize(request);
 
         // Assert: the names are the ones of the protocol, and null members are left out
-        Assert.Contains("\"v\":1", line, StringComparison.Ordinal);
+        Assert.Contains("\"v\":2", line, StringComparison.Ordinal);
         Assert.Contains("\"cmd\":\"open\"", line, StringComparison.Ordinal);
         Assert.Contains("\"camera\":\"0\"", line, StringComparison.Ordinal);
+        Assert.Contains("\"captureWidth\":640", line, StringComparison.Ordinal);
+        Assert.Contains("\"captureHeight\":480", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"width\"", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"height\"", line, StringComparison.Ordinal);
         Assert.Contains("\"fps\":30", line, StringComparison.Ordinal);
         Assert.Contains("\"warmupMs\":250", line, StringComparison.Ordinal);
         Assert.DoesNotContain("output", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test the wire format of the output members of a snap request and its answer: the camel-case names, and
+    ///     that members that are not set are left out.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames()
+    {
+        // Arrange: a request with cells, a maximum size, and a grid, and an answer with the source size and region
+        var request = new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\a.png",
+            Cells = "C3:D4",
+            MaxSize = 800,
+            Grid = true,
+            GridSize = "4x3"
+        };
+        var summary = new DaemonCameraSummary(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30));
+        var response = new DaemonResponse
+        {
+            Ok = true,
+            Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(8, 6, 40, 30), 0.5, summary, false)
+        };
+
+        // Act: write both
+        var requestLine = DaemonProtocol.Serialize(request);
+        var responseLine = DaemonProtocol.Serialize(response);
+
+        // Assert: the names are the ones of the protocol, and the members that are not set are absent
+        Assert.Contains("\"cells\":\"C3:D4\"", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"maxSize\":800", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"grid\":true", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"gridSize\":\"4x3\"", requestLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"crop\"", requestLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"region\"", requestLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"scale\"", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"sourceWidth\":64", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"sourceHeight\":48", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"region\":{\"x\":8,\"y\":6,\"width\":40,\"height\":30}", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"meanBrightness\":0.5", responseLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("requestedFormat", responseLine, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -131,7 +206,26 @@ public class DaemonProtocolTests
             },
             new DaemonResponse { Ok = true, Open = new DaemonOpenResult(summary, true) },
             new DaemonResponse { Ok = true, Close = new DaemonCloseResult([summary]) },
-            new DaemonResponse { Ok = true, Snap = new DaemonSnapResult("C:\\a.png", 20, 16, summary, false) },
+            new DaemonResponse
+            {
+                Ok = true,
+                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(0, 0, 64, 48), 0.25, summary, false)
+            },
+            new DaemonResponse
+            {
+                Ok = true,
+                Snap = new DaemonSnapResult(
+                    "C:\\a.png",
+                    20,
+                    16,
+                    64,
+                    48,
+                    new CropRectangle(8, 6, 40, 30),
+                    0.75,
+                    summary,
+                    false,
+                    new CameraFormat(32, 24, "YUYV", 15))
+            },
             DaemonResponse.Failure(DaemonErrorKind.CameraNotFound, "Camera 'x' was not found.")
         };
 
@@ -148,8 +242,22 @@ public class DaemonProtocolTests
             Assert.Equal(response.Ping, parsed.Ping);
             Assert.Equal(response.Open, parsed.Open);
             Assert.Equal(response.Snap, parsed.Snap);
+
+            // The lists of the status and close payloads are compared member by member, through the complete JSON of
+            // the response, so a corrupted camera, state, time, or identity cannot pass
             Assert.Equal(response.Status?.Cameras.Count, parsed.Status?.Cameras.Count);
             Assert.Equal(response.Close?.Closed.Count, parsed.Close?.Closed.Count);
+            Assert.Equal(line, DaemonProtocol.Serialize(parsed));
+            if (response.Status != null)
+            {
+                Assert.Equal(response.Status.Cameras, parsed.Status!.Cameras);
+                Assert.Equal(response.Status with { Cameras = [] }, parsed.Status with { Cameras = [] });
+            }
+
+            if (response.Close != null)
+            {
+                Assert.Equal(response.Close.Closed, parsed.Close!.Closed);
+            }
             Assert.DoesNotContain('\n', line);
         }
     }
@@ -172,6 +280,18 @@ public class DaemonProtocolTests
         // A kind that a newer daemon invented, and a numeric one, are not trusted
         Assert.Equal(DaemonErrorKind.Internal, new DaemonError("somethingNew", "m").ErrorKind);
         Assert.Equal(DaemonErrorKind.Internal, new DaemonError("99", "m").ErrorKind);
+
+        // The number of a defined kind is not its name either: "0" must not become the first kind
+        foreach (var kind in Enum.GetValues<DaemonErrorKind>())
+        {
+            var number = ((int)kind).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(DaemonErrorKind.Internal, new DaemonError(number, "m").ErrorKind);
+        }
+
+        // Names are read without regard to case, but a list of names is not a name
+        Assert.Equal(DaemonErrorKind.CameraNotFound, new DaemonError("CameraNotFound".ToUpperInvariant(), "m").ErrorKind);
+        Assert.Equal(DaemonErrorKind.Internal, new DaemonError("cameraNotFound,internal", "m").ErrorKind);
+        Assert.Equal(DaemonErrorKind.Internal, new DaemonError("", "m").ErrorKind);
     }
 
     /// <summary>
@@ -185,13 +305,13 @@ public class DaemonProtocolTests
     [InlineData("[1,2]")]
     [InlineData("\"ping\"")]
     [InlineData("{}")]
-    [InlineData("{\"v\":1}")]
+    [InlineData("{\"v\":2}")]
     [InlineData("{\"cmd\":\"ping\"}")]
     [InlineData("{\"v\":\"one\",\"cmd\":\"ping\"}")]
-    [InlineData("{\"v\":1,\"cmd\":5}")]
-    [InlineData("{\"v\":1,\"cmd\":\"\"}")]
-    [InlineData("{\"v\":1,\"cmd\":\"open\",\"width\":\"wide\"}")]
-    [InlineData("{\"v\":1,\"cmd\":\"snap\",\"crop\":[1,2,3,4]}")]
+    [InlineData("{\"v\":2,\"cmd\":5}")]
+    [InlineData("{\"v\":2,\"cmd\":\"\"}")]
+    [InlineData("{\"v\":2,\"cmd\":\"open\",\"captureWidth\":\"wide\"}")]
+    [InlineData("{\"v\":2,\"cmd\":\"snap\",\"crop\":[1,2,3,4]}")]
     public void DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException(string line)
     {
         // Arrange / Act / Assert: empty lines, non-JSON, non-objects, a missing or mistyped envelope, and bad members
@@ -205,7 +325,7 @@ public class DaemonProtocolTests
     public void DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored()
     {
         // Arrange: a request with members of a future version
-        const string line = "{\"v\":1,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
+        const string line = "{\"v\":2,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
 
         // Act: read it
         var request = DaemonProtocol.ParseRequest(line);
@@ -216,23 +336,36 @@ public class DaemonProtocolTests
     }
 
     /// <summary>
+    ///     Test that this library speaks protocol version 2, the version that renamed the capture options.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ProtocolVersion_IsTwo()
+    {
+        // Arrange / Act / Assert: the constant, and the version that a new request and response carry
+        Assert.Equal(2, DaemonProtocol.ProtocolVersion);
+        Assert.Equal(2, new DaemonRequest().Version);
+        Assert.Equal(2, new DaemonResponse().Version);
+    }
+
+    /// <summary>
     ///     Test that a request of another version is read as its envelope only, because its options may mean something
     ///     else there.
     /// </summary>
     [Fact]
     public void DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope()
     {
-        // Arrange: a version 2 snap with an option whose type is not the one of version 1
-        const string line = "{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"crop\":\"10,10,5,5\"}";
+        // Arrange: a version 1 open with the old width member, which version 2 renamed to captureWidth
+        const string line = "{\"v\":1,\"cmd\":\"open\",\"camera\":\"0\",\"width\":640,\"height\":480}";
 
         // Act: read it
         var request = DaemonProtocol.ParseRequest(line);
 
         // Assert: it is understood well enough to be refused, and nothing else is trusted
-        Assert.Equal(2, request.Version);
-        Assert.Equal("snap", request.Command);
+        Assert.Equal(1, request.Version);
+        Assert.Equal("open", request.Command);
         Assert.Null(request.Camera);
-        Assert.Null(request.Crop);
+        Assert.Null(request.CaptureWidth);
+        Assert.Null(request.CaptureHeight);
     }
 
     /// <summary>
@@ -273,7 +406,7 @@ public class DaemonProtocolTests
 
             // Act: write and read
             var line = DaemonProtocol.Serialize(request);
-            var parsed = DaemonProtocol.ParseRequest("{\"v\":1,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
+            var parsed = DaemonProtocol.ParseRequest("{\"v\":2,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
 
             // Assert: the point is on the wire in both directions
             Assert.Contains("\"fps\":29.97", line, StringComparison.Ordinal);
@@ -302,7 +435,47 @@ public class DaemonProtocolTests
         Assert.False(DaemonProtocol.TryReadEnvelope("nonsense", out _, out _));
         Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":1}", out _, out _));
         Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":1,\"ok\":\"yes\"}", out _, out _));
+        Assert.False(DaemonProtocol.TryReadEnvelope("{\"v\":\"1\",\"ok\":true}", out _, out _));
         Assert.False(DaemonProtocol.TryReadEnvelope("[]", out _, out _));
+    }
+
+    /// <summary>
+    ///     Test that a response that lacks a member of the envelope, or has one of the wrong type, is rejected, and that
+    ///     a failure must carry its error.
+    /// </summary>
+    /// <param name="line">The incomplete response line.</param>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"v\":2}")]
+    [InlineData("{\"ok\":true}")]
+    [InlineData("{\"v\":\"2\",\"ok\":true}")]
+    [InlineData("{\"v\":2,\"ok\":\"true\"}")]
+    [InlineData("{\"v\":2,\"ok\":1}")]
+    [InlineData("{\"v\":2,\"ok\":false}")]
+    [InlineData("{\"v\":2,\"ok\":false,\"error\":null}")]
+    [InlineData("{\"v\":2,\"ok\":true,\"open\":{\"camera\":{\"id\":\"a\",\"name\":\"n\",\"backend\":\"b\",\"format\":{\"width\":0,\"height\":1,\"pixelFormat\":\"JPEG\",\"framesPerSecond\":30}},\"alreadyOpen\":false}}")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void DaemonProtocol_ParseResponse_IncompleteEnvelope_ThrowsProtocolException(string line)
+    {
+        // Arrange / Act / Assert: none of these is a response
+        Assert.Throws<DaemonProtocolException>(() => DaemonProtocol.ParseResponse(line));
+    }
+
+    /// <summary>
+    ///     Test that the smallest valid responses are accepted: a bare success, and a failure with its error.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ParseResponse_MinimalEnvelope_IsAccepted()
+    {
+        // Arrange / Act: a success without payload, and a failure with an error
+        var success = DaemonProtocol.ParseResponse("{\"v\":2,\"ok\":true}");
+        var failure = DaemonProtocol.ParseResponse("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"io\",\"message\":\"disk\"}}");
+
+        // Assert: both are read
+        Assert.True(success.Ok);
+        Assert.False(failure.Ok);
+        Assert.Equal(DaemonErrorKind.Io, failure.Error!.ErrorKind);
     }
 
     /// <summary>

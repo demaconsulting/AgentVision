@@ -4,7 +4,9 @@
 # PURPOSE:
 # - Define requirements for the AgentVisionCore Imaging subsystem
 # - The Imaging subsystem spans FrameDecoder (turns the bytes of a camera frame into pixels, and repairs the
-#   defects that cameras commonly have) and CameraImage (the picture: crop and save)
+#   defects that cameras commonly have), CameraImage (the picture: crop, scale, grid, and save), and the units that
+#   describe and draw the output: ImageGrid (named cells), ImageOutput (region, scale, and the pipeline), and
+#   GridOverlay (lines and labels)
 # - Subsystem requirements decompose the system requirement for image operations; they are validated by
 #   ImagingSubsystemTests.cs, which uses synthetic pictures, so no camera hardware is needed
 
@@ -15,20 +17,28 @@ sections:
         requirements:
           - id: AgentVisionCore-Imaging-Decode
             title: >-
-              The Imaging subsystem shall turn the bytes of a camera frame (JPEG, PNG, or BMP) into an image,
-              including a JPEG frame without Huffman tables, and shall report a frame that cannot be decoded as
-              invalid data.
+              The Imaging subsystem shall turn the bytes of a camera frame (JPEG, PNG, or BMP) into an image, including
+              a JPEG frame without Huffman tables.
             justification: |
               Cameras deliver frames in the formats that the decoder reads, and many motion JPEG cameras leave out the
-              Huffman tables, which no standard decoder accepts. The subsystem decodes what cameras really send and
-              refuses damaged data with one kind of error.
+              Huffman tables, which no standard decoder accepts. The subsystem decodes what cameras really send.
             children:
               - AgentVisionCore-FrameDecoder-Decode
               - AgentVisionCore-FrameDecoder-RepairHuffman
-              - AgentVisionCore-FrameDecoder-Invalid
             tests:
               - ImagingSubsystem_Decode_JpegBmpPngFrames_ProduceImages
               - ImagingSubsystem_Decode_JpegWithoutHuffmanTables_ProducesImage
+
+          - id: AgentVisionCore-Imaging-InvalidFrame
+            title: >-
+              The Imaging subsystem shall report a frame that is empty, is not a picture, or is damaged as invalid data.
+            justification: |
+              A camera can deliver a frame that was cut short or is no picture at all. Refusing it with one kind of
+              error lets every caller handle damaged data in one place.
+            children:
+              - AgentVisionCore-FrameDecoder-Invalid
+            tests:
+              - ImagingSubsystem_Decode_InvalidFrames_ThrowInvalidData
 
           - id: AgentVisionCore-Imaging-Crop
             title: >-
@@ -41,17 +51,112 @@ sections:
               - AgentVisionCore-CameraImage-CropIndependent
             tests:
               - ImagingSubsystem_Crop_Region_ProducesCroppedImage
+              - ImagingSubsystem_Crop_FrameDisposedAndSecondCrop_ImagesAreIndependent
 
           - id: AgentVisionCore-Imaging-Save
             title: >-
               The Imaging subsystem shall save an image as a PNG, JPEG, or BMP file that is chosen by the file
-              extension, and shall refuse any other extension.
+              extension.
             justification: |
               The file is the output that an agent, a person, or another program uses. The extension is the
-              natural statement of the wanted format, and an unknown extension must fail loudly instead of writing
-              a file that nothing can read.
+              natural statement of the wanted format.
             children:
               - AgentVisionCore-CameraImage-SaveByExtension
-              - AgentVisionCore-CameraImage-UnsupportedExtension
             tests:
               - ImagingSubsystem_Save_PngAndJpeg_CanBeReloaded
+              - ImagingSubsystem_Save_BmpAndUnsupportedExtension_WritesBmpAndRefusesTheOther
+
+          - id: AgentVisionCore-Imaging-SaveUnsupported
+            title: >-
+              The Imaging subsystem shall refuse to save an image under a file extension that it does not support, and
+              shall write no file.
+            justification: |
+              An unknown extension must fail loudly instead of writing a file that nothing can read.
+            children:
+              - AgentVisionCore-CameraImage-UnsupportedExtension
+            tests:
+              - ImagingSubsystem_Save_BmpAndUnsupportedExtension_WritesBmpAndRefusesTheOther
+
+          - id: AgentVisionCore-Imaging-Region
+            title: >-
+              The Imaging subsystem shall select the region of a decoded frame that is given in pixels, in fractions of
+              the frame, or as cells of a grid over the full frame (exactly one of them), and shall report the region
+              as a rectangle of full-frame pixels.
+            justification: |
+              Which part of the scene matters is known in different terms at different times, and the cells of the
+              grid overlay are the way that an agent points at a part of a picture it has already seen. The reported
+              full-frame rectangle makes every picture reproducible as a crop.
+            children:
+              - AgentVisionCore-ImageGrid-CellNames
+              - AgentVisionCore-ImageGrid-CellParse
+              - AgentVisionCore-ImageGrid-CellBounds
+              - AgentVisionCore-ImageGrid-CellBoundsInvalid
+              - AgentVisionCore-ImageOutput-Region
+              - AgentVisionCore-ImageOutput-RegionInvalid
+            tests:
+              - ImagingSubsystem_Region_PixelsFractionsAndCells_SelectTheSameArea
+
+          - id: AgentVisionCore-Imaging-Scale
+            title: >-
+              The Imaging subsystem shall scale a picture down to a longest side or by a factor, keeping the aspect
+              ratio, and shall never enlarge it.
+            justification: |
+              A small picture is a cheap first look at a large frame. A request that would enlarge a picture adds no
+              information, so the picture is left as it is.
+            children:
+              - AgentVisionCore-ImageOutput-Scale
+              - AgentVisionCore-ImageOutput-ScaleInvalid
+              - AgentVisionCore-CameraImage-Scale
+            tests:
+              - ImagingSubsystem_Scale_MaxSizeAndFactor_ShrinkButNeverEnlarge
+
+          - id: AgentVisionCore-Imaging-GridOverlay
+            title: >-
+              The Imaging subsystem shall draw a grid of named cells over a picture, with a line at every cell boundary
+              of the full frame inside the picture and the full-frame name of each cell in a light fill with a dark
+              outline.
+            justification: |
+              The grid is what turns "look at that part" into a precise request: a first picture shows the cell names,
+              and the next request names the cells of interest. The names are those of the full frame, so they do not
+              change when the region or the scale does.
+            children:
+              - AgentVisionCore-ImageGrid-Size
+              - AgentVisionCore-ImageGrid-SizeParse
+              - AgentVisionCore-GridOverlay-Lines
+              - AgentVisionCore-GridOverlay-NoBorderLine
+              - AgentVisionCore-GridOverlay-PictureKept
+              - AgentVisionCore-GridOverlay-Labels
+              - AgentVisionCore-GridOverlay-LabelsFit
+              - AgentVisionCore-CameraImage-DrawGrid
+            tests:
+              - ImagingSubsystem_Grid_RegionScaleAndOverlay_ProducesSavedPicture
+
+          - id: AgentVisionCore-Imaging-OutputPipeline
+            title: >-
+              The Imaging subsystem shall apply region selection, scaling, and the grid to a decoded frame in that
+              order, and shall return a picture that is independent of the frame together with the size of the frame
+              and the region of the frame that the picture shows.
+            justification: |
+              The grid is drawn last so that it is sharp at the final size, and it is defined over the full frame so
+              that its names are stable. One pipeline that every consumer calls keeps the one-shot and the daemon
+              routes identical.
+            children:
+              - AgentVisionCore-ImageOutput-Pipeline
+              - AgentVisionCore-ImageOutput-PipelineInvalid
+            tests:
+              - ImagingSubsystem_Grid_RegionScaleAndOverlay_ProducesSavedPicture
+
+          - id: AgentVisionCore-Imaging-Brightness
+            title: >-
+              The Imaging subsystem shall measure the mean brightness of a picture (0 for black to 1 for white) from a
+              bounded sample of its pixels, report it with every rendered picture, measured before the grid is drawn,
+              and tell whether it is below 8% of full scale (very dark).
+            justification: |
+              A dark room, a closed privacy shutter, or a covered lens gives a valid frame that shows nothing. A
+              cheap measurement that ignores the bright grid lets every front-end tell a dark picture from a lit one
+              in the same way.
+            children:
+              - AgentVisionCore-CameraImage-Brightness
+              - AgentVisionCore-ImageOutput-Brightness
+            tests:
+              - ImagingSubsystem_Brightness_DarkAndLitFrames_AreToldApartWithAndWithoutGrid

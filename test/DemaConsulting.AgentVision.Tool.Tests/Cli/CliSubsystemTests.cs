@@ -18,17 +18,40 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
+using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
 
 namespace DemaConsulting.AgentVision.Tool.Tests.Cli;
 
 /// <summary>
 ///     Subsystem tests for the CLI subsystem covering Context and Program integration.
 /// </summary>
+/// <remarks>
+///     Program is the host that these tests drive the Context through. Every camera they reach is a fake source, so
+///     the tests need no camera hardware and give the same result on every machine; the real cameras are covered only
+///     by the opt-in hardware tests.
+/// </remarks>
 [Collection("Sequential")]
 public class CliSubsystemTests
 {
+    /// <summary>
+    ///     The camera that the fake source reports.
+    /// </summary>
+    private static readonly CameraInfo DeskCamera = new(
+        "Fake:0",
+        "Desk Camera",
+        "Desk Camera (Fake)",
+        "Fake",
+        [new CameraFormat(64, 48, "JPEG", 30)]);
+
+    /// <summary>
+    ///     Creates a fake camera source with one camera.
+    /// </summary>
+    /// <returns>The source.</returns>
+    private static FakeCameraSource CreateSource() => new([DeskCamera]);
+
     /// <summary>
     ///     Test that Context and Program work together to handle version flag workflow.
     /// </summary>
@@ -202,7 +225,7 @@ public class CliSubsystemTests
 
             // Act: create context and run program logic
             using var context = Context.Create(args);
-            Program.Run(context);
+            Program.Run(context, CreateSource());
 
             // Assert: validate flag is parsed, summary is output, and exit code is success
             Assert.True(context.Validate, "Context should parse validate flag");
@@ -265,7 +288,7 @@ public class CliSubsystemTests
         {
             // Act: create context and run program logic
             using var context = Context.Create(args);
-            Program.Run(context);
+            Program.Run(context, CreateSource());
 
             // Assert: results flag is parsed, validation runs, and results file is written
             Assert.Equal(resultsFile, context.ResultsFile);
@@ -393,7 +416,7 @@ public class CliSubsystemTests
         {
             // Act: create context and run program logic
             using var context = Context.Create(args);
-            Program.Run(context);
+            Program.Run(context, CreateSource());
 
             // Assert: legacy --result alias is parsed, validation runs, and results file is written
             Assert.Equal(resultsFile, context.ResultsFile);
@@ -426,7 +449,7 @@ public class CliSubsystemTests
             // Act: create context and run program logic
             using (var context = Context.Create(args))
             {
-                Program.Run(context);
+                Program.Run(context, CreateSource());
 
                 // Assert: depth is parsed correctly
                 Assert.Equal(2, context.HeadingDepth);
@@ -477,30 +500,34 @@ public class CliSubsystemTests
         var path = Path.Combine(Path.GetTempPath(), $"cli_snap_{Guid.NewGuid()}.png");
         var args = new[]
         {
-            "snap", "--camera", "99", "--output", path, "--crop", "0,0,10,10", "--width", "640", "--height", "480",
+            "snap", "--camera", "99", "--output", path, "--crop", "0,0,10,10", "--capture-width", "640", "--capture-height", "480",
             "--fps", "30", "--warmup", "100"
         };
         var originalOut = Console.Out;
         var originalError = Console.Error;
+        var variable = DaemonEndpoint.InstanceVariableName;
+        var originalInstance = Environment.GetEnvironmentVariable(variable);
         using var capturedOut = new StringWriter();
         using var capturedError = new StringWriter();
 
         try
         {
+            // A unique daemon instance, so that no daemon of the machine takes the snap
+            Environment.SetEnvironmentVariable(variable, "t" + Guid.NewGuid().ToString("N")[..8]);
             Console.SetOut(capturedOut);
             Console.SetError(capturedError);
 
             // Act: create context and run program logic
             using var context = Context.Create(args);
-            Program.Run(context);
+            Program.Run(context, CreateSource());
 
             // Assert: the command and every option are parsed, and the run reports the unknown camera
             Assert.True(context.Snap, "Context should parse the snap command");
             Assert.Equal("99", context.Camera);
             Assert.Equal(path, context.OutputFile);
-            Assert.NotNull(context.Crop);
-            Assert.Equal(640, context.Width);
-            Assert.Equal(480, context.Height);
+            Assert.NotNull(context.Output.Region);
+            Assert.Equal(640, context.CaptureWidth);
+            Assert.Equal(480, context.CaptureHeight);
             Assert.Equal(30, context.Fps);
             Assert.Equal(100, context.WarmupMilliseconds);
             Assert.Equal(1, context.ExitCode);
@@ -510,6 +537,7 @@ public class CliSubsystemTests
         {
             Console.SetOut(originalOut);
             Console.SetError(originalError);
+            Environment.SetEnvironmentVariable(variable, originalInstance);
         }
     }
 
@@ -556,17 +584,16 @@ public class CliSubsystemTests
         {
             Console.SetOut(capturedOut);
 
-            // Act: create context and run program logic; the real source is used, so the list depends on the machine
+            // Act: create context and run program logic over the fake source, so the list does not depend on the machine
             using var context = Context.Create(args);
-            Program.Run(context);
+            Program.Run(context, CreateSource());
 
-            // Assert: the command is parsed, one of the two camera results is displayed, and the exit code is success
+            // Assert: the command is parsed, the camera of the fake source is listed, and the exit code is success
             Assert.True(context.Cameras, "Context should parse the cameras command");
             Assert.Equal(0, context.ExitCode);
             var output = capturedOut.ToString();
-            Assert.True(
-                output.Contains("No cameras found.") || output.Contains("Cameras found:"),
-                $"Neither camera result was reported: {output}");
+            Assert.Contains("Cameras found: 1", output);
+            Assert.Contains("Camera 0: Desk Camera", output);
         }
         finally
         {

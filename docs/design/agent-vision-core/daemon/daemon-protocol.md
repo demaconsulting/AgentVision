@@ -6,24 +6,39 @@
 
 `DaemonProtocol` defines what a client and the daemon say to each other and how it is written on a stream: one JSON
 object per line, with a version, a command, and flat options. It exists so that the format is in one place, can be
-tested without a pipe, and can be spoken by any program. It also owns the request, response, and error records of the
-protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRunningException`,
+tested without a pipe, and can be spoken by any program. The wire format is internal to the library: the type and its
+request, response, error, and fraction-region records are `internal`, and the version is published to consumers as
+`DaemonClient.ProtocolVersion`. It also owns the public answer records and error kinds that the client returns (in
+`DaemonResults.cs`, in the child namespace `Daemon.Protocol`, so that they do not bury the entry points of the
+`Daemon` namespace), and the exception types of the daemon (`DaemonException`, `DaemonNotRunningException`,
 `DaemonProtocolException`, and `DaemonRequestException`), which are the failure vocabulary of the whole subsystem.
 
 #### Data Model
 
-- **ProtocolVersion** (const, 1) and **MaxLineBytes** (const, 65536).
+- **ProtocolVersion** (const, 2; the public mirror is `DaemonClient.ProtocolVersion`) and **MaxLineBytes** (const,
+  65536).
 - **Commands** (consts): `ping`, `status`, `open`, `close`, `snap`, `shutdown`.
-- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, `Crop`
-  (`CropRectangle?`), `Width`, `Height`, `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, the region of a
+  snap in one of three alternative forms (`Crop` as `CropRectangle?` in pixels, `Region` as `DaemonFractionRegion?` in
+  fractions, or `Cells` as text such as `C3:D4`), the scale (`MaxSize` in pixels, or `Scale` as a factor), the grid
+  (`Grid`, and `GridSize` as `CxR` text), `CaptureWidth` (`captureWidth`), `CaptureHeight` (`captureHeight`),
+  `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonFractionRegion** (record): `X`, `Y`, `Width`, and `Height` as fractions of the frame.
 - **DaemonResponse** (record): `Version` (`v`), `Ok`, `Error`, and at most one payload: `Ping`, `Status`, `Open`,
   `Close`, or `Snap`. Null members are not written.
-- **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind` and
-  maps an unknown text to `Internal`.
+- **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind`
+  by comparing it with the camel-case name of each kind (ignoring letter case), so a text that is not a name, such as a
+  number, is `Internal` like any other unknown text.
 - **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
-  `Io`, `Image`, `ProtocolVersion`, `Internal`.
-- **Payload records**: `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
-  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult`.
+  `Io`, `Image`, `ProtocolVersion`, `Internal`. It lives in `DaemonResults.cs` in the child namespace
+  `DemaConsulting.AgentVision.Core.Daemon.Protocol`.
+- **Payload records** (in `DaemonResults.cs`, namespace `DemaConsulting.AgentVision.Core.Daemon.Protocol`):
+  `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
+  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries the saved size, `SourceWidth` and
+  `SourceHeight` of the full frame, the `Region` of the frame that the picture shows in full-frame pixels, the
+  `MeanBrightness` of the saved picture (0 to 1, JSON member `meanBrightness`), and
+  `RequestedFormat`, the format that the capture options of the snap would have selected, only when it differs from the
+  open format of the camera).
 - **Exceptions**: `DaemonException` (base), `DaemonNotRunningException`, `DaemonProtocolException`, and
   `DaemonRequestException` (with the `DaemonErrorKind`).
 - **JSON options**: camel-case names, case-insensitive reading, null members omitted, no indentation, relaxed escaping
@@ -34,14 +49,18 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 **Serialize** (request and response): Writes the JSON text of a message, which never contains a line feed.
 
 **ParseRequest**: Reads the envelope first with a JSON document: the line must be an object with a numeric `v` and a
-text `cmd`. When the version is not 1 and the command is not `ping` or `shutdown`, it returns a request with only the
+text `cmd`. When the version is not 2 and the command is not `ping` or `shutdown`, it returns a request with only the
 envelope filled, because the other members may mean something else in that version. Otherwise it reads the whole
 request; unknown members are ignored.
 
-**ParseResponse**: Reads a response; a line that is empty or not a valid response gives `DaemonProtocolException`.
+**ParseResponse**: Reads a response. The line must be a JSON object with a numeric `v` and a boolean `ok`, and a failure
+(`ok` false) must carry an `error`; a line that is empty, is not a valid response, lacks one of these members, has a
+member of the wrong type, or describes a camera that no camera can be (a format without a size, for example) gives
+`DaemonProtocolException`. A response is therefore never accepted because it happens to deserialize.
 
-**TryReadEnvelope**: Reads only `v` and `ok` of a response, which every version shares, so a client can accept the
-answer of a daemon of another version to `ping` or `shutdown`.
+**TryReadEnvelope**: Reads only `v` and `ok` of a response (`v` must be a number and `ok` a boolean, otherwise it
+returns false), which every version shares, so a client can recognize the version of any daemon and accept its answer to
+`ping` or `shutdown`.
 
 **IsVersionExempt**: True for `ping` and `shutdown`.
 

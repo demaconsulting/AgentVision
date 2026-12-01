@@ -25,13 +25,22 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The bytes are a JPEG, PNG, or BMP file image, so a frame can be written to disk as it is, sent over
-///         a network without being decoded, or decoded later with <c>CameraImage.Decode</c>. Cameras that
-///         deliver raw pixels (such as YUYV) have their frames converted to a BMP before they reach this type.
+///         The type is the unit that an <see cref="ICameraSource"/> hands to the library; consumers of the library see
+///         it as <c>CameraFrame.EncodedData</c>. The bytes are a complete JPEG, PNG, or BMP file image, so a frame can
+///         be written to disk as it is, sent over a network without being decoded, or decoded later with
+///         <see cref="Imaging.CameraImage.Decode(System.ReadOnlyMemory{byte})"/>.
+///     </para>
+///     <para>
+///         Which format arrives depends on the camera format (<see cref="CameraFormat.PixelFormat"/>): a camera that
+///         streams JPEG or PNG delivers its frames as they come from the device, and every other pixel
+///         format (such as <c>YUYV</c> or <c>NV12</c>) is converted to an uncompressed 24-bit BMP before it reaches
+///         this type. A BMP is much larger than a JPEG of the same frame, which is one reason to prefer a compressed
+///         camera format at high resolutions.
 ///     </para>
 ///     <para>
 ///         The array is owned by the receiver of the frame: a camera source never reuses or changes it after
-///         it has delivered it.
+///         it has delivered it, and the receiver must not change it either, because the same bytes can be shared by
+///         several holders.
 ///     </para>
 /// </remarks>
 /// <param name="Data">The bytes of the image file. Never empty.</param>

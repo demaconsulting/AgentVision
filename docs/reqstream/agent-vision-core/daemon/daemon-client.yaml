@@ -18,7 +18,8 @@ sections:
               - id: AgentVisionCore-DaemonClient-Commands
                 title: >-
                   The DaemonClient shall offer a typed call for every command of the daemon (ping, status, open, close,
-                  close all, snap, and shutdown), send the options that the caller gives, and refuse a snap whose output
+                  close all, snap, and shutdown), send the options that the caller gives, including the region, scale,
+                  and grid of a snap as the members of the protocol that belong to them, and refuse a snap whose output
                   path is not absolute.
                 justification: |
                   Every consumer of the daemon, and not only the command-line tool, should get the same behavior without
@@ -27,7 +28,19 @@ sections:
                 tests:
                   - DaemonClient_Commands_AgainstDaemon_ReturnTypedResults
                   - DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat
+                  - DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers
                   - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException
+
+              - id: AgentVisionCore-DaemonClient-ProtocolVersion
+                title: >-
+                  The DaemonClient shall publish the protocol version that it speaks as a public constant that equals
+                  the version of the wire protocol and of the daemon of the same release, so that a consumer can compare
+                  it with the version of a running daemon without access to the wire types.
+                justification: |
+                  The wire types are internal, but a program that finds a daemon of another version must be able to
+                  name both versions in its message to the user.
+                tests:
+                  - DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon
 
               - id: AgentVisionCore-DaemonClient-NotRunning
                 title: >-
@@ -50,6 +63,19 @@ sections:
                 tests:
                   - DaemonClient_Ping_LockHeldButNobodyAccepts_ThrowsDaemonExceptionAfterConnectTimeout
 
+              - id: AgentVisionCore-DaemonClient-BoundedTimeouts
+                title: >-
+                  The DaemonClient shall refuse time limits that would make it wait without a bound: a connect,
+                  response,
+                  or long response timeout that is zero, negative, or infinite.
+                justification: |
+                  The limits exist so that a stuck daemon never hangs the caller. An infinite or non-positive value
+                  would
+                  silently remove that protection, so it is refused when the client is created.
+                tests:
+                  - DaemonClient_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException
+                  - DaemonClient_Constructor_HugeTimeout_ThrowsArgumentOutOfRangeException
+
               - id: AgentVisionCore-DaemonClient-ResponseTimeout
                 title: >-
                   The DaemonClient shall give up with an error that names the remedy when the daemon does not answer
@@ -63,25 +89,46 @@ sections:
 
               - id: AgentVisionCore-DaemonClient-VersionCheck
                 title: >-
-                  The DaemonClient shall report a daemon of another protocol version with an error that names both
-                  versions and tells the user to stop and start the daemon, and shall still let ping and shutdown work
-                  with such a daemon.
+                  The DaemonClient shall report a daemon of another protocol version, however its payload looks, with an
+                  error that names both versions and tells the user to stop and start the daemon.
                 justification: |
                   After an update the user may be talking to an old daemon. Telling them what happened and what to do
-                  beats a confusing failure, and the old daemon must remain stoppable.
+                  beats a confusing failure, and the version is decided from the part of the answer that never changes,
+                  so that an old daemon with another payload is still reported as a version mismatch and not as a
+                  damaged answer.
                 tests:
                   - DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy
-                  - DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2
+                  - DaemonClient_GetStatus_DaemonOfVersion1_MessageNamesBothVersionsAndRemedy
+                  - DaemonClient_GetStatus_OtherVersionWithUnreadablePayload_ReportsVersionMismatch
+                  - DaemonClient_Snap_DaemonOfVersion1_ThrowsProtocolExceptionWithRemedy
+
+              - id: AgentVisionCore-DaemonClient-CrossVersionCommands
+                title: >-
+                  The DaemonClient shall let ping and shutdown work with a daemon of another protocol version, whose
+                  payload it may not be able to read.
+                justification: |
+                  The old daemon must remain recognizable and stoppable, or the user would have to kill its process.
+                tests:
                   - DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork
 
               - id: AgentVisionCore-DaemonClient-RemoteError
                 title: >-
                   The DaemonClient shall report a failure that the daemon answers as an exception that carries the kind
-                  and the message of the daemon, shall report an answer that cannot be understood as a protocol failure,
-                  and shall leave the daemon running.
+                  and the message of the daemon, and shall leave the daemon running.
                 justification: |
                   The caller needs the kind to react and the message to tell the user, and a failed request is not a
                   reason to stop the daemon or the client.
                 tests:
                   - DaemonClient_Snap_UnknownCamera_ThrowsRequestExceptionWithKindAndDaemonSurvives
+
+              - id: AgentVisionCore-DaemonClient-InvalidAnswer
+                title: >-
+                  The DaemonClient shall report an answer that cannot be understood, or that lacks the members of a
+                  response, as a protocol failure, and a connection that closes without an answer as a daemon failure.
+                justification: |
+                  A garbled or incomplete answer must never be taken for a success, and the caller must be able to
+                  tell a
+                  broken daemon from a request that failed.
+                tests:
                   - DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException
+                  - DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException

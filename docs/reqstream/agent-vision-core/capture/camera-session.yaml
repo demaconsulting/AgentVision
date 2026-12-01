@@ -18,12 +18,14 @@ sections:
             requirements:
               - id: AgentVisionCore-CameraSession-HoldLatest
                 title: >-
-                  The CameraSession shall return the newest frame that arrived after the warm-up to every snapshot
-                  without waiting, and shall return the same frame again until a newer one arrives.
+                  Once a frame that arrived after the warm-up exists, the CameraSession shall return the newest such
+                  frame to every snapshot without waiting for the camera, and shall return the same frame again until a
+                  newer one arrives.
                 justification: |
                   A snapshot that waits for the camera is as slow as opening the camera for every picture. Holding the
                   newest frame in memory makes a snapshot a read, so the answer is current and immediate, and a
-                  caller can tell by the frame number whether anything new has arrived.
+                  caller can tell by the frame number whether anything new has arrived. The first snapshot of a new
+                  session, before any such frame exists, is the case of the first-frame requirement.
                 tests:
                   - CameraSession_Snapshot_AfterFrames_ReturnsLatest
                   - CameraSession_Snapshot_Repeated_ReturnsSameFrameUntilNewArrives
@@ -33,13 +35,13 @@ sections:
 
               - id: AgentVisionCore-CameraSession-FirstFrame
                 title: >-
-                  The CameraSession shall make the first snapshot wait, without polling, for the first frame that
-                  arrives after the warm-up, and shall report a timeout exception that names the camera when no frame
-                  arrives within the first-frame timeout after the warm-up.
+                  The CameraSession shall make a snapshot that is taken before any frame has arrived after the warm-up
+                  wait for the first such frame, and shall report a timeout exception that names the camera when no
+                  frame arrives within the first-frame timeout after the warm-up.
                 justification: |
-                  Right after the camera is opened no frame exists yet. Waiting for it (on an event, so that no
-                  processor time is spent) gives a fresh session a picture; a camera that never delivers one must
-                  end the wait with a clear message instead of hanging the caller.
+                  Right after the camera is opened no frame exists yet. Waiting for it gives a fresh session a picture;
+                  a camera that never delivers one must end the wait with a clear message instead of hanging the
+                  caller.
                 tests:
                   - CameraSession_Snapshot_FirstFrameArrivesLate_Waits
                   - CameraSession_Snapshot_NoFrame_ThrowsTimeout
@@ -62,8 +64,8 @@ sections:
                   The CameraSession shall allow any number of threads to take snapshots at the same time, while the
                   device delivers frames, without failures and without a caller-supplied lock.
                 justification: |
-                  A service answers many requests at once. A lock-free hand-over of the newest frame lets every
-                  request proceed and never blocks the device thread, which would otherwise make the camera drop
+                  A service answers many requests at once. Every request must proceed without waiting for the others,
+                  and the device must never be held up by a reader, which would otherwise make the camera drop
                   frames.
                 tests:
                   - CameraSession_Snapshot_ManyThreads_NoExceptionsAndValidFrames
@@ -85,15 +87,24 @@ sections:
               - id: AgentVisionCore-CameraSession-Disconnect
                 title: >-
                   The CameraSession shall make snapshots fail with a disconnected exception that carries the cause
-                  when the device reports a failure, and when the newest frame is older than the stale-frame
-                  timeout.
+                  when the device reports a failure.
                 justification: |
-                  An unplugged camera leaves its last frame in memory. Serving that frame as if it were current would
-                  mislead the agent, so a failure or a silence longer than the limit must end the session's service
-                  with a message that says the camera is gone.
+                  An unplugged or failed camera leaves its last frame in memory. Serving that frame as if it were
+                  current would mislead the agent, so a reported failure must end the session's service with a message
+                  that says the camera is gone.
                 tests:
                   - CameraSession_Snapshot_DeviceFaulted_ThrowsDisconnected
                   - CameraSession_Snapshot_FaultWhileWaiting_ThrowsDisconnected
+
+              - id: AgentVisionCore-CameraSession-StaleFrame
+                title: >-
+                  The CameraSession shall make snapshots fail with a disconnected exception when the newest frame is
+                  older than the stale-frame timeout.
+                justification: |
+                  A camera that is unplugged does not always report a failure; it just goes silent. A frame that is
+                  older than the limit must not be served as a current picture, so the silence itself is treated as a
+                  lost camera.
+                tests:
                   - CameraSession_Snapshot_FramesStop_ThrowsDisconnectedAfterStaleTimeout
 
               - id: AgentVisionCore-CameraSession-Statistics
@@ -108,3 +119,29 @@ sections:
                 tests:
                   - CameraSession_Statistics_FramesDuringAndAfterWarmUp_CountedAndAgeUnknownBeforeFirst
                   - CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen
+
+              - id: AgentVisionCore-CameraSession-FrameAge
+                title: >-
+                  The CameraSession shall report the age of a frame as the time since the frame arrived at the session,
+                  measured with the clock of the session whenever the age is read, so that the age keeps growing while
+                  the caller holds the frame.
+                justification: |
+                  A caller judges whether a picture is fresh by its age. Measurements on real cameras showed that an
+                  age of 230 to 380 ms was the time that the caller had spent decoding and saving the frame, not a
+                  delay in the library: a frame is at most about one camera frame period old right after the snapshot.
+                  The age must therefore count from the arrival of the frame and grow with the caller's work, and the
+                  tests pin these semantics with an injected clock so that they never depend on wall-clock time.
+                tests:
+                  - CameraSession_Snapshot_FrameArrivedBeforeSnapshot_AgeCountsFromArrivalNotFromSnapshot
+                  - CameraSession_Snapshot_CallerWorkAfterwards_AgeGrowsWithClockButCapturedAtIsFixed
+
+              - id: AgentVisionCore-CameraSession-NewestOnly
+                title: >-
+                  The CameraSession shall serve the newest frame that has arrived and shall not queue older ones, so
+                  that
+                  a burst of frames never makes a snapshot late.
+                justification: |
+                  A backlog would make every picture older than the camera's own frame period. Only the newest frame is
+                  ever wanted, and its age is counted from its own arrival and not from the burst before it.
+                tests:
+                  - CameraSession_Snapshot_BurstThenNewFrame_ServesNewestWithAgeFromItsOwnArrival

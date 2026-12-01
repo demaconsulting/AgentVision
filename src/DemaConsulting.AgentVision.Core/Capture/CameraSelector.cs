@@ -29,7 +29,8 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 /// <remarks>
 ///     <para>
 ///         The unit holds the policy that is easy to get wrong and tedious to test through hardware: how a user's
-///         words map to one camera (an index as <c>agentvision cameras</c> prints it, an identifier, or a name),
+///         words map to one camera (an index in the list that <c>CameraEnumerator.Enumerate</c> returns, an
+///         identifier, or a name),
 ///         and which of the formats a camera offers is the best match for a request. Both are pure functions of
 ///         their arguments, so every rule can be tested exactly.
 ///     </para>
@@ -49,16 +50,6 @@ internal static class CameraSelector
     /// </remarks>
     private static readonly string[] PixelFormatPreference =
         ["JPEG", "YUYV", "NV12", "UYVY", "RGB24", "RGB32", "ARGB32", "PNG"];
-
-    /// <summary>
-    ///     The widest default frame, in pixels: full HD is plenty for an agent and keeps the transfer light.
-    /// </summary>
-    private const int DefaultMaxWidth = 1920;
-
-    /// <summary>
-    ///     The tallest default frame, in pixels.
-    /// </summary>
-    private const int DefaultMaxHeight = 1080;
 
     /// <summary>
     ///     The lowest frame rate that the default choice accepts, so that the picture is not stale and the
@@ -84,12 +75,15 @@ internal static class CameraSelector
     /// <exception cref="CameraNotFoundException">Thrown when no camera matches; the message lists the available cameras.</exception>
     /// <remarks>
     ///     The rules apply in this order. A selector that is a number is an index, and an index that is out of
-    ///     range is an error: it is not tried as a name, because the user meant an index. Otherwise an exact,
+    ///     range is an error: it is not tried as a name, because the user meant an index. A number is any text of
+    ///     digits only, however long, so a number too large for an integer is an out-of-range index as well.
+    ///     Otherwise an exact,
     ///     case-sensitive identifier match wins. Otherwise the name is compared exactly but ignoring letter case.
     ///     Windows can report one camera through several backends under the same name, so a name that matches
     ///     cameras of different backends picks the first backend in the order of <paramref name="cameras"/>
-    ///     (DirectShow, then Media Foundation, then V4L2, then Video for Windows); only several matches inside
-    ///     that backend are ambiguous.
+    ///     (DirectShow, then Media Foundation, then V4L2, then Video for Windows) and never fails over to another entry;
+    ///     only several matches inside that backend are ambiguous. The recommended entry on Windows is the DirectShow
+    ///     one, which a name selects by itself, so the same name always means the same entry.
     /// </remarks>
     public static CameraInfo SelectCamera(IReadOnlyList<CameraInfo> cameras, string selector)
     {
@@ -102,10 +96,13 @@ internal static class CameraSelector
 
         var text = selector.Trim();
 
-        // A number is an index into the listing; it is never retried as a name
-        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+        // A number is an index into the listing; it is never retried as a name. Digits that do not fit an integer are
+        // still a number: an index that is out of range, not the name of a camera that is called "99999999999"
+        if (text.All(char.IsAsciiDigit))
         {
-            return index < cameras.Count ? cameras[index] : throw NotFound(cameras, text);
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < cameras.Count
+                ? cameras[index]
+                : throw NotFound(cameras, text);
         }
 
         // An exact identifier is unambiguous
@@ -151,15 +148,18 @@ internal static class CameraSelector
     /// <remarks>
     ///     <para>
     ///         Only formats the library can turn into pictures are candidates. Without a request, the choice is
-    ///         the largest size that is not above 1920x1080 and offers at least 15 frames per second, then the
-    ///         highest frame rate, then the preferred pixel format; when no format meets both limits, the nearest
-    ///         one to them is taken, so a camera that offers only 4K still opens (at its smallest size that is
-    ///         fast enough).
+    ///         the highest resolution that offers at least 15 frames per second (a camera that reports no rate
+    ///         counts as fast enough), then the highest frame rate, then the preferred pixel format (compressed
+    ///         JPEG first). There is no upper limit on the size, so a 4K camera opens at 4K; the format is a
+    ///         decision of opening the camera, and a caller that wants less passes a size. When no format reaches
+    ///         15 frames per second, the highest frame rate wins, then the highest resolution, because a slow
+    ///         camera is better served by its fastest mode.
     ///     </para>
     ///     <para>
     ///         With a request, the formats are ranked by how far their size is from the requested width and height
     ///         (an unspecified dimension counts as a match), then by the frame rate (not below the requested rate
-    ///         first, then the closest), then by the preferred pixel format. A request for a size the camera does not
+    ///         first, then the closest; when no format reaches the requested rate, the closest one below it is used,
+    ///         which is not an error), then by the preferred pixel format. A request for a size the camera does not
     ///         offer therefore opens the nearest size; the caller can read the chosen format from the session.
     ///     </para>
     /// </remarks>
@@ -183,10 +183,12 @@ internal static class CameraSelector
                 $"{string.Join(", ", PixelFormatPreference)}.");
         }
 
-        // Rank every candidate and take the first of the best: ties keep the enumeration order
+        // Rank every candidate and take the first of the best: ties keep the enumeration order. When no candidate
+        // is fast enough, the default policy prefers speed over size, which only the whole list can tell
         var sizeRequested = options.Width != null || options.Height != null;
+        var noneFastEnough = candidates.All(format => RateGate(format, options) != 0);
         return candidates
-            .Select(format => (Format: format, Key: RankKey(format, options, sizeRequested)))
+            .Select(format => (Format: format, Key: RankKey(format, options, sizeRequested, noneFastEnough)))
             .MinBy(entry => entry.Key, KeyComparer.Instance)
             .Format;
     }
@@ -205,8 +207,9 @@ internal static class CameraSelector
     /// <param name="format">The candidate format.</param>
     /// <param name="options">The request.</param>
     /// <param name="sizeRequested">Whether a width or height was requested.</param>
+    /// <param name="noneFastEnough">Whether no candidate passes the rate gate of the default policy.</param>
     /// <returns>The key values, most significant first.</returns>
-    private static double[] RankKey(CameraFormat format, CameraOpenOptions options, bool sizeRequested)
+    private static double[] RankKey(CameraFormat format, CameraOpenOptions options, bool sizeRequested, bool noneFastEnough)
     {
         var area = (double)format.Width * format.Height;
         var preference = PreferenceOf(format);
@@ -234,20 +237,17 @@ internal static class CameraSelector
             return [distance, rateNotBelow, rateDistance, -format.FramesPerSecond, preference];
         }
 
-        // No size requested: the default policy. A rate that is too low for the default is a worse choice than
-        // a larger size, so the rate comes first; then a size within the limits, the largest of those (or the
-        // smallest when everything is larger), then the highest rate
+        // No size requested: the default policy. A rate that is too low is a worse choice than a smaller size,
+        // so the rate gate comes first; then the highest resolution, the highest rate, and the preferred pixel
+        // format. When no candidate passes the gate and no rate was requested, the fastest one wins and the
+        // resolution only breaks ties
         var gate = RateGate(format, options);
-        var withinLimit = format.Width <= DefaultMaxWidth && format.Height <= DefaultMaxHeight;
-        return
-        [
-            gate,
-            rateDistance,
-            withinLimit ? 0 : 1,
-            withinLimit ? -area : area,
-            -format.FramesPerSecond,
-            preference
-        ];
+        if (noneFastEnough && options.FramesPerSecond == null)
+        {
+            return [gate, 0, -format.FramesPerSecond, -area, preference];
+        }
+
+        return [gate, rateDistance, -area, -format.FramesPerSecond, preference];
     }
 
     /// <summary>

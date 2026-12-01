@@ -164,8 +164,9 @@ public sealed class CameraSession : IDisposable
     ///     served yet (during the warm-up and until the first frame after it) and after disposal.
     /// </summary>
     /// <remarks>
-    ///     A value that keeps growing past the stale-frame timeout means the camera stopped delivering. The read
-    ///     is a volatile read plus a clock read and never waits.
+    ///     This is <see cref="CameraFrame.Age"/> of the latest frame, read now: the time since the frame handler of this
+    ///     process received it. A value that keeps growing past the stale-frame timeout means the camera stopped
+    ///     delivering. The read is a volatile read plus a clock read and never waits.
     /// </remarks>
     public TimeSpan? LastFrameAge => Volatile.Read(ref _latest)?.Age;
 
@@ -201,9 +202,20 @@ public sealed class CameraSession : IDisposable
     ///     camera again.
     /// </exception>
     /// <remarks>
-    ///     Only the first call can block: it waits (without polling, on an event) for the first frame that
-    ///     arrives after the warm-up, which is why a freshly opened session may take up to the warm-up time. A
-    ///     daemon that wants no wait at all opens the session ahead of time and checks <see cref="IsReady"/>.
+    ///     <para>
+    ///         Only the first call can block: it waits (without polling, on an event) for the first frame that
+    ///         arrives after the warm-up, which is why a freshly opened session may take up to the warm-up time. A
+    ///         daemon that wants no wait at all opens the session ahead of time and checks <see cref="IsReady"/>.
+    ///     </para>
+    ///     <para>
+    ///         Frames are not queued: the device publishes each frame as the latest one and the older one is dropped,
+    ///         so a snapshot is never a stale frame from a backlog. It is as old as the time since the newest frame
+    ///         arrived, which is at most about one camera frame period (see
+    ///         <see cref="Cameras.CameraFormat.FramesPerSecond"/>, which is the nominal rate; a camera in dim light
+    ///         delivers fewer frames per second), plus the time that the caller spends before and after the call.
+    ///         The returned frame ages from its own arrival, not from the snapshot: read <see cref="CameraFrame.Age"/>
+    ///         right after this call to judge freshness, because decoding or saving the frame adds to it.
+    ///     </para>
     /// </remarks>
     public CameraFrame Snapshot()
     {

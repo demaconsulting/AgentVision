@@ -55,5 +55,7 @@ another tool version is reported with the advice to run [[stop]] and then
 `start` again.
 
 The command takes no options; the command that [[#bad-option]] prints
-shows the error. The environment variable `AGENTVISION_INSTANCE` selects a
-separate daemon; see [[daemon]].
+shows the error. The daemon is per user. Agents that share a machine
+each set the environment variable `AGENTVISION_INSTANCE` to their own
+name before `start`, and `status` shows which instance is in use; see
+[[daemon]].

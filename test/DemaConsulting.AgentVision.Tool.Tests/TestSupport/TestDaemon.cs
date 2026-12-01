@@ -227,13 +227,13 @@ internal sealed class ScriptedDaemon : IDisposable
             try
             {
                 await pipe.WaitForConnectionAsync(token);
-                var line = await DaemonProtocol.ReadLineAsync(pipe, token);
+                var line = await WireJson.ReadLineAsync(pipe, token);
                 if (line != null)
                 {
                     received?.Invoke(line);
                 }
 
-                await DaemonProtocol.WriteLineAsync(pipe, answer, token);
+                await WireJson.WriteLineAsync(pipe, answer, token);
             }
             catch (Exception exception) when (exception is OperationCanceledException or IOException)
             {

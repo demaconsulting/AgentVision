@@ -21,6 +21,8 @@
 using System.Globalization;
 using System.IO.Pipes;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
+using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Daemon;
 
@@ -34,6 +36,17 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 /// </remarks>
 public sealed record DaemonClientOptions
 {
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="DaemonClientOptions"/> class with the default time limits.
+    /// </summary>
+    /// <remarks>
+    ///     Set only the limits to change with an object initializer; every limit has a default.
+    /// </remarks>
+    public DaemonClientOptions()
+    {
+        // The defaults are set on the properties.
+    }
+
     /// <summary>
     ///     Gets how long to wait for the daemon to accept the connection. The default is 5 seconds.
     /// </summary>
@@ -60,6 +73,35 @@ public sealed record DaemonClientOptions
         ConnectTimeout = TimeSpan.FromSeconds(1),
         ResponseTimeout = TimeSpan.FromSeconds(2)
     };
+
+    /// <summary>
+    ///     Checks that every limit is a finite, positive time that the operating system can wait for.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a limit is zero, negative, infinite, or longer than <see cref="int.MaxValue"/> milliseconds.
+    /// </exception>
+    internal void Validate()
+    {
+        RequireBounded(ConnectTimeout, nameof(ConnectTimeout));
+        RequireBounded(ResponseTimeout, nameof(ResponseTimeout));
+        RequireBounded(LongResponseTimeout, nameof(LongResponseTimeout));
+    }
+
+    /// <summary>
+    ///     Checks that one limit is bounded.
+    /// </summary>
+    /// <param name="value">The limit.</param>
+    /// <param name="name">The name of the option, for the message.</param>
+    private static void RequireBounded(TimeSpan value, string name)
+    {
+        if (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(
+                name,
+                value,
+                $"{name} must be a finite time greater than zero (and at most {int.MaxValue} milliseconds); a client must never wait without a bound.");
+        }
+    }
 }
 
 /// <summary>
@@ -67,7 +109,8 @@ public sealed record DaemonClientOptions
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The client turns the protocol into method calls so that every consumer, including the command-line tool,
+///         The client turns the protocol into method calls so that every consumer, such as a program or an agent
+///         host,
 ///         gets the same behavior: a connection that is attempted only when the lock file shows a daemon (so a
 ///         missing daemon is reported at once and a stale pipe is never waited for), bounded waits for the
 ///         connection and the answer, a check of the protocol version, and failures reported as documented
@@ -81,6 +124,17 @@ public sealed record DaemonClientOptions
 /// </remarks>
 public sealed class DaemonClient
 {
+    /// <summary>
+    ///     The version of the daemon protocol that this client speaks.
+    /// </summary>
+    /// <remarks>
+    ///     A client and a daemon of different versions refuse each other, except for <see cref="Ping"/> and
+    ///     <see cref="Shutdown"/>, which work across versions. Compare this value with
+    ///     <see cref="DaemonPingResult.ProtocolVersion"/> to explain a mismatch to a person: the daemon of the other
+    ///     version has to be stopped and started again.
+    /// </remarks>
+    public const int ProtocolVersion = DaemonProtocol.ProtocolVersion;
+
     /// <summary>
     ///     The pipe options of the client: asynchronous I/O, and only a server of the current user is accepted. The
     ///     server uses the same restriction, which is checked on both ends.
@@ -103,6 +157,10 @@ public sealed class DaemonClient
     /// <param name="endpoint">The endpoint of the daemon, or <see langword="null"/> for <see cref="DaemonEndpoint.Default"/>.</param>
     /// <param name="options">The time limits, or <see langword="null"/> for the defaults.</param>
     /// <exception cref="ArgumentException">Thrown when the default endpoint is used and the instance environment variable is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a limit of <paramref name="options"/> is zero, negative, infinite, or longer than
+    ///     <see cref="int.MaxValue"/> milliseconds.
+    /// </exception>
     /// <remarks>
     ///     The constructor does not connect; the first call does.
     /// </remarks>
@@ -110,6 +168,7 @@ public sealed class DaemonClient
     {
         _endpoint = endpoint ?? DaemonEndpoint.Default;
         _options = options ?? new DaemonClientOptions();
+        _options.Validate();
     }
 
     /// <summary>
@@ -220,7 +279,10 @@ public sealed class DaemonClient
     /// <remarks>
     ///     The path must be absolute because the daemon runs in another working directory than the caller; a caller
     ///     with a relative path resolves it against its own directory first. The file is written by the daemon, with
-    ///     the rights of the same user. A camera that is not open is opened and stays open.
+    ///     the rights of the same user. A camera that is not open is opened and stays open. The capture options of the
+    ///     request apply only to a camera that is opened by this call; when the camera is already open in another
+    ///     format, the picture is taken anyway and <see cref="DaemonSnapResult.RequestedFormat"/> names the format that
+    ///     the request would have selected.
     /// </remarks>
     public DaemonSnapResult Snap(SnapRequest request)
     {
@@ -235,15 +297,16 @@ public sealed class DaemonClient
                 nameof(request));
         }
 
-        var daemonRequest = WithOptions(
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.SnapCommand,
-                Camera = request.Camera,
-                Output = request.OutputPath,
-                Crop = request.Crop
-            },
-            request.Options);
+        var daemonRequest = WithOutput(
+            WithOptions(
+                new DaemonRequest
+                {
+                    Command = DaemonProtocol.SnapCommand,
+                    Camera = request.Camera,
+                    Output = request.OutputPath
+                },
+                request.Options),
+            request.Output);
         var response = Send(daemonRequest, _options.LongResponseTimeout);
         return response.Snap ?? throw MissingPayload(DaemonProtocol.SnapCommand);
     }
@@ -286,11 +349,71 @@ public sealed class DaemonClient
 
         return request with
         {
-            Width = options.Width,
-            Height = options.Height,
+            CaptureWidth = options.Width,
+            CaptureHeight = options.Height,
             FramesPerSecond = options.FramesPerSecond,
             WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Round(options.WarmUp.TotalMilliseconds))
         };
+    }
+
+    /// <summary>
+    ///     Adds the output options of a snap to a request.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="output">The output options: region, scale, and grid.</param>
+    /// <returns>
+    ///     The request with the region as <c>crop</c>, <c>region</c>, or <c>cells</c> (whichever way it was named), the
+    ///     scale as <c>maxSize</c> or <c>scale</c>, and the grid as <c>grid</c> and, when it is not the default,
+    ///     <c>gridSize</c>.
+    /// </returns>
+    /// <remarks>
+    ///     The grid size is sent when it differs from the default and a grid is drawn or cells are named, so that the
+    ///     daemon names cells with the grid that the caller chose; a grid size that nothing uses is left out, because
+    ///     the daemon refuses it (an in-process caller ignores it). The
+    ///     values are validated by the daemon with the same factories, which reports an invalid one as a failed
+    ///     request.
+    /// </remarks>
+    private static DaemonRequest WithOutput(DaemonRequest request, ImageOutputOptions output)
+    {
+        // The daemon refuses a grid size that nothing uses, so it is sent only when a grid is drawn or cells name it
+        var gridUsed = output.ShowGrid || (output.Region is { } named && named.TryGetCells(out _));
+        var result = request with
+        {
+            Grid = output.ShowGrid ? true : null,
+            GridSize = gridUsed && output.Grid != ImageGrid.Default ? output.Grid.ToString() : null
+        };
+        if (output.Region is { } region)
+        {
+            if (region.TryGetPixels(out var pixels))
+            {
+                result = result with { Crop = pixels };
+            }
+            else if (region.TryGetFractions(out var fractions))
+            {
+                result = result with
+                {
+                    Region = new DaemonFractionRegion(fractions.X, fractions.Y, fractions.Width, fractions.Height)
+                };
+            }
+            else if (region.TryGetCells(out var cells))
+            {
+                result = result with { Cells = cells.ToString() };
+            }
+        }
+
+        if (output.Scale is { } scale)
+        {
+            if (scale.TryGetMaxSize(out var maxSize))
+            {
+                result = result with { MaxSize = maxSize };
+            }
+            else if (scale.TryGetFactor(out var factor))
+            {
+                result = result with { Scale = factor };
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -314,7 +437,7 @@ public sealed class DaemonClient
     /// <remarks>
     ///     The connect blocks the calling thread itself. <c>NamedPipeClientStream.ConnectAsync</c> is no real
     ///     asynchronous operation on Windows: it runs the blocking connect on a thread-pool thread. Many clients that
-    ///     connect at once (agents calling the tool concurrently, or a host that uses the client from many tasks) would
+    ///     connect at once (agents calling concurrently, or a host that uses the client from many tasks) would
     ///     then occupy the pool for up to the connect timeout, and a process that also hosts the daemon would starve the
     ///     accept loop that they wait for.
     /// </remarks>
@@ -402,14 +525,22 @@ public sealed class DaemonClient
                 "run 'agentvision stop' and then 'agentvision start'.");
         }
 
-        // A daemon of another version answers ping and shutdown too; only the frozen envelope can be relied on
+        // The frozen envelope tells the version of any daemon, even when its payload cannot be read, so a
+        // mismatch is reported as a mismatch and not as an unreadable payload
         var exempt = DaemonProtocol.IsVersionExempt(request.Command);
-        if (exempt
-            && DaemonProtocol.TryReadEnvelope(line, out var envelopeVersion, out var envelopeOk)
-            && envelopeVersion != DaemonProtocol.ProtocolVersion
-            && envelopeOk)
+        if (DaemonProtocol.TryReadEnvelope(line, out var envelopeVersion, out var envelopeOk)
+            && envelopeVersion != DaemonProtocol.ProtocolVersion)
         {
-            return TryParseOrBare(line, envelopeVersion);
+            if (!exempt)
+            {
+                throw VersionMismatch(envelopeVersion);
+            }
+
+            // A daemon of another version still answers ping and shutdown, and a success is a success
+            if (envelopeOk)
+            {
+                return TryParseOrBare(line, envelopeVersion);
+            }
         }
 
         var response = DaemonProtocol.ParseResponse(line);

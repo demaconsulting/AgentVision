@@ -73,3 +73,19 @@ is canceled gives the same kind of message without the legacy hint. This scenari
 **FlashCapCameraDevice_Open_RealFlashCapStartFails_ThrowsCameraOpenAndDisposesDevice**: The device fails to start; an
 open exception that says the camera could not be started is thrown, and the device was disposed. This scenario is tested
 by `FlashCapCameraDevice_Open_RealFlashCapStartFails_ThrowsCameraOpenAndDisposesDevice`.
+
+**FlashCapCameraDevice_FrameArrived_FaultReceiverThrows_DoesNotEscapeAndKeepsDelivering**: The frame receiver throws on
+its first frame and the fault receiver throws as well; the failure does not reach FlashCap, the fault receiver was
+called once, and a later frame is still delivered to the frame receiver. This scenario is tested by
+`FlashCapCameraDevice_FrameArrived_FaultReceiverThrows_DoesNotEscapeAndKeepsDelivering`.
+
+**FlashCapCameraDevice_Dispose_StopNeverFinishes_ReturnsAfterBoundedWait**: The test device never finishes stopping;
+disposing the camera device returns after the bounded wait (about five seconds) and the device was asked to stop. This
+scenario is tested by `FlashCapCameraDevice_Dispose_StopNeverFinishes_ReturnsAfterBoundedWait`.
+
+**FlashCapCameraDevice_Dispose_CallbackRunning_StopsOnlyAfterCallbackReturned**: Disposal is started while a frame
+callback is held; the device has not been stopped when the callback returns, and it is stopped afterwards. The test
+checks the order of the events and not a time, so it cannot fail by timing; a frame that FlashCap delivers after the
+disposal is ignored by the disposed flag, which is checked under the same gate (a race between a late frame and the
+disposal cannot be provoked deterministically and is covered by the design of the gate). This scenario is tested by
+`FlashCapCameraDevice_Dispose_CallbackRunning_StopsOnlyAfterCallbackReturned`.

@@ -24,7 +24,9 @@ it does not.
 between the check and the request counts as not running. Stopping works with a daemon of another protocol version,
 because the library accepts `shutdown` at any version.
 
-**Status**: No daemon: `The AgentVision daemon is not running.` (exit 0). Otherwise print the daemon (process, protocol,
+**Status**: Names the instance in use on every answer (`endpoint.Instance`, or `default` when it is `null`): the line
+`  Instance:  <name>` follows `AgentVision daemon is running.`, and follows `The AgentVision daemon is not running.`
+when no daemon runs (exit 0). Otherwise print the daemon (instance, process, protocol,
 start time and uptime) and `Open cameras: none` or the count, and for each camera, in the style of the `cameras`
 command: the number (its index, or its identifier when it has none) and name, `Id`, `Backend`, `Format` (size, pixel
 format, frame rate), `Open for` (hours, minutes, seconds), `Frames`, `Last frame` (seconds ago, or none yet), and
@@ -33,7 +35,12 @@ format, frame rate), `Open for` (hours, minutes, seconds), `Frames`, `Last frame
 **Open**: Requires the camera (a context without it is an `InvalidOperationException`). Calls `DaemonClient.Open` with
 the options that `SnapCommand.BuildOpenOptions` builds from the context, so that `open` and `snap` open a camera the
 same way. Prints `Opened camera N: <name> (<format>)`, or `Already open: ...` when the daemon reports it, with a note
-that the format options apply only when a camera is opened when any were given. The daemon is never started by this
+that the capture options and the warm-up apply only when a camera is opened, and the commands that change them
+(`close --camera`, then `open`), when any were given. The camera in that suggested command is the text the user typed,
+quoted by `SnapCommand.QuoteArgument` when it is empty or contains white space or a double quote, so that the command
+can be copied and run. A failure to open a camera when no capture option was given has
+the hint of `SnapCommand.WithOpenHint` appended (a smaller capture format, because the default is the highest
+resolution). The daemon is never started by this
 command; the error of a missing daemon says how to start it.
 
 **Close**: With `--camera`, calls `DaemonClient.Close` and prints `Closed camera N: <name>`; a camera that is not open,
@@ -43,7 +50,8 @@ otherwise it prints the count and the cameras that were closed. A context with n
 
 **Guard**: Runs a command body and turns the expected failures (the library's `DaemonException` family, `IOException`,
 and `UnauthorizedAccessException`) into `Error: <message>` through `Context.WriteError`, so that the exit code is 1. The
-messages come from the library: they name the camera or the command to run.
+messages come from the library: they name the camera or the command to run. A camera that cannot be opened gets the
+capture format hint.
 
 #### Error Handling
 
@@ -55,7 +63,8 @@ refused request never changes the daemon, so the daemon answers the next command
 
 - **DaemonClient**, **DaemonEndpoint**, and the result records (AgentVisionCore Daemon).
 - **Context**: options and output channels (`WriteLine`, `WriteError`), which honor `--silent` and `--log`.
-- **SnapCommand.BuildOpenOptions**: the mapping of the format options.
+- **SnapCommand.BuildOpenOptions**, **SnapCommand.WithOpenHint**, and **SnapCommand.DescribeFormat**: the mapping of the
+  capture options, the open-failure hint, and the text of a format.
 
 #### Callers
 

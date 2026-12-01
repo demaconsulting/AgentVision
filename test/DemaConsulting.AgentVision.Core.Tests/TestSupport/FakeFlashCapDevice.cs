@@ -62,9 +62,20 @@ internal sealed class FakeFlashCapDevice : CaptureDevice
         ?? throw new InvalidOperationException("FlashCap no longer has the PixelBuffer.CopyIn routine.");
 
     /// <summary>
-    ///     The unmanaged copy of the bitmap info header of the stream; freed when the device is disposed.
+    ///     The memory of the bitmap info header of the stream: a pinned array, so that a frame injected after the
+    ///     device was disposed (which a test does to prove that nothing is delivered) never touches freed memory.
+    /// </summary>
+    private readonly byte[] _headerMemory = GC.AllocateArray<byte>(HeaderSize, pinned: true);
+
+    /// <summary>
+    ///     The address of <see cref="_headerMemory"/>.
     /// </summary>
     private readonly IntPtr _header;
+
+    /// <summary>
+    ///     Completes when a test releases a stop that was told to hang.
+    /// </summary>
+    private readonly TaskCompletionSource _stopRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
     ///     The processor that FlashCap gave the device when it was initialized.
@@ -99,18 +110,20 @@ internal sealed class FakeFlashCapDevice : CaptureDevice
     public FakeFlashCapDevice(object identity, string name)
         : base(identity, name)
     {
-        // Unmanaged memory is used because FlashCap reads the header through a pointer
-        _header = Marshal.AllocHGlobal(HeaderSize);
-        for (var offset = 0; offset < HeaderSize; offset += sizeof(int))
-        {
-            Marshal.WriteInt32(_header, offset, 0);
-        }
+        // Pinned memory is used because FlashCap reads the header through a pointer
+        _header = Marshal.UnsafeAddrOfPinnedArrayElement(_headerMemory, 0);
     }
 
     /// <summary>
     ///     Gets or sets the failure that starting the device throws, or <see langword="null"/> to start normally.
     /// </summary>
     public Exception? StartFailure { get; set; }
+
+    /// <summary>
+    ///     Gets or sets a value that says that stopping the device never finishes until <see cref="ReleaseStop"/> is
+    ///     called, as FlashCap does for a camera that was unplugged.
+    /// </summary>
+    public bool HangOnStop { get; set; }
 
     /// <summary>
     ///     Gets the video characteristics that FlashCap initialized the device with, or <see langword="null"/>
@@ -232,20 +245,20 @@ internal sealed class FakeFlashCapDevice : CaptureDevice
     protected override Task OnStopAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref _stopCount);
-        return Task.CompletedTask;
+        return HangOnStop ? _stopRelease.Task : Task.CompletedTask;
     }
 
     /// <inheritdoc />
     protected override Task OnDisposeAsync()
     {
-        // Free the header once, on the first disposal; no frame is injected after disposal
-        if (Interlocked.Increment(ref _disposeCount) == 1)
-        {
-            Marshal.FreeHGlobal(_header);
-        }
-
+        Interlocked.Increment(ref _disposeCount);
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    ///     Lets a stop that was told to hang finish, so that no task stays pending after a test.
+    /// </summary>
+    public void ReleaseStop() => _stopRelease.TrySetResult();
 
     /// <inheritdoc />
     protected override void OnCapture(IntPtr pData, int size, long timestampMicroseconds, long frameIndex, PixelBuffer buffer) =>

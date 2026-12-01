@@ -34,16 +34,20 @@ sections:
               - id: AgentVisionCore-FlashCapCameraSource-ReportFormats
                 title: >-
                   The FlashCapCameraSource shall report the resolution, pixel format, and frame rate of each
-                  video format that FlashCap can capture, and shall leave out the formats that it cannot.
+                  video format that FlashCap can capture, shall leave out the formats that it cannot (an unknown pixel
+                  format, or no size), and shall still report a device that is left with no format, with an empty
+                  format list.
                 justification: |
                   A caller can only use formats that can be captured, so formats that FlashCap marks as
-                  unknown are not offered. The frame rate is reported as a number so that a rate such as
+                  unknown, or that have no size, are not offered. The device itself is still shown so that a person
+                  can see that the camera exists. The frame rate is reported as a number so that a rate such as
                   29.97 is not lost to rounding.
                 children:
                   - AgentVision-OTS-FlashCap-DescribeDevices
                 tests:
                   - FlashCapCameraSource_GetCameras_Characteristics_MapSizePixelFormatAndFrameRate
                   - FlashCapCameraSource_GetCameras_UnknownPixelFormat_IsExcluded
+                  - FlashCapCameraSource_GetCameras_CharacteristicWithoutSize_IsExcludedAndDeviceStillListed
                   - FlashCapCameraSource_GetCameras_FractionalFrameRate_IsReportedAsDouble
                   - FlashCapCameraSource_GetCameras_ZeroFrameRate_IsReportedAsZero
 

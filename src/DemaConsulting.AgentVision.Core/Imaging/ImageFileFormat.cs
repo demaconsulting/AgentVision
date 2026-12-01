@@ -26,7 +26,7 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 /// <remarks>
 ///     The formats are the ones that need no further dependency and that every image viewer and every
 ///     AI model reads: lossless PNG, lossy JPEG, and uncompressed BMP. The format of a file is chosen from
-///     its extension (see <see cref="CameraImage.TryGetFormat"/>), so an application rarely names a
+///     its extension, so an application rarely names a
 ///     format itself.
 /// </remarks>
 public enum ImageFileFormat

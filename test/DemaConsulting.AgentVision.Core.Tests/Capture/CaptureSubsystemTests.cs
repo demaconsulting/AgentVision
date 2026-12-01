@@ -22,7 +22,6 @@ using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
-using DemaConsulting.CanvasNet.Codecs;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Capture;
 
@@ -79,6 +78,27 @@ public class CaptureSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a name that several cameras of one backend share is refused with guidance, and that no camera is
+    ///     opened for it.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened()
+    {
+        // Arrange: two cameras of one backend with the same name
+        var source = new FakeCameraSource(
+        [
+            TestCameras.Camera("Fake:a", "Twin"),
+            TestCameras.Camera("Fake:b", "Twin")
+        ]);
+        var opener = new CameraOpener(source);
+
+        // Act / Assert: the name is refused and says to use the index or the identifier; nothing was opened
+        var exception = Assert.Throws<ArgumentException>(() => opener.Open("Twin", TestCameras.QuickOptions()));
+        Assert.Contains("index or the identifier", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(source.Devices);
+    }
+
+    /// <summary>
     ///     Test that a requested format and the default are passed to the source.
     /// </summary>
     [Fact]
@@ -102,9 +122,27 @@ public class CaptureSubsystemTests
         using var requested = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720, WarmUp = TimeSpan.Zero });
         using var defaulted = opener.Open("0", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
 
-        // Assert: the request got HD, the default got full HD
+        // Assert: the request got HD, the default got the highest resolution (full HD)
         Assert.Equal(new CameraFormat(1280, 720, "JPEG", 30), source.Devices[0].Format);
         Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), source.Devices[1].Format);
+    }
+
+    /// <summary>
+    ///     Test that options that make no sense are refused before any camera is touched.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_FormatSelection_InvalidOptions_RefusedBeforeAnyCameraIsOpened()
+    {
+        // Arrange: a source with one camera
+        var source = TestCameras.Source();
+        var opener = new CameraOpener(source);
+
+        // Act / Assert: a zero width, a negative frame rate, and a negative warm-up are all refused, and the source was
+        // not asked to open anything
+        Assert.Throws<ArgumentOutOfRangeException>(() => opener.Open("0", new CameraOpenOptions { Width = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => opener.Open("0", new CameraOpenOptions { FramesPerSecond = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => opener.Open("0", new CameraOpenOptions { WarmUp = TimeSpan.FromSeconds(-1) }));
+        Assert.Empty(source.Devices);
     }
 
     /// <summary>
@@ -248,7 +286,7 @@ public class CaptureSubsystemTests
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
         var path = folder.File("one-shot.png");
-        var request = new SnapRequest("0", path) { Crop = new CropRectangle(0, 0, 32, 24), Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", path) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)), Options = TestCameras.QuickOptions() };
 
         // Act: snap
         var result = new CameraSnapper(source).Snap(request);
@@ -256,9 +294,112 @@ public class CaptureSubsystemTests
         // Assert: the camera was opened once and closed, and the file holds the cropped picture
         Assert.Single(source.Devices);
         Assert.True(source.LastDevice.IsDisposed);
-        using var saved = PngCodec.Load(path);
+        using var saved = CameraImage.Decode(File.ReadAllBytes(path));
         Assert.Equal((32, 24), (saved.Width, saved.Height));
         Assert.Equal((32, 24), (result.Width, result.Height));
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap closes the camera when a step after the open fails, and that it saves nothing.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_StepFails_ClosesCameraAndSavesNothing()
+    {
+        // Arrange: a camera that delivers frames that cannot be decoded, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.StreamingSource();
+        source.FrameFactory = index => SyntheticFrames.OpaqueFrame(index);
+        var path = folder.File("failed.png");
+        var request = new SnapRequest("0", path) { Options = TestCameras.QuickOptions() };
+
+        // Act / Assert: the frame is damaged, so the snap fails; the camera was opened and is closed again
+        Assert.Throws<InvalidDataException>(() => new CameraSnapper(source).Snap(request));
+        Assert.Single(source.Devices);
+        Assert.True(source.LastDevice.IsDisposed);
+        Assert.False(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap draws the grid on the picture after the region and the scale: the grid lines are at
+    ///     the cell boundaries of the scaled region, and nothing else of the picture changes.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_Grid_IsDrawnOnTheSavedPicture()
+    {
+        // Arrange: a camera that delivers a gray 64x48 picture, the whole frame with a 2x2 grid
+        using var folder = new TempDirectory();
+        var source = TestCameras.StreamingSource(128);
+        var output = new ImageOutputOptions { ShowGrid = true, Grid = new ImageGrid(2, 2) };
+        var withGrid = new SnapRequest("0", folder.File("grid.png")) { Output = output, Options = TestCameras.QuickOptions() };
+        var plain = withGrid with { OutputPath = folder.File("plain.png"), Output = ImageOutputOptions.None };
+
+        // Act: take both pictures
+        new CameraSnapper(source).Snap(withGrid);
+        new CameraSnapper(source).Snap(plain);
+        using var gridImage = CameraImage.Decode(File.ReadAllBytes(withGrid.OutputPath));
+        using var plainImage = CameraImage.Decode(File.ReadAllBytes(plain.OutputPath));
+        using var gridPixels = ImagePixels.Read(gridImage);
+        using var plainPixels = ImagePixels.Read(plainImage);
+        var differences = ImagePixels.Differences(plainPixels, gridPixels);
+
+        // Assert: the pictures have the same size, the cell boundary (x=32 and y=24) is drawn along its whole length
+        // inside the picture, and the border is as it was
+        Assert.Equal((plainImage.Width, plainImage.Height), (gridImage.Width, gridImage.Height));
+        Assert.Contains(differences, difference => difference.X == 32 && difference.Y == 10);
+        Assert.Contains(differences, difference => difference.X == 10 && difference.Y == 24);
+        Assert.DoesNotContain(differences, difference => difference.X == 0 || difference.Y == 0 || difference.X == 63 || difference.Y == 47);
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap reports the brightness of the saved picture, so that a camera that sees nothing is
+    ///     told from a lit one, and that the dark picture is saved all the same.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth()
+    {
+        // Arrange: a dark and a lit camera, and a folder
+        using var folder = new TempDirectory();
+        var options = TestCameras.QuickOptions();
+
+        // Act: snap both
+        var dark = new CameraSnapper(TestCameras.StreamingSource(3))
+            .Snap(new SnapRequest("0", folder.File("dark.png")) { Options = options });
+        var lit = new CameraSnapper(TestCameras.StreamingSource(190))
+            .Snap(new SnapRequest("0", folder.File("lit.png")) { Options = options });
+
+        // Assert: only the dark picture is very dark, and both files exist
+        Assert.True(CameraImage.IsDark(dark.MeanBrightness));
+        Assert.False(CameraImage.IsDark(lit.MeanBrightness));
+        Assert.True(File.Exists(folder.File("dark.png")));
+        Assert.True(File.Exists(folder.File("lit.png")));
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap with a region, a scale, and a grid saves the picture and reports the frame and
+    ///     the region of the frame that the picture shows, and closes the camera.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion()
+    {
+        // Arrange: a camera that delivers 320x240, and cells C3 to D4 scaled to at most 40 pixels with a grid
+        using var folder = new TempDirectory();
+        var source = TestCameras.GradientStreamingSource();
+        var path = folder.File("focus.png");
+        var request = new SnapRequest("0", path)
+        {
+            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(40), ShowGrid = true },
+            Options = TestCameras.QuickOptions()
+        };
+
+        // Act: snap
+        var result = new CameraSnapper(source).Snap(request);
+
+        // Assert: the picture has the scaled size, the result names the frame and the full-frame region, camera closed
+        using var saved = CameraImage.Decode(File.ReadAllBytes(path));
+        Assert.Equal((40, 40), (saved.Width, saved.Height));
+        Assert.Equal((320, 240), (result.SourceWidth, result.SourceHeight));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), result.Region);
+        Assert.True(source.LastDevice.IsDisposed);
     }
 
     /// <summary>
@@ -299,17 +440,18 @@ public class CaptureSubsystemTests
         var oneShotPath = folder.File("one-shot.png");
         var sharedPath = folder.File("shared.png");
         new CameraSnapper(TestCameras.StreamingSource()).Snap(
-            new SnapRequest("0", oneShotPath) { Crop = crop, Options = TestCameras.QuickOptions() });
+            new SnapRequest("0", oneShotPath) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() });
         using var session = new CameraOpener(TestCameras.StreamingSource()).Open("0", TestCameras.QuickOptions());
-        var request = new SnapRequest("0", sharedPath) { Crop = crop, Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", sharedPath) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() };
 
         // Act: validate, check the crop against the format, and save the frame with the shared steps
         CameraSnapper.ValidateRequest(request);
         CameraSnapper.CheckCropFitsFormat(request, session.Camera, session.Format);
-        var size = CameraSnapper.SaveFrame(session.Snapshot(), crop, sharedPath);
+        var saved = CameraSnapper.SaveFrame(session.Snapshot(), request.Output, sharedPath);
 
-        // Assert: the size and the bytes are the ones of the one-shot snapshot
-        Assert.Equal((20, 10), size);
+        // Assert: the size, the region, and the bytes are the ones of the one-shot snapshot
+        Assert.Equal((20, 10), (saved.Width, saved.Height));
+        Assert.Equal(crop, saved.Region);
         Assert.Equal(File.ReadAllBytes(oneShotPath), File.ReadAllBytes(sharedPath));
     }
 }

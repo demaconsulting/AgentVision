@@ -5,7 +5,7 @@ package AgentVisionCore_CamerasSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def CamerasSubsystem {
-        doc /* Enumerates the video capture devices of the host and the formats each supports, and starts a camera streaming: the enumerator owns the policy of the list, the FlashCap source discovers and opens the devices, and the FlashCap device streams one of them. */
+        doc /* Enumerates the video capture devices of the host and the formats each supports, and starts a camera streaming: the enumerator owns the policy of the list, the FlashCap source discovers and opens the devices, and the FlashCap device streams one of them. The subsystem also documents its namespace (NamespaceDoc.cs) with a summary, remarks, and a compilable getting-started example. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.AgentVision.Core.Tests/Cameras/CamerasSubsystemTests.cs");

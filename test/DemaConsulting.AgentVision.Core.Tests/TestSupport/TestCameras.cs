@@ -20,6 +20,8 @@
 
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
+using DemaConsulting.CanvasNet.Canvas;
 
 namespace DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
@@ -82,6 +84,81 @@ internal static class TestCameras
             FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
         };
     }
+
+    /// <summary>
+    ///     Creates a fake source with one camera that offers a 64x48 and a 32x24 JPEG format at 30 frames per second and
+    ///     streams bright 64x48 JPEG frames by itself.
+    /// </summary>
+    /// <returns>The source; a camera opened without a request streams in the larger format.</returns>
+    public static FakeCameraSource TwoFormatStreamingSource()
+    {
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Two Formats",
+            "Two Formats",
+            "Fake",
+            [new CameraFormat(FrameWidth, FrameHeight, "JPEG", 30), new CameraFormat(32, 24, "JPEG", 30)]);
+        var jpeg = SyntheticFrames.SolidJpeg(FrameWidth, FrameHeight, 200);
+        return new FakeCameraSource([camera])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
+    ///     Creates a fake source with one camera that streams a deterministic gradient picture of a given size by
+    ///     itself, so that the pixels of every region differ from each other (the colors never repeat, see
+    ///     <see cref="SyntheticFrames.PositionGradient"/>).
+    /// </summary>
+    /// <param name="width">The width of the frames in pixels.</param>
+    /// <param name="height">The height of the frames in pixels.</param>
+    /// <returns>The source; the camera announces exactly this size as its only format.</returns>
+    public static FakeCameraSource GradientStreamingSource(int width = 320, int height = 240)
+    {
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Gradient Camera",
+            "Gradient Camera",
+            "Fake",
+            [new CameraFormat(width, height, "JPEG", 30)]);
+        var jpeg = SyntheticFrames.ToJpeg(SyntheticFrames.PositionGradient(width, height));
+        return new FakeCameraSource([camera])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
+    ///     Creates a fake source with one camera that streams 64x48 JPEG frames whose left half is black and whose right
+    ///     half is white, so that a region of the frame is dark or bright depending on the half that it shows.
+    /// </summary>
+    /// <returns>The source; the camera announces the 64x48 size.</returns>
+    public static FakeCameraSource HalfDarkStreamingSource()
+    {
+        using var surface = new Surface(FrameWidth, FrameHeight);
+        for (var y = 0; y < FrameHeight; y++)
+        {
+            for (var x = 0; x < FrameWidth; x++)
+            {
+                var level = (byte)(x < FrameWidth / 2 ? 0 : 255);
+                surface[x, y] = new Rgba32(level, level, level, 255);
+            }
+        }
+
+        var jpeg = SyntheticFrames.ToJpeg(surface);
+        return new FakeCameraSource([Camera()])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
+    ///     Creates output options that keep a pixel region and change nothing else.
+    /// </summary>
+    /// <param name="area">The region in pixels of the full frame.</param>
+    /// <returns>The options.</returns>
+    public static ImageOutputOptions CropOutput(CropRectangle area) =>
+        new() { Region = ImageRegion.FromPixels(area) };
 
     /// <summary>
     ///     Options without warm-up and with short waits, so that tests are fast.

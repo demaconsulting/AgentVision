@@ -18,8 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 using DemaConsulting.CanvasNet.Codecs;
@@ -67,6 +69,49 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a picture that is taken through the daemon (every output option mapped to the protocol and back)
+    ///     has the very bytes and the very result of the picture that the one-shot snapshot takes of the same frame,
+    ///     for every way to name the region, to scale, and to draw the grid.
+    /// </summary>
+    /// <param name="scenario">The output scenario of <see cref="TestOutputs"/>.</param>
+    /// <param name="extension">The extension of the file, which chooses the format.</param>
+    [Theory]
+    [InlineData("none", ".png")]
+    [InlineData("crop", ".png")]
+    [InlineData("region", ".png")]
+    [InlineData("cell", ".png")]
+    [InlineData("cell-range", ".png")]
+    [InlineData("max-size", ".png")]
+    [InlineData("scale", ".png")]
+    [InlineData("grid", ".png")]
+    [InlineData("grid-size", ".png")]
+    [InlineData("cell-grid-max-size", ".png")]
+    [InlineData("cell-grid-max-size", ".jpg")]
+    [InlineData("cell-grid-max-size", ".bmp")]
+    public async Task DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot(string scenario, string extension)
+    {
+        // Arrange: a daemon and a one-shot snapper over the same synthetic picture, and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.GradientStreamingSource());
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        using var folder = new TempDirectory();
+        var output = TestOutputs.Create(scenario);
+        var coldPath = folder.File("cold" + extension);
+        var hotPath = folder.File("hot" + extension);
+
+        // Act: take the picture both ways
+        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Output = output, Options = TestCameras.QuickOptions() });
+        var hot = daemon.Client.Snap(new SnapRequest("0", hotPath) { Output = output, Options = TestCameras.QuickOptions() });
+
+        // Assert: same picture size, same frame size, same region, and the same bytes
+        Assert.Equal((cold.Width, cold.Height), (hot.Width, hot.Height));
+        Assert.Equal((cold.SourceWidth, cold.SourceHeight), (hot.SourceWidth, hot.SourceHeight));
+        Assert.Equal(cold.Region, hot.Region);
+        Assert.Equal(
+            await File.ReadAllBytesAsync(coldPath, TestContext.Current.CancellationToken),
+            await File.ReadAllBytesAsync(hotPath, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
     ///     Test that the pictures are cropped and saved in the format of the extension, and that the files are the size
     ///     of the crop.
     /// </summary>
@@ -79,8 +124,8 @@ public class DaemonSubsystemTests
         var crop = new CropRectangle(8, 4, 20, 16);
 
         // Act: snap the same crop as PNG and JPEG
-        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png")) { Crop = crop, Options = TestCameras.QuickOptions() });
-        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg")) { Crop = crop });
+        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png")) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() });
+        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg")) { Output = TestCameras.CropOutput(crop) });
 
         // Assert: both files have the size of the crop
         using var savedPng = PngCodec.Load(png.OutputPath);
@@ -126,14 +171,42 @@ public class DaemonSubsystemTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
 
         // Act: send a hand-written status request
-        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"status\"}");
+        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"status\"}");
 
         // Assert: one line of JSON, with the envelope and a status payload
         Assert.NotNull(answer);
         Assert.DoesNotContain('\n', answer);
-        Assert.StartsWith("{\"v\":1,\"ok\":true,", answer, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":true,", answer, StringComparison.Ordinal);
         Assert.Contains("\"status\":{", answer, StringComparison.Ordinal);
         Assert.Contains("\"cameras\":[]", answer, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a line that cannot be understood, and a line that is longer than the limit, are answered with an
+    ///     error line, for every command of the daemon the answer carries the envelope, and the daemon goes on.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_Protocol_MalformedAndOversizeLines_AnsweredWithErrorLines()
+    {
+        // Arrange: a daemon, and a line that is one byte over the limit
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        var oversize = System.Text.Encoding.ASCII.GetBytes(new string('x', DaemonProtocol.MaxLineBytes + 1) + "\n");
+
+        // Act: send text that is not JSON, JSON that is not a request, an object without a command, and the long line
+        var notJson = await RawPipe.ExchangeAsync(daemon.Endpoint, "this is not json");
+        var notRequest = await RawPipe.ExchangeAsync(daemon.Endpoint, "[1,2,3]");
+        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2}");
+        var tooLong = await RawPipe.ExchangeBytesAsync(daemon.Endpoint, oversize);
+
+        // Assert: each answer is one line with the envelope and an invalid-request error, and the daemon still answers
+        foreach (var answer in new[] { notJson, notRequest, noCommand, tooLong })
+        {
+            Assert.NotNull(answer);
+            Assert.DoesNotContain('\n', answer);
+            Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"invalidRequest\"", answer, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
     }
 
     /// <summary>
@@ -192,13 +265,19 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
-    ///     Test that many clients snapping two cameras at the same time all get their pictures.
+    ///     Test that many clients snapping two cameras at the same time all get their pictures, and that the opens of the
+    ///     two cameras run at the same time, so that a slow camera does not hold up the other.
     /// </summary>
     [Fact]
     public async Task DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed()
     {
-        // Arrange: a daemon with two cameras and 24 snaps that start together
-        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        // Arrange: a daemon with two cameras whose opens each wait for the other's open (so that both can only finish
+        // when the daemon runs them at the same time), and 24 snaps that start together
+        var source = TestCameras.TwoCameraStreamingSource();
+        using var barrier = new Barrier(2);
+        var overlaps = new System.Collections.Concurrent.ConcurrentBag<bool>();
+        source.OpeningHook = _ => overlaps.Add(barrier.SignalAndWait(Patience));
+        await using var daemon = TestDaemon.Start(source);
         using var folder = new TempDirectory();
         using var start = new ManualResetEventSlim(false);
         var snaps = Enumerable.Range(0, 24)
@@ -208,7 +287,7 @@ public class DaemonSubsystemTests
                     start.Wait(Patience);
                     return daemon.Client.Snap(new SnapRequest(index % 2 == 0 ? "Alpha" : "Beta", folder.File($"s{index}.jpg"))
                     {
-                        Crop = new CropRectangle(0, 0, 32, 24),
+                        Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)),
                         Options = TestCameras.QuickOptions()
                     });
                 },
@@ -221,10 +300,12 @@ public class DaemonSubsystemTests
         start.Set();
         var results = await Task.WhenAll(snaps).WaitAsync(Patience, TestContext.Current.CancellationToken);
 
-        // Assert: every snap produced a 32x24 picture, and each camera was opened once
+        // Assert: every snap produced a 32x24 picture, each camera was opened once, and the two opens overlapped
         Assert.All(results, result => Assert.Equal((32, 24), (result.Width, result.Height)));
         Assert.Equal(24, Directory.GetFiles(folder.Path).Length);
         Assert.Equal(2, daemon.Source.Devices.Count);
+        Assert.Equal(2, overlaps.Count);
+        Assert.All(overlaps, overlapped => Assert.True(overlapped));
     }
 
     /// <summary>
@@ -246,10 +327,10 @@ public class DaemonSubsystemTests
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("7", folder.File("a.png")))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", Path.Combine(folder.Path, "no", "a.png")))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.gif")))),
-            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(50, 40, 30, 30) })),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Output = TestCameras.CropOutput(new CropRectangle(50, 40, 30, 30)) })),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Close("Fake Camera 2"))
         };
-        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"dance\"}");
+        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"dance\"}");
         var statusAfter = daemon.Client.GetStatus();
 
         // Assert: each failure has its kind, the daemon answers, and the camera is still hot
@@ -370,5 +451,61 @@ public class DaemonSubsystemTests
         Assert.True(ping.Ok);
         Assert.True(shutdown.Ok);
         Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+    }
+
+    /// <summary>
+    ///     Test, over the real pipe and with hand-written lines, that the renamed capture members reach the daemon and that
+    ///     a conflicting snap reports the requested format while the request of the old member names is refused.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe()
+    {
+        // Arrange: a daemon over a camera with a large and a small format, and the large one open
+        await using var daemon = TestDaemon.Start(TestCameras.TwoFormatStreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        var output = folder.File("a.png").Replace("\\", "\\\\", StringComparison.Ordinal);
+
+        // Act: snap with the captureWidth and captureHeight members of protocol version 2, and with the width and
+        // height members of version 1 (which the daemon refuses as another version)
+        var conflict = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(
+            daemon.Endpoint,
+            $"{{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\",\"captureWidth\":32,\"captureHeight\":24}}"))!);
+        var old = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(
+            daemon.Endpoint,
+            $"{{\"v\":1,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\",\"width\":32,\"height\":24}}"))!);
+
+        // Assert: the version 2 snap succeeds with both formats named; the version 1 snap is refused
+        Assert.True(conflict.Ok);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflict.Snap!.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), conflict.Snap.RequestedFormat);
+        Assert.Equal(DaemonErrorKind.ProtocolVersion, old.Error!.ErrorKind);
+        Assert.Single(daemon.Source.Devices);
+    }
+
+    /// <summary>
+    ///     Test, over the real pipe, that the answer to a snap carries the mean brightness as the member
+    ///     <c>meanBrightness</c>, so that a client can tell a dark picture from a lit one.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DaemonSubsystem_Snap_DarkCamera_ReportsMeanBrightnessOverThePipe()
+    {
+        // Arrange: a daemon over a camera that sees almost nothing
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource(5));
+        using var folder = new TempDirectory();
+        var output = folder.File("dark.png").Replace("\\", "\\\\", StringComparison.Ordinal);
+
+        // Act: snap with a hand-written line
+        var line = (await RawPipe.ExchangeAsync(
+            daemon.Endpoint,
+            $"{{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\"}}"))!;
+        var answer = DaemonProtocol.ParseResponse(line);
+
+        // Assert: the member is on the wire, and the picture is very dark
+        Assert.Contains("\"meanBrightness\":", line, StringComparison.Ordinal);
+        Assert.True(answer.Ok);
+        Assert.True(CameraImage.IsDark(answer.Snap!.MeanBrightness));
+        Assert.True(File.Exists(folder.File("dark.png")));
     }
 }

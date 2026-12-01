@@ -22,8 +22,9 @@ pipes (or sockets) with unique names. The console is captured, so the tests are 
   exit code 0.
 - `status` shows the daemon and each open camera with its format and statistics, or that none is open, or that no daemon
   runs (exit code 0).
-- `open` opens a camera in the requested format, reports a camera that is already open without opening it again, and
-  fails with the hint to start the daemon when none runs.
+- `open` opens a camera in the requested format and sends the requested warm-up, reports a camera that is already open
+  without opening it again (and suggests a `close` command that can be copied and run), and fails with the hint to
+  start the daemon when none runs.
 - `close --camera` closes only that camera and fails when it is not open or no daemon runs; `close --all` closes every
   camera and succeeds when nothing is open or no daemon runs.
 - A refused request is an `Error:` with exit code 1 and the daemon answers afterwards; a daemon of another protocol
@@ -39,8 +40,12 @@ disposed; without a daemon it prints that the daemon is not running and exits 0.
 the same name.
 
 **DaemonControlCommands_Status_NoDaemon_SaysNotRunningAndExitsZero**,
+**DaemonControlCommands_Status_NoDaemonNoInstance_ShowsDefaultInstance**,
+**DaemonControlCommands_Status_Running_ShowsInstanceName**,
 **DaemonControlCommands_Status_NoCamerasOpen_ShowsDaemonAndNoCameras**, and
-**DaemonControlCommands_Status_TwoCamerasOpen_ShowsEachCamera**: The status without a daemon, with a daemon without
+**DaemonControlCommands_Status_TwoCamerasOpen_ShowsEachCamera**: The status without a daemon (two lines: the fact and
+`  Instance:  <name>`), without a daemon and without an instance (the instance is `default`), with a running daemon (the
+instance line follows the first line), with a daemon without
 cameras (process, protocol, and start are shown), and with two open cameras (index, name, identifier, backend, format,
 time open, frames, last frame, and state of each). Each scenario is tested by the test of the same name.
 
@@ -48,19 +53,33 @@ time open, frames, last frame, and state of each). Each scenario is tested by th
 console is empty and the log file holds the status. This scenario is tested by the test of the same name.
 
 **DaemonControlCommands_Open_Camera_OpensItInDaemonAndReportsFormat**,
-**DaemonControlCommands_Open_WithFormatOptions_DaemonOpensThatFormat**, and
+**DaemonControlCommands_Open_WithFormatOptions_DaemonOpensThatFormat**,
+**DaemonControlCommands_Open_WarmupOption_IsForwardedInTheOpenRequest**, and
 **DaemonControlCommands_Open_TwiceWithOtherFormat_ReportsAlreadyOpenAndKeepsFormat**: Opening camera 0 reports
-`Opened camera 0: Desk Camera (64x48 JPEG 30 fps)` and opens one device; the size, rate, and warm-up reach the daemon,
-which opens the small format; opening it again with another size reports that it is already open, in the old format,
-with the note that options apply only when a camera is opened, and opens no second device. Each scenario is tested by
-the test of the same name. **DaemonControlCommands_Open_ContextWithoutCamera_ThrowsInvalidOperationException** checks
-the context without the camera.
+`Opened camera 0: Desk Camera (64x48 JPEG 30 fps)` and opens one device; the capture size and rate reach the daemon,
+which opens the small format; the warm-up reaches the daemon in the open request (a scripted daemon records the request
+line, which carries `"warmupMs":250` for `--warmup 250` and the library default of 1000 without it), so the effect of
+the warm-up is not observed here, only that it is sent; opening a camera again with another size reports that it is
+already open, in the old format, with the note that the capture options apply only when a camera is opened and the
+`close` command that lets the user open it again, and opens no second device. Each scenario is tested by the test of the
+same name. **DaemonControlCommands_Open_TwiceByNameWithSpace_SuggestsQuotedCloseCommand** opens the camera by the name
+`Desk Camera` and again with a capture option; the suggested command is `agentvision close --camera "Desk Camera"`, with
+the name quoted. **DaemonControlCommands_Open_ContextWithoutCamera_ThrowsInvalidOperationException** checks the context
+without the camera.
+
+**DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem**: A daemon whose cameras cannot be
+opened answers `open --camera 0` with an error that ends with the hint about `--capture-width 1280 --capture-height 720`
+and the USB hub, and `open --camera 0 --capture-width 32` with an error without it; both exit 1. This scenario is tested
+by the test of the same name.
 
 **DaemonControlCommands_Open_NoDaemon_ReportsErrorWithStartHintAndExitsOne**,
 **DaemonControlCommands_Open_UnknownCamera_ReportsErrorAndDaemonSurvives**, and
 **DaemonControlCommands_Status_DaemonOfOtherVersion_ReportsErrorWithRemedy**: Opening without a daemon names
 `agentvision start`; opening a camera that does not exist names the camera, opens nothing, and `status` still shows the
-daemon; a daemon of another version gives an error that names `agentvision stop`. Each scenario is tested by the test of
+daemon; a daemon of another version gives an error that names `agentvision stop`, and its lock is still held after the
+command, so the command did not disturb it. A daemon that does not answer is reported by the client of the library as
+the same kind of error and is covered by the library's tests of the client, because its time limits are the client's.
+Each scenario is tested by the test of
 the same name. **DaemonControlCommands_Commands_NullArguments_ThrowsArgumentNullException** checks the null arguments of
 the four commands.
 

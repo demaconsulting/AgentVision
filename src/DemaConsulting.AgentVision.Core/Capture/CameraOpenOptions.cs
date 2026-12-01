@@ -31,6 +31,13 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///         with the format that comes closest, and the format that was chosen is reported by the session.
 ///     </para>
 ///     <para>
+///         The options are read once, when the camera is opened, and the session keeps the values it was opened
+///         with. The capture settings (<see cref="Width"/>, <see cref="Height"/>, and
+///         <see cref="FramesPerSecond"/>) choose the format that the camera streams in and the warm-up
+///         (<see cref="WarmUp"/>) is spent right after the camera starts, so none of them can change on an open
+///         <see cref="CameraSession"/>: to capture in another format, dispose the session and open the camera again.
+///     </para>
+///     <para>
 ///         The warm-up exists because most webcams deliver dark, unfocused, or badly exposed frames for the
 ///         first moments after they start streaming (auto exposure and white balance are still settling), and an
 ///         agent must not be shown those frames. Frames that arrive before the warm-up ends are discarded.
@@ -38,7 +45,8 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     <para>
 ///         The values are checked when the options are used (by <see cref="CameraOpener"/> and
 ///         <see cref="CameraSnapper"/>), and an invalid value is reported with an
-///         <see cref="ArgumentOutOfRangeException"/> that names the option.
+///         <see cref="ArgumentOutOfRangeException"/> that names the option. The record is immutable and therefore
+///         safe to share between threads.
 ///     </para>
 /// </remarks>
 public sealed record CameraOpenOptions
@@ -47,36 +55,56 @@ public sealed record CameraOpenOptions
     ///     The longest duration that any time option accepts: far beyond any sensible wait, and small enough that
     ///     adding two durations can never overflow.
     /// </summary>
-    public static readonly TimeSpan MaxDuration = TimeSpan.FromHours(1);
+    internal static readonly TimeSpan MaxDuration = TimeSpan.FromHours(1);
 
     /// <summary>
-    ///     Gets the requested frame width in pixels, or <see langword="null"/> for no preference.
+    ///     Initializes a new instance of the <see cref="CameraOpenOptions"/> class with the default options.
     /// </summary>
-    /// <remarks>When set, it must be positive.</remarks>
+    /// <remarks>
+    ///     Set only the options to change with an object initializer, for example
+    ///     <c>new CameraOpenOptions { Width = 1280, Height = 720 }</c>.
+    /// </remarks>
+    public CameraOpenOptions()
+    {
+        // The defaults are set on the properties.
+    }
+
+    /// <summary>
+    ///     Gets the requested capture width in pixels, or <see langword="null"/> for no preference.
+    /// </summary>
+    /// <remarks>
+    ///     When set, it must be positive. The capture format is decided when a camera is opened: the value has no
+    ///     effect on a camera that is already open. With no preference at all, the camera opens at its highest
+    ///     resolution that offers at least 15 frames per second.
+    /// </remarks>
     public int? Width { get; init; }
 
     /// <summary>
-    ///     Gets the requested frame height in pixels, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture height in pixels, or <see langword="null"/> for no preference.
     /// </summary>
-    /// <remarks>When set, it must be positive.</remarks>
+    /// <remarks>When set, it must be positive. Like <see cref="Width"/>, it applies only when a camera is opened.</remarks>
     public int? Height { get; init; }
 
     /// <summary>
     ///     Gets the requested frame rate in frames per second, or <see langword="null"/> for no preference.
     /// </summary>
-    /// <remarks>When set, it must be a positive, finite number.</remarks>
+    /// <remarks>
+    ///     When set, it must be a positive, finite number. Like <see cref="Width"/>, it applies only when a camera
+    ///     is opened. It is a preference for the nominal rate that the camera advertises; the camera may deliver
+    ///     fewer frames per second when the light is dim.
+    /// </remarks>
     public double? FramesPerSecond { get; init; }
 
     /// <summary>
     ///     Gets how long frames are discarded after the camera starts streaming. The default is 1000 ms.
     /// </summary>
-    /// <remarks>Zero means no warm-up. It must not be negative or longer than <see cref="MaxDuration"/>.</remarks>
+    /// <remarks>Zero means no warm-up. It must not be negative or longer than one hour. It is spent when the camera is opened.</remarks>
     public TimeSpan WarmUp { get; init; } = TimeSpan.FromMilliseconds(1000);
 
     /// <summary>
     ///     Gets how long the first snapshot waits for a frame after the warm-up ends. The default is 5 seconds.
     /// </summary>
-    /// <remarks>It must be positive and not longer than <see cref="MaxDuration"/>.</remarks>
+    /// <remarks>It must be positive and not longer than one hour.</remarks>
     public TimeSpan FirstFrameTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
@@ -84,7 +112,7 @@ public sealed record CameraOpenOptions
     /// </summary>
     /// <remarks>
     ///     A streaming camera delivers many frames per second, so a frame that is much older means that the
-    ///     camera stopped delivering. It must be positive and not longer than <see cref="MaxDuration"/>.
+    ///     camera stopped delivering. It must be positive and not longer than one hour.
     /// </remarks>
     public TimeSpan StaleFrameTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -97,7 +125,7 @@ public sealed record CameraOpenOptions
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when a size or frame rate is not positive, a frame rate is not finite, the warm-up is negative,
-    ///     a timeout is not positive, or a duration exceeds <see cref="MaxDuration"/>.
+    ///     a timeout is not positive, or a duration exceeds one hour.
     /// </exception>
     internal void Validate(string parameterName)
     {

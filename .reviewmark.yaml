@@ -69,6 +69,7 @@ reviews:
       - "docs/verification/introduction.md"
       - "docs/verification/agent-vision-core.md"
       - "test/**/AgentVisionCoreTests.cs"
+      - "test/**/Documentation/NamespaceExampleTests.cs"
 
   - id: AgentVisionCore-Design
     title: Review that AgentVisionCore Design is Consistent and Complete
@@ -109,6 +110,7 @@ reviews:
       - "docs/reqstream/agent-vision-core/cameras.yaml"
       - "docs/design/agent-vision-core/cameras.md"
       - "docs/verification/agent-vision-core/cameras.md"
+      - "src/DemaConsulting.AgentVision.Core/Cameras/NamespaceDoc.cs"
       - "test/**/Cameras/CamerasSubsystemTests.cs"
 
   - id: AgentVisionCore-Cameras-CameraEnumerator
@@ -167,6 +169,7 @@ reviews:
       - "docs/reqstream/agent-vision-core/capture.yaml"
       - "docs/design/agent-vision-core/capture.md"
       - "docs/verification/agent-vision-core/capture.md"
+      - "src/DemaConsulting.AgentVision.Core/Capture/NamespaceDoc.cs"
       - "test/**/Capture/CaptureSubsystemTests.cs"
       - "test/**/Hardware/CameraHardwareSmokeTests.cs"
 
@@ -239,6 +242,8 @@ reviews:
       - "docs/reqstream/agent-vision-core/daemon.yaml"
       - "docs/design/agent-vision-core/daemon.md"
       - "docs/verification/agent-vision-core/daemon.md"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/NamespaceDoc.cs"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/ProtocolNamespaceDoc.cs"
       - "test/**/Daemon/DaemonSubsystemTests.cs"
       - "test/**/Hardware/DaemonHardwareSmokeTests.cs"
 
@@ -268,6 +273,7 @@ reviews:
       - "docs/design/agent-vision-core/daemon/daemon-protocol.md"
       - "docs/verification/agent-vision-core/daemon/daemon-protocol.md"
       - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonProtocol.cs"
+      - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonResults.cs"
       - "src/DemaConsulting.AgentVision.Core/Daemon/DaemonException.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonProtocolTests.cs"
 
@@ -337,6 +343,7 @@ reviews:
       - "docs/reqstream/agent-vision-core/imaging.yaml"
       - "docs/design/agent-vision-core/imaging.md"
       - "docs/verification/agent-vision-core/imaging.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/NamespaceDoc.cs"
       - "test/**/Imaging/ImagingSubsystemTests.cs"
 
   - id: AgentVisionCore-Imaging-FrameDecoder
@@ -369,6 +376,53 @@ reviews:
       - "src/DemaConsulting.AgentVision.Core/Imaging/CropRectangle.cs"
       - "src/DemaConsulting.AgentVision.Core/Imaging/ImageFileFormat.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/CameraImageTests.cs"
+
+  - id: AgentVisionCore-Imaging-ImageGrid
+    title: Review that AgentVisionCore Imaging ImageGrid Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/image-grid.yaml"
+      - "docs/design/agent-vision-core/imaging/image-grid.md"
+      - "docs/verification/agent-vision-core/imaging/image-grid.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageGrid.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/GridCell.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/GridCellRange.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/ImageGridTests.cs"
+
+  - id: AgentVisionCore-Imaging-ImageOutput
+    title: Review that AgentVisionCore Imaging ImageOutput Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/image-output.yaml"
+      - "docs/design/agent-vision-core/imaging/image-output.md"
+      - "docs/verification/agent-vision-core/imaging/image-output.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageRegion.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageScale.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/ImageOutputOptions.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/RenderedImage.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/ImageOutputTests.cs"
+
+  - id: AgentVisionCore-Imaging-GridOverlay
+    title: Review that AgentVisionCore Imaging GridOverlay Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/imaging.md
+      - docs/reqstream/agent-vision-core/imaging.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/imaging/grid-overlay.yaml"
+      - "docs/design/agent-vision-core/imaging/grid-overlay.md"
+      - "docs/verification/agent-vision-core/imaging/grid-overlay.md"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/GridOverlay.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/GridOverlayTests.cs"
 
   # AgentVisionCore - Test support
   - id: AgentVisionCore-TestSupport
@@ -701,6 +755,13 @@ reviews:
       - "docs/reqstream/ots/sysml2tools.yaml"
       - "docs/design/ots/sysml2tools.md"
       - "docs/verification/ots/sysml2tools.md"
+
+  - id: OTS-TestResults
+    title: Review that TestResults Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/test-results.yaml"
+      - "docs/design/ots/test-results.md"
+      - "docs/verification/ots/test-results.md"
 
   - id: OTS-VersionMark
     title: Review that VersionMark Provides Required Functionality

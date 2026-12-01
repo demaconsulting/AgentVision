@@ -27,6 +27,8 @@ N/A - standard test environment.
   exception.
 - The statistics count every frame while the session is open, report no frame age before the first served frame, and do
   not move after disposal.
+- The age of a frame counts from its arrival with the clock of the session, grows while the caller holds the frame, and
+  never includes older frames, because the newest frame is served and nothing is queued.
 
 #### Test Scenarios
 
@@ -95,6 +97,21 @@ not ready, and the open time is the start time of the manual clock. This scenari
 moves two seconds; the age is exactly two seconds and the count is two; after disposal a late frame is not counted and
 the age is unknown. This scenario is tested by
 `CameraSession_Statistics_ServedFrameThenDispose_AgeReportedThenFrozen`.
+
+**CameraSession_Snapshot_FrameArrivedBeforeSnapshot_AgeCountsFromArrivalNotFromSnapshot**: A frame arrives at the start
+of the manual clock and 230 ms pass before the snapshot; the age of the snapshot is exactly 230 ms and the capture time
+is the start time, which shows that the age counts from the arrival and comes from the injected clock. This scenario is
+tested by `CameraSession_Snapshot_FrameArrivedBeforeSnapshot_AgeCountsFromArrivalNotFromSnapshot`.
+
+**CameraSession_Snapshot_CallerWorkAfterwards_AgeGrowsWithClockButCapturedAtIsFixed**: A real picture is snapshotted
+(age zero), decoded, and 350 ms and then 270 ms pass on the manual clock; the age reads 350 ms and then 620 ms while
+the capture time never moves, so the age grows with the work of the caller and with nothing else. This scenario is
+tested by `CameraSession_Snapshot_CallerWorkAfterwards_AgeGrowsWithClockButCapturedAtIsFixed`.
+
+**CameraSession_Snapshot_BurstThenNewFrame_ServesNewestWithAgeFromItsOwnArrival**: Three frames arrive 10 ms apart and
+the snapshot is taken 5 ms after the last; it is the third frame, 5 ms old, captured 20 ms after the start (no backlog).
+A fourth frame that arrives while the clock stands still is served with age zero. This scenario is tested by
+`CameraSession_Snapshot_BurstThenNewFrame_ServesNewestWithAgeFromItsOwnArrival`.
 
 **CameraFrame_ToImage_JpegFrame_ReturnsImageOfFrameSize** and **CameraFrame_ToImage_DamagedFrame_ThrowsInvalidData**: A
 frame that holds a real JPEG decodes to independent images of its size; a frame of arbitrary bytes gives an invalid-data

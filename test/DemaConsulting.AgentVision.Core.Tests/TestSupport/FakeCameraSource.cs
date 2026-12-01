@@ -62,6 +62,13 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
     public Exception? OpenFailure { get; set; }
 
     /// <summary>
+    ///     Gets or sets a function that <see cref="Open"/> calls first, with the camera that is being opened, or
+    ///     <see langword="null"/> for none. A test uses it to count the opens of each camera, or to hold an open until
+    ///     another one has started, so that overlapping opens can be observed.
+    /// </summary>
+    public Action<CameraInfo>? OpeningHook { get; set; }
+
+    /// <summary>
     ///     Gets or sets the failure that every opened device reports at once, before <see cref="Open"/> returns, or
     ///     <see langword="null"/> for devices that do not fail. It models a camera that fails while it starts, so a
     ///     test needs no helper thread that races the consumer.
@@ -127,6 +134,7 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
         Action<EncodedFrame> frameArrived,
         Action<Exception> faulted)
     {
+        OpeningHook?.Invoke(camera);
         if (OpenFailure != null)
         {
             throw OpenFailure;

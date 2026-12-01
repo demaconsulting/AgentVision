@@ -21,6 +21,7 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
@@ -35,7 +36,27 @@ public class DaemonClientTests
     /// <summary>
     ///     The version that the scripted daemons pretend to speak.
     /// </summary>
-    private const int OtherVersion = 2;
+    private const int OtherVersion = 1;
+
+    /// <summary>
+    ///     Test that the protocol version that the client publishes is the one that its requests carry and that a
+    ///     real daemon reports, so a program can compare the two to explain a mismatch.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [Fact]
+    public async Task DaemonClient_ProtocolVersion_MatchesProtocolAndRunningDaemon()
+    {
+        // Arrange: a running daemon
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+
+        // Act: ask the daemon for its version
+        var ping = daemon.Client.Ping();
+
+        // Assert: the constant is the wire version 2 and equals the version of the protocol and the daemon
+        Assert.Equal(2, DaemonClient.ProtocolVersion);
+        Assert.Equal(DaemonProtocol.ProtocolVersion, DaemonClient.ProtocolVersion);
+        Assert.Equal(DaemonClient.ProtocolVersion, ping.ProtocolVersion);
+    }
 
     /// <summary>
     ///     Test that a client reports a missing daemon at once, from the lock file, without trying to connect.
@@ -149,8 +170,8 @@ public class DaemonClientTests
     /// </summary>
     /// <param name="answer">What the scripted daemon answers.</param>
     [Theory]
-    [InlineData("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"no\"}}")]
-    [InlineData("{\"v\":2,\"ok\":true,\"status\":{\"cameras\":[]}}")]
+    [InlineData("{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"no\"}}")]
+    [InlineData("{\"v\":1,\"ok\":true,\"status\":{\"cameras\":[]}}")]
     public void DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy(string answer)
     {
         // Arrange: a daemon that answers as another version would
@@ -170,20 +191,134 @@ public class DaemonClientTests
     }
 
     /// <summary>
-    ///     Test that the version in the message is the version of the daemon.
+    ///     Test that the version in the message is the version of the daemon: a daemon of protocol version 1, which
+    ///     is what a daemon of the previous release speaks, is refused with both versions named.
     /// </summary>
     [Fact]
-    public void DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2()
+    public void DaemonClient_GetStatus_DaemonOfVersion1_MessageNamesBothVersionsAndRemedy()
     {
-        // Arrange: a daemon of version 2
+        // Arrange: a daemon of version 1, as an older AgentVision left running
         using var folder = new TempDirectory();
         var endpoint = TestDaemon.NewEndpoint(folder);
-        using var daemon = new ScriptedDaemon(endpoint, _ => "{\"v\":2,\"ok\":true}");
+        using var daemon = new ScriptedDaemon(endpoint, _ => "{\"v\":1,\"ok\":true}");
 
-        // Act / Assert: the message names version 2 and version 1
+        // Act / Assert: the message names version 1 (the daemon), version 2 (the client), and the remedy
         var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).GetStatus());
         Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("version 1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a daemon of another version whose payload cannot be read is still reported as a version mismatch,
+    ///     and not as an unreadable payload.
+    /// </summary>
+    /// <param name="answer">What the scripted daemon answers.</param>
+    [Theory]
+    [InlineData("{\"v\":1,\"ok\":true,\"status\":\"strange\"}")]
+    [InlineData("{\"v\":1,\"ok\":true,\"open\":42}")]
+    [InlineData("{\"v\":1,\"ok\":false,\"error\":\"strange\"}")]
+    public void DaemonClient_GetStatus_OtherVersionWithUnreadablePayload_ReportsVersionMismatch(string answer)
+    {
+        // Arrange: a daemon of version 1 whose payload has another shape than this version's
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => answer);
+
+        // Act: ask for the status
+        var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).GetStatus());
+
+        // Assert: the envelope is checked first, so the message names both versions and the remedy
+        Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that an answer without the response envelope is a protocol failure and not a success.
+    /// </summary>
+    /// <param name="answer">What the scripted daemon answers.</param>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"ok\":true}")]
+    [InlineData("{\"v\":2}")]
+    [InlineData("{\"v\":2,\"ok\":false}")]
+    public void DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException(string answer)
+    {
+        // Arrange: a daemon that answers with an incomplete envelope
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(endpoint, _ => answer);
+
+        // Act / Assert: the client refuses it
+        Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).Ping());
+    }
+
+    /// <summary>
+    ///     Test that the constructor rejects time limits that are zero, negative, or infinite, so that a client never
+    ///     waits without a bound.
+    /// </summary>
+    /// <param name="connectMilliseconds">The connect limit.</param>
+    /// <param name="responseMilliseconds">The response limit.</param>
+    /// <param name="longMilliseconds">The long response limit.</param>
+    [Theory]
+    [InlineData(-1, 2000, 3000)]
+    [InlineData(0, 2000, 3000)]
+    [InlineData(1000, -1, 3000)]
+    [InlineData(1000, 0, 3000)]
+    [InlineData(1000, 2000, -1)]
+    [InlineData(1000, 2000, -7)]
+    public void DaemonClient_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException(
+        int connectMilliseconds,
+        int responseMilliseconds,
+        int longMilliseconds)
+    {
+        // Arrange: options with one invalid limit; -1 is Timeout.Infinite
+        var options = new DaemonClientOptions
+        {
+            ConnectTimeout = TimeSpan.FromMilliseconds(connectMilliseconds),
+            ResponseTimeout = TimeSpan.FromMilliseconds(responseMilliseconds),
+            LongResponseTimeout = TimeSpan.FromMilliseconds(longMilliseconds)
+        };
+
+        // Act / Assert: the client refuses to be built with them
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DaemonClient(options: options));
+    }
+
+    /// <summary>
+    ///     Test that a time limit beyond what the operating system can wait for is rejected.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Constructor_HugeTimeout_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange / Act / Assert: sixty days of milliseconds do not fit the wait of the operating system
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new DaemonClient(options: new DaemonClientOptions { ConnectTimeout = TimeSpan.FromDays(60) }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new DaemonClient(options: new DaemonClientOptions { ResponseTimeout = Timeout.InfiniteTimeSpan }));
+    }
+
+    /// <summary>
+    ///     Test that a snap through a client of this version is refused with the remedy by a daemon of protocol
+    ///     version 1, which would not understand the renamed capture options.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Snap_DaemonOfVersion1_ThrowsProtocolExceptionWithRemedy()
+    {
+        // Arrange: a version 1 daemon that refuses the request as the old handler did
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(
+            endpoint,
+            _ => "{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"The daemon speaks protocol version 1.\"}}");
+
+        // Act: snap with capture options
+        var request = new SnapRequest("0", folder.File("a.png")) { Options = new CameraOpenOptions { Width = 640 } };
+        var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).Snap(request));
+
+        // Assert: the remedy is to stop and start the daemon
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision start", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -193,14 +328,14 @@ public class DaemonClientTests
     [Fact]
     public void DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork()
     {
-        // Arrange: a daemon of version 2 whose payloads have another shape
+        // Arrange: a daemon of version 1 whose payloads have another shape
         using var folder = new TempDirectory();
         var endpoint = TestDaemon.NewEndpoint(folder);
         using var daemon = new ScriptedDaemon(
             endpoint,
             request => request.Contains("\"ping\"", StringComparison.Ordinal)
-                ? "{\"v\":2,\"ok\":true,\"ping\":\"strange\"}"
-                : "{\"v\":2,\"ok\":true,\"close\":42}");
+                ? "{\"v\":1,\"ok\":true,\"ping\":\"strange\"}"
+                : "{\"v\":1,\"ok\":true,\"close\":42}");
         var client = new DaemonClient(endpoint);
 
         // Act: ping and shut down
@@ -274,7 +409,7 @@ public class DaemonClientTests
         var openedAgain = client.Open("Fake:a");
         var snap = client.Snap(new SnapRequest("Beta", folder.File("b.png"))
         {
-            Crop = new CropRectangle(0, 0, 16, 8),
+            Output = TestCameras.CropOutput(new CropRectangle(0, 0, 16, 8)),
             Options = TestCameras.QuickOptions()
         });
         var status = client.GetStatus();
@@ -324,6 +459,76 @@ public class DaemonClientTests
         // Assert: the daemon opened that format
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), opened.Camera.Format);
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), source.LastDevice.Format);
+    }
+
+    /// <summary>
+    ///     Test that every output option of a snap reaches the daemon as the protocol member that belongs to it, and
+    ///     that the options that were not given are not sent.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers()
+    {
+        // Arrange: a scripted daemon that remembers the request lines and answers with a snap result
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var lines = new List<string>();
+        var summary = new DaemonCameraSummary(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30));
+        var answer = DaemonProtocol.Serialize(new DaemonResponse
+        {
+            Ok = true,
+            Snap = new DaemonSnapResult("x", 10, 8, 64, 48, new CropRectangle(1, 2, 10, 8), 0.5, summary, false)
+        });
+        using var scripted = new ScriptedDaemon(endpoint, line =>
+        {
+            lines.Add(line);
+            return answer;
+        });
+        var client = new DaemonClient(endpoint);
+        var path = folder.File("a.png");
+        ImageOutputOptions[] outputs =
+        [
+            ImageOutputOptions.None,
+            new ImageOutputOptions { Region = ImageRegion.FromPixels(new CropRectangle(1, 2, 3, 4)) },
+            new ImageOutputOptions { Region = ImageRegion.FromFractions(0.25, 0.5, 0.5, 0.5), Scale = ImageScale.FromFactor(0.5) },
+            new ImageOutputOptions
+            {
+                Region = ImageRegion.FromCells("D4:C3"),
+                Scale = ImageScale.FromMaxSize(800),
+                ShowGrid = true,
+                Grid = ImageGrid.Parse("4x3")
+            },
+
+            // A custom grid that nothing draws or names cells with: the daemon refuses a grid size alone
+            new ImageOutputOptions { Grid = ImageGrid.Parse("4x3") }
+        ];
+
+        // Act: snap with each of the options, and read the request lines back
+        var results = outputs.Select(output => client.Snap(new SnapRequest("0", path) { Output = output })).ToList();
+        var requests = lines.Select(DaemonProtocol.ParseRequest).ToList();
+
+        // Assert: the answer carries the size of the frame and the region, and each request has exactly its members
+        Assert.All(results, result => Assert.Equal((64, 48), (result.SourceWidth, result.SourceHeight)));
+        Assert.All(results, result => Assert.Equal(new CropRectangle(1, 2, 10, 8), result.Region));
+        Assert.Equal(5, requests.Count);
+        Assert.Null(requests[0].Crop);
+        Assert.Null(requests[0].Region);
+        Assert.Null(requests[0].Cells);
+        Assert.Null(requests[0].MaxSize);
+        Assert.Null(requests[0].Scale);
+        Assert.Null(requests[0].Grid);
+        Assert.Null(requests[0].GridSize);
+        Assert.Equal(new CropRectangle(1, 2, 3, 4), requests[1].Crop);
+        Assert.Equal(new DaemonFractionRegion(0.25, 0.5, 0.5, 0.5), requests[2].Region);
+        Assert.Equal(0.5, requests[2].Scale);
+        Assert.Null(requests[2].Grid);
+        Assert.Equal("C3:D4", requests[3].Cells);
+        Assert.Equal(800, requests[3].MaxSize);
+        Assert.True(requests[3].Grid);
+        Assert.Equal("4x3", requests[3].GridSize);
+        Assert.Null(requests[3].Crop);
+        Assert.Null(requests[3].Region);
+        Assert.Null(requests[4].Grid);
+        Assert.Null(requests[4].GridSize);
     }
 
     /// <summary>

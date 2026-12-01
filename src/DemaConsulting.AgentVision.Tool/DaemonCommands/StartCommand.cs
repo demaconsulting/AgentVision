@@ -23,6 +23,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Tool.Cli;
 
 namespace DemaConsulting.AgentVision.Tool.DaemonCommands;
@@ -172,7 +173,6 @@ internal static class StartCommand
         try
         {
             // Step 1: only start a process when no daemon holds the lock; a stale pipe or socket does not count
-            // Step 1: only start a process when no daemon holds the lock; a stale pipe or socket does not count
             if (!endpoint.IsDaemonLockHeld())
             {
                 child = spawner(endpoint);
@@ -189,11 +189,11 @@ internal static class StartCommand
 
             // Step 3: a daemon of another version cannot serve this tool; saying so beats failing later
             var ping = wait.Ping;
-            if (ping.ProtocolVersion != DaemonProtocol.ProtocolVersion)
+            if (ping.ProtocolVersion != DaemonClient.ProtocolVersion)
             {
                 context.WriteError(
                     $"Error: The running AgentVision daemon (process {ping.ProcessId}) speaks protocol version " +
-                    $"{ping.ProtocolVersion}, but this tool speaks version {DaemonProtocol.ProtocolVersion}. " +
+                    $"{ping.ProtocolVersion}, but this tool speaks version {DaemonClient.ProtocolVersion}. " +
                     $"Run '{HelpCommand.ToolName} stop' and then '{HelpCommand.ToolName} start'.");
                 return;
             }

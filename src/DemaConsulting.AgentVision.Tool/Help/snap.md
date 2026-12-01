@@ -1,6 +1,6 @@
 ---
 title: Saving a picture
-summary: Save one picture of a camera to a file, optionally cropped.
+summary: Save one picture of a camera to a file, whole or in part.
 aliases:
   - capture
   - picture
@@ -10,6 +10,7 @@ tags:
   - tutorial
 order: 4
 see-also:
+  - snap-output
   - cameras
   - command-line
   - daemon
@@ -27,13 +28,13 @@ examples:
     language: shell
     save-as: crop.sh
     description: Keep only the region that starts at x=100, y=50 and is 400 by 300 pixels. Needs a camera.
-    content: '{{tool}} snap --camera 0 --output region.jpg --crop 100,50,400,300'
+    content: '{{tool}} snap --camera 0 --output region.jpg --crop "100,50,400,300"'
   - name: format
     kind: snippet
     language: shell
     save-as: format.sh
-    description: Prefer a 1280 by 720 picture at 30 frames per second. Needs a camera.
-    content: '{{tool}} snap --camera "Integrated Webcam" --output hd.png --width 1280 --height 720 --fps 30'
+    description: Capture at 1280 by 720 and 30 frames per second instead of the highest resolution. Needs a camera.
+    content: '{{tool}} snap --camera "Integrated Webcam" --output hd.png --capture-width 1280 --capture-height 720 --fps 30'
   - name: warmup
     kind: snippet
     language: shell
@@ -66,65 +67,73 @@ examples:
 a file, and closes the camera again. The commands that [[#list-then-snap]]
 prints find a camera with `cameras` and save one picture of it. On success
 the tool prints one line, such as
-`Saved frame.png (1280x720) from Integrated Webcam`, and exits 0.
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720`
+(picture size, frame size, and the part of the frame shown), and exits 0.
 
 | Option | Meaning |
 | --- | --- |
 | `--camera <camera>` | Required. The camera: its index as `cameras` lists it, its `Id`, or its name. |
 | `--output <file>` | Required. The file to write. It is overwritten, and its folder must exist. |
-| `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels. |
-| `--width <px>` | Prefer a picture of this width. |
-| `--height <px>` | Prefer a picture of this height. |
-| `--fps <n>` | Prefer this frame rate, in frames per second. |
+| `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels. Quote it. |
+| `--capture-width <px>` | Capture at this width; default: the highest resolution. |
+| `--capture-height <px>` | Capture at this height. |
+| `--fps <n>` | Prefer this capture frame rate, in frames per second. |
 | `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000. The default is 1000. |
 
 **Camera.** A number is the position in the list that `cameras` prints. The
 number can change when cameras are attached or removed, so a script should use
-the `Id`, which is stable, or the name. A name that several cameras share is an
-error; use the `Id` then.
+the `Id`, which is stable, or the name. A name that several cameras of one
+backend share is an error; use the index or the `Id`. A name that entries of
+different backends share (on Windows, `DirectShow` and `MediaFoundation`) picks
+the first, `DirectShow`, and opens only it; see [[cameras]].
 
 **Output file.** The extension chooses the format: `.png`, `.jpg` or `.jpeg`,
 and `.bmp`. Any other extension is an error that the command that
-[[#bad-extension]] prints shows. The extension and the crop are checked before
-the camera is touched, so a wrong command fails at once.
+[[#bad-extension]] prints shows. The extension and the options are checked
+before the camera is touched, so a wrong command fails at once.
 
-**Crop.** `--crop` takes four whole numbers separated by commas. The region
+**Crop.** `--crop` takes four whole numbers separated by commas. Put the value in quotes, as in
+`--crop "100,50,400,300"`, because PowerShell splits an unquoted comma list into separate arguments. The region
 must lie inside the picture; the command that [[#crop]] prints keeps a 400 by
-300 pixel region. If the camera delivers another size than you asked for, the
-region is checked against the size that the camera really uses.
+300 pixel region. For parts given as fractions or grid cells, scaled pictures,
+and a labeled grid (`--region`, `--cell`, `--max-size`, `--scale`, `--grid`),
+see [[snap-output]].
 
-**Size and frame rate.** `--width`, `--height`, and `--fps` are preferences,
-not demands: the tool opens the format of the camera that comes closest, as the
-command that [[#format]] prints. The line that the tool prints shows the size
-of the saved picture.
-
-**Warm-up.** Most cameras deliver dark or badly exposed frames for the first
-moments, while exposure and white balance settle. The tool discards the frames
-of the warm-up, 1 second by default. Raise it for a camera that needs longer,
-as [[#warmup]] shows, or use 0 to take the first frame.
+**Picture size.** `--output` is always required. With no region, scale, or
+grid option, the picture is the whole capture frame, such as 3840x2160 on a
+4K camera; `--crop`, `--region`, and `--cell`
+without `--max-size` or `--scale` return full-resolution pixels. See
+[[snap-output]] for the cell sizes.
 
 **With the daemon.** When the background daemon runs (see [[daemon]]), `snap`
 asks it for the picture instead of opening the camera, so the picture is
 nearly instant once the camera is open. The first `snap` of a camera opens it,
-and it stays open. The output path is resolved against your current folder
-before it is sent, the printed line is the same, and the daemon writes the
-file. `--width`, `--height`, `--fps`, and `--warmup` apply only when the
-daemon opens the camera; a camera that is already open keeps its format.
-A daemon that does not answer is an error, not a reason to open the camera
-yourself.
+and it stays open. The daemon writes the file, to your current folder when the
+path is relative, and the printed line is the same. The capture options and
+`--warmup` apply only when the daemon opens the camera; a camera that is
+already open keeps its format and the snap prints a warning (exit code 0):
+[[close]] the camera, then [[open]] it with the capture options. A daemon that
+does not answer is an error, not a reason to open the camera yourself.
+
+**Capture format.** The capture format is decided when a camera is opened.
+`--capture-width`, `--capture-height`, and `--fps` are preferences: the tool
+opens the format of the camera that comes closest, as the command that
+[[#format]] prints. Without them the camera opens at its highest resolution
+that offers 15 frames per second or more. Several high-resolution cameras on
+one USB hub may not open together; a smaller format such as
+`--capture-width 1280 --capture-height 720` fixes it.
+
+**Warm-up.** Most cameras deliver dark frames while exposure and white balance
+settle. The tool discards the frames of the warm-up, 1 second by default.
+Raise it for a camera that needs longer, as [[#warmup]] shows, or use 0 to
+take the first frame.
 
 **Errors.** A problem prints `Error: ...` on the error channel and exits 1, and
 the camera is closed. This covers a missing or unknown camera
 ([[#missing-camera]] and
-[[#unknown-camera]]), a camera that is in use or cannot
-be opened, a camera that delivers no frame within 5 seconds after the warm-up,
-a missing folder, and a crop outside the picture. The `VideoForWindows` entry
-of a camera (usually named `Default`) is a legacy backend that FlashCap, the
-capture library of the tool, cannot open; use the `DirectShow` or
-`MediaFoundation` entry of the same camera. Some integrated webcams send real frames
-for about the first second and then a "camera off" placeholder picture. If
-every picture is a placeholder image, check the camera's privacy
-shutter/switch and the OS camera privacy settings. `--silent` hides the message
-and keeps the exit code, and `--log` also writes it to a file. See
-[[command-line]] for the other options, and [[cameras]] for what to check when
-no camera is listed.
+[[#unknown-camera]]), a camera that is in use or
+cannot be opened, a camera that delivers no frame within 5 seconds after the
+warm-up, a missing folder, and a region outside the picture. `--silent` hides the
+message and keeps the exit code, and `--log`
+also writes it to a file. See [[command-line]] for the other options, and
+[[cameras]] for what to check when no camera is listed and for dark pictures.

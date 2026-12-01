@@ -38,32 +38,81 @@ sections:
 
               - id: AgentVisionCore-DaemonServer-Concurrent
                 title: >-
-                  The DaemonServer shall serve many clients at the same time, each request on a thread of its own, so
-                  that a slow request does not delay the others.
+                  The DaemonServer shall serve many clients at the same time, so that a slow request for one camera
+                  does not delay the requests of other clients for other cameras.
                 justification: |
                   Several agents may ask at once, and a request that opens a camera takes seconds. Serving clients one
                   after another would turn that into a delay for everybody.
                 tests:
-                  - DaemonServer_RunAsync_ManyConcurrentClients_AllSucceed
+                  - DaemonServer_RunAsync_ManyConcurrentClients_AllSucceedWithOverlappingOpens
 
               - id: AgentVisionCore-DaemonServer-BadClient
                 title: >-
-                  The DaemonServer shall answer a client that sends text that is not a request, or a line that is too
-                  long, with an invalid-request error, shall drop a client that sends nothing within the request
-                  timeout, shall ignore a client that leaves, and shall go on serving other clients in every case. It
-                  shall retry a failure to create a pipe or to accept a client after a growing pause, and shall end with
-                  an error only when the failure repeats too often to be transient.
+                  The DaemonServer shall answer a client that sends text that is not a request, or a line that is longer
+                  than the limit of the protocol, with an invalid-request error, and shall go on serving other clients.
                 justification: |
-                  A daemon is a shared service: whatever one client does, the others must be served. Bounded waits mean
-                  that a silent client cannot hold a connection forever. A failure that repeats must neither spin nor
-                  leave a daemon that holds cameras but can never be reached.
+                  A daemon is a shared service: whatever one client sends, the others must be served, and the client
+                  that
+                  made the mistake learns what was wrong.
                 tests:
-                  - DaemonServer_RunAsync_SilentClient_DroppedAfterTimeoutAndServerKeepsRunning
                   - DaemonServer_RunAsync_GarbageClient_GetsInvalidRequestAndServerKeepsRunning
                   - DaemonServer_RunAsync_OversizeRequest_RejectedAndServerKeepsRunning
+
+              - id: AgentVisionCore-DaemonServer-SilentClient
+                title: >-
+                  The DaemonServer shall drop a client that sends no complete request within the request timeout (10
+                  seconds by default), and shall go on serving other clients.
+                justification: |
+                  Bounded waits mean that a silent client cannot hold a connection forever.
+                tests:
+                  - DaemonServer_RunAsync_SilentClient_DroppedAfterTimeoutAndServerKeepsRunning
+
+              - id: AgentVisionCore-DaemonServer-ClientLeaves
+                title: >-
+                  The DaemonServer shall ignore a client that disconnects in the middle of its request, and shall go on
+                  serving other clients.
+                justification: |
+                  A client that dies or is killed is an ordinary event, and it must not disturb the clients that remain.
+                tests:
                   - DaemonServer_RunAsync_ClientLeavesMidRequest_ServerKeepsRunning
+
+              - id: AgentVisionCore-DaemonServer-AcceptRetry
+                title: >-
+                  The DaemonServer shall retry a failure to create the pipe or to accept a client, including a denial of
+                  access, after a pause that starts at 50 milliseconds and doubles with every failure in a row up to two
+                  seconds, and shall go on serving clients when a retry succeeds.
+                justification: |
+                  A transient failure of the operating system must neither stop the daemon nor make it spin and
+                  flood the
+                  log. The pause grows so that a failure that lasts is retried less often.
+                tests:
                   - DaemonServer_RunAsync_PipeCreationFailsThenRecovers_KeepsServing
+                  - DaemonServer_RunAsync_AcceptDeniedThenRecovers_KeepsServing
+
+              - id: AgentVisionCore-DaemonServer-AcceptGiveUp
+                title: >-
+                  The DaemonServer shall end its run with an I/O failure, after it has closed its cameras and
+                  released the
+                  endpoint, when 20 attempts in a row to create the pipe or to accept a client have failed.
+                justification: |
+                  A failure that repeats this often will not go away, and a daemon that cannot accept clients only holds
+                  the cameras for nobody. Ending lets the owner see the failure and start a new daemon.
+                tests:
                   - DaemonServer_RunAsync_PipeCreationAlwaysFails_BacksOffThenEndsWithIOException
+                  - DaemonServer_RunAsync_AcceptAlwaysDenied_BacksOffThenEndsWithIOException
+
+              - id: AgentVisionCore-DaemonServer-BoundedTimeouts
+                title: >-
+                  The DaemonServer shall refuse timing options that would make it wait without a bound: a request or
+                  drain timeout that is zero, negative, or infinite, and a lock patience that is negative or infinite.
+                justification: |
+                  The timeouts exist so that a silent client or a stuck request cannot hold the daemon forever. An
+                  infinite or non-positive value would silently remove that protection, so it is refused when the server
+                  is created.
+                tests:
+                  - DaemonServer_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException
+                  - DaemonServer_Constructor_InfiniteAndHugeTimeouts_ThrowArgumentOutOfRangeException
+                  - DaemonServer_Constructor_ZeroLockPatience_IsAccepted
 
               - id: AgentVisionCore-DaemonServer-Shutdown
                 title: >-

@@ -127,7 +127,7 @@ internal sealed class FlashCapCameraSource : ICameraSource
 
         // Find the characteristics that describe exactly the chosen format
         var characteristics = descriptor.Characteristics.FirstOrDefault(candidate =>
-                                  candidate.PixelFormat != PixelFormats.Unknown && ToCameraFormat(candidate) == format)
+                                  IsUsable(candidate) && ToCameraFormat(candidate) == format)
                               ?? throw new CameraOpenException(
                                   $"Camera '{camera.Name}' does not offer the format {format.Width}x{format.Height} " +
                                   $"{format.PixelFormat} at {format.FramesPerSecond:0.##} fps any more.");
@@ -155,8 +155,9 @@ internal sealed class FlashCapCameraSource : ICameraSource
     /// <remarks>
     ///     The identifier joins the backend and the backend's own identity, because an identity is only
     ///     unique within its backend (a Video for Windows identity is a small number, a DirectShow identity
-    ///     a device path). Characteristics that FlashCap marks as unknown are not formats an application can
-    ///     use, so they are left out, while the device itself is still reported so that the user can see it.
+    ///     a device path). Characteristics that FlashCap marks as unknown, or that have no size, are not formats an
+    ///     application can use, so they are left out, while the device itself is still reported so that the user can
+    ///     see it.
     /// </remarks>
     private static CameraInfo ToCameraInfo(CaptureDeviceDescriptor descriptor)
     {
@@ -166,13 +167,21 @@ internal sealed class FlashCapCameraSource : ICameraSource
         var id = IdOf(descriptor);
 
         var formats = descriptor.Characteristics
-            .Where(characteristics => characteristics.PixelFormat != PixelFormats.Unknown)
+            .Where(IsUsable)
             .Select(ToCameraFormat)
             .ToList()
             .AsReadOnly();
 
-        return new CameraInfo(id, descriptor.Name, descriptor.Description, backend, formats);
+        return new CameraInfo(id, descriptor.Name ?? string.Empty, descriptor.Description ?? string.Empty, backend, formats);
     }
+
+    /// <summary>
+    ///     Says whether a FlashCap video characteristic describes a format that can be offered.
+    /// </summary>
+    /// <param name="characteristics">The FlashCap video characteristic.</param>
+    /// <returns><see langword="true"/> when the pixel format is known and the size is positive.</returns>
+    private static bool IsUsable(VideoCharacteristics characteristics) =>
+        characteristics.PixelFormat != PixelFormats.Unknown && characteristics.Width > 0 && characteristics.Height > 0;
 
     /// <summary>
     ///     Translates one FlashCap video characteristic into a camera format.
@@ -181,12 +190,15 @@ internal sealed class FlashCapCameraSource : ICameraSource
     /// <returns>The camera format.</returns>
     /// <remarks>
     ///     FlashCap holds the frame rate as an exact fraction (for example 30000 over 1001); it is reported
-    ///     as a double, and a zero fraction becomes zero.
+    ///     as a double, and a zero fraction, or one that is not a finite number, becomes zero.
     /// </remarks>
-    private static CameraFormat ToCameraFormat(VideoCharacteristics characteristics) =>
-        new(
+    private static CameraFormat ToCameraFormat(VideoCharacteristics characteristics)
+    {
+        var rate = (double)characteristics.FramesPerSecond;
+        return new CameraFormat(
             characteristics.Width,
             characteristics.Height,
             characteristics.PixelFormat.ToString(),
-            (double)characteristics.FramesPerSecond);
+            double.IsFinite(rate) && rate > 0 ? rate : 0);
+    }
 }

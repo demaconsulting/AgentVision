@@ -1,0 +1,96 @@
+---
+# ImageGrid Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ImageGrid unit of the Imaging subsystem
+# - The unit is the grid of named cells that is laid over a whole camera frame: its size (columns A-Z by rows 1-26,
+#   8x6 by default), the names of its cells (C3), the reading of grid sizes and cell ranges from text, and the pixels
+#   of a cell or a block of cells on a frame of any size
+# - The unit is pure arithmetic and text handling, so it has no OTS child; unit requirements are validated by
+#   ImageGridTests.cs, which needs no picture and no camera hardware
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Imaging Subsystem Requirements
+        sections:
+          - title: ImageGrid Unit Requirements
+            requirements:
+              - id: AgentVisionCore-ImageGrid-Size
+                title: >-
+                  The ImageGrid shall have 1 to 26 columns and 1 to 26 rows, and default to 8 columns by 6 rows.
+                justification: |
+                  The grid must be small enough that cells can be named with one letter and a short number, and large
+                  enough to isolate a small object. A fixed default lets an agent ask for a grid without choosing a
+                  size.
+                tests:
+                  - ImageGrid_Default_IsEightBySix
+                  - ImageGrid_Constructor_Limits_AcceptsOneToTwentySix
+
+              - id: AgentVisionCore-ImageGrid-SizeParse
+                title: >-
+                  The ImageGrid shall read a size written as CxR (the letter x in either case), and shall refuse a size
+                  with another number of columns or rows or text that is not two plain decimal numbers around one x,
+                  with a message that states the accepted form.
+                justification: |
+                  A precise refusal tells an agent how to write the size, and a text that is not a size must fail
+                  instead
+                  of selecting another grid.
+                tests:
+                  - ImageGrid_TryParse_ValidText_ReturnsGrid
+                  - ImageGrid_TryParse_InvalidText_ReturnsFalse
+
+              - id: AgentVisionCore-ImageGrid-CellNames
+                title: >-
+                  The ImageGrid shall name each cell with the letter of its column and the number of its row (A1 is
+                  the top-left cell, C3 the third column in the third row).
+                justification: |
+                  The names are the shared vocabulary between the picture that shows the grid and the next request
+                  that asks for the cells of interest, so they must be unambiguous and easy to type.
+                tests:
+                  - ImageGrid_CellName_ColumnAndRow_ReturnsLetterAndNumber
+                  - ImageGrid_CellName_OutsideNamingRange_Throws
+
+              - id: AgentVisionCore-ImageGrid-CellParse
+                title: >-
+                  The ImageGrid shall read one cell or two opposite corners of a block (C3 and C3:D4) in either letter
+                  case and either corner order and normalize them, and shall refuse any other text.
+                justification: |
+                  The names must be forgiving about case and corner order, while a text that is not a cell must fail
+                  instead of selecting something else.
+                tests:
+                  - ImageGrid_TryParseCell_ValidText_ReturnsCell
+                  - ImageGrid_TryParseCell_InvalidText_ReturnsFalse
+                  - ImageGrid_TryParseCellRange_ValidText_ReturnsNormalizedRange
+                  - ImageGrid_TryParseCellRange_InvalidText_ReturnsFalse
+
+              - id: AgentVisionCore-ImageGrid-CellBounds
+                title: >-
+                  The ImageGrid shall define its cells over the full frame so that neighboring cells tile the frame
+                  exactly with no gap and no overlap, also when the frame size does not divide evenly, and shall give a
+                  block of cells as the union of its cells, whichever corners the block names first.
+                justification: |
+                  A cell must name the same pixels whatever region or scale a picture is saved with, or the grid
+                  could not be used to ask for a closer look. Exact tiling makes the cells testable and means that
+                  two requests for neighboring cells never show the same pixel twice or miss one. A block that is built
+                  with its corners the wrong way round is read as the same block that the text of its corners gives.
+                tests:
+                  - ImageGrid_Contains_Cell_IsTrueOnlyInsideTheGrid
+                  - ImageGrid_GetCellBounds_EvenFrame_ReturnsEqualCells
+                  - ImageGrid_GetCellBounds_UnevenFrame_TilesTheFrameExactly
+                  - ImageGrid_GetCellBounds_UnevenFrame_UsesFloorOfTheEdges
+                  - ImageGrid_GetRange_Block_IsTheUnionOfItsCells
+                  - ImageGrid_GetRange_ReversedCorners_IsTheSameBlockAsNormalized
+                  - ImageGrid_GetCellBounds_CustomGrid_UsesItsOwnCells
+
+              - id: AgentVisionCore-ImageGrid-CellBoundsInvalid
+                title: >-
+                  The ImageGrid shall refuse a cell that is not in the grid and a frame that has fewer pixels than the
+                  grid has cells, with a message that names the cell and the grid.
+                justification: |
+                  A cell that does not exist, or a frame too small to give every cell a pixel, can only be a mistake of
+                  the request, and the message tells the caller which cell and which grid.
+                tests:
+                  - ImageGrid_GetRange_CellOutsideGrid_ThrowsWithMessage
+                  - ImageGrid_GetCellBounds_FrameSmallerThanGrid_Throws
+                  - ImageGrid_GetCellBounds_DefaultStruct_ThrowsInvalidOperation

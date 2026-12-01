@@ -23,47 +23,10 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Daemon;
-
-/// <summary>
-///     The kinds of failure that the daemon reports to a client.
-/// </summary>
-/// <remarks>
-///     The kind is what a program reacts to; the message that travels with it is for a person. On the wire the kind
-///     is its name with a lower-case first letter (for example <c>cameraNotFound</c>), and a client that does not
-///     know a kind treats it as <see cref="Internal"/>.
-/// </remarks>
-public enum DaemonErrorKind
-{
-    /// <summary>No camera matches the selector, or the camera is not open.</summary>
-    CameraNotFound,
-
-    /// <summary>The camera could not be opened or started.</summary>
-    CameraOpen,
-
-    /// <summary>The camera stopped delivering frames, or was closed while the request ran.</summary>
-    CameraDisconnected,
-
-    /// <summary>The camera delivered no frame in time.</summary>
-    CameraTimeout,
-
-    /// <summary>The request is malformed, incomplete, or has invalid values.</summary>
-    InvalidRequest,
-
-    /// <summary>A file could not be written, or its folder does not exist.</summary>
-    Io,
-
-    /// <summary>The frame could not be decoded into a picture.</summary>
-    Image,
-
-    /// <summary>The request uses a protocol version that the daemon does not speak.</summary>
-    ProtocolVersion,
-
-    /// <summary>The daemon failed in an unexpected way. The daemon keeps running.</summary>
-    Internal
-}
 
 /// <summary>
 ///     One request of a client to the daemon: a command and the flat set of options that any command may use.
@@ -74,7 +37,7 @@ public enum DaemonErrorKind
 ///     Every other member is optional and a command ignores the ones it does not use. Unknown members in the JSON
 ///     are ignored, so a newer client can add options without breaking an older daemon.
 /// </remarks>
-public sealed record DaemonRequest
+internal sealed record DaemonRequest
 {
     /// <summary>
     ///     Gets the protocol version of the sender; <see cref="DaemonProtocol.ProtocolVersion"/> by default.
@@ -99,19 +62,62 @@ public sealed record DaemonRequest
     public string? Output { get; init; }
 
     /// <summary>
-    ///     Gets the region of the picture to keep for <c>snap</c>, or <see langword="null"/> for the whole picture.
+    ///     Gets the region of the picture to keep, in pixels, for <c>snap</c>, or <see langword="null"/> for none.
     /// </summary>
+    /// <remarks>
+    ///     <see cref="Crop"/>, <see cref="Region"/>, and <see cref="Cells"/> are alternative ways to name the region:
+    ///     at most one may be given.
+    /// </remarks>
     public CropRectangle? Crop { get; init; }
 
     /// <summary>
-    ///     Gets the requested frame width for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
+    ///     Gets the region of the picture to keep, as fractions of the frame, for <c>snap</c>, or
+    ///     <see langword="null"/> for none.
     /// </summary>
-    public int? Width { get; init; }
+    public DaemonFractionRegion? Region { get; init; }
 
     /// <summary>
-    ///     Gets the requested frame height for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
+    ///     Gets the region of the picture to keep, as grid cells such as <c>C3</c> or <c>C3:D4</c>, for <c>snap</c>,
+    ///     or <see langword="null"/> for none.
     /// </summary>
-    public int? Height { get; init; }
+    public string? Cells { get; init; }
+
+    /// <summary>
+    ///     Gets the longest side in pixels that the picture is scaled down to for <c>snap</c>, or
+    ///     <see langword="null"/> for no limit. Exclusive with <see cref="Scale"/>.
+    /// </summary>
+    public int? MaxSize { get; init; }
+
+    /// <summary>
+    ///     Gets the factor, above 0 and at most 1, by which the picture is scaled for <c>snap</c>, or
+    ///     <see langword="null"/> for none. Exclusive with <see cref="MaxSize"/>.
+    /// </summary>
+    public double? Scale { get; init; }
+
+    /// <summary>
+    ///     Gets a value that says that <c>snap</c> draws the grid and the cell names over the picture.
+    /// </summary>
+    public bool? Grid { get; init; }
+
+    /// <summary>
+    ///     Gets the size of the grid as <c>CxR</c> text such as <c>8x6</c> for <c>snap</c>, or
+    ///     <see langword="null"/> for the default grid.
+    /// </summary>
+    public string? GridSize { get; init; }
+
+    /// <summary>
+    ///     Gets the requested capture width for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
+    /// </summary>
+    /// <remarks>
+    ///     The capture format is decided when the camera is opened; the request has no effect on a camera that is
+    ///     already open (a <c>snap</c> then reports the conflict in <see cref="DaemonSnapResult.RequestedFormat"/>).
+    /// </remarks>
+    public int? CaptureWidth { get; init; }
+
+    /// <summary>
+    ///     Gets the requested capture height for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
+    /// </summary>
+    public int? CaptureHeight { get; init; }
 
     /// <summary>
     ///     Gets the requested frame rate for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
@@ -132,6 +138,15 @@ public sealed record DaemonRequest
 }
 
 /// <summary>
+///     A region of the picture in fractions of the frame, as it travels in a request.
+/// </summary>
+/// <param name="X">The left edge as a fraction of the width.</param>
+/// <param name="Y">The top edge as a fraction of the height.</param>
+/// <param name="Width">The width as a fraction of the width of the frame.</param>
+/// <param name="Height">The height as a fraction of the height of the frame.</param>
+internal sealed record DaemonFractionRegion(double X, double Y, double Width, double Height);
+
+/// <summary>
 ///     A failure as it travels in a response: a kind and a message.
 /// </summary>
 /// <remarks>
@@ -140,16 +155,24 @@ public sealed record DaemonRequest
 /// </remarks>
 /// <param name="Kind">The kind as text: the name of a <see cref="DaemonErrorKind"/> with a lower-case first letter.</param>
 /// <param name="Message">The message for a person: it names the camera or file and says what to do.</param>
-public sealed record DaemonError(string Kind, string Message)
+internal sealed record DaemonError(string Kind, string Message)
 {
     /// <summary>
     ///     Gets the kind as the enumeration; <see cref="DaemonErrorKind.Internal"/> when the text is not a known kind.
     /// </summary>
     [JsonIgnore]
-    public DaemonErrorKind ErrorKind =>
-        Enum.TryParse<DaemonErrorKind>(Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind)
-            ? kind
-            : DaemonErrorKind.Internal;
+    public DaemonErrorKind ErrorKind
+    {
+        get
+        {
+            // Only the documented wire names count; Enum.TryParse would also accept numbers such as "0"
+            var match = Enum.GetValues<DaemonErrorKind>()
+                .Where(candidate => string.Equals(Kind, WireName(candidate), StringComparison.OrdinalIgnoreCase))
+                .Select(candidate => (DaemonErrorKind?)candidate)
+                .FirstOrDefault();
+            return match ?? DaemonErrorKind.Internal;
+        }
+    }
 
     /// <summary>
     ///     Creates an error from a kind and a message.
@@ -158,82 +181,16 @@ public sealed record DaemonError(string Kind, string Message)
     /// <param name="message">The message for a person.</param>
     /// <returns>The error, with the kind written the way it travels on the wire.</returns>
     public static DaemonError Create(DaemonErrorKind kind, string message) =>
-        new(JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()), message);
+        new(WireName(kind), message);
+
+    /// <summary>
+    ///     Gets the name of a kind as it travels on the wire: the enumeration name with a lower-case first letter.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The wire name.</returns>
+    private static string WireName(DaemonErrorKind kind) =>
+        JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 }
-
-/// <summary>
-///     A camera as the daemon reports it.
-/// </summary>
-/// <param name="Index">The index of the camera in the daemon's latest camera list, or <see langword="null"/> when it is not in it.</param>
-/// <param name="Id">The identifier of the camera.</param>
-/// <param name="Name">The name of the camera.</param>
-/// <param name="Backend">The capture backend that reports the camera.</param>
-/// <param name="Format">The format that the camera streams in.</param>
-public sealed record DaemonCameraSummary(int? Index, string Id, string Name, string Backend, CameraFormat Format);
-
-/// <summary>
-///     The answer to <c>ping</c>: who runs the daemon and since when.
-/// </summary>
-/// <param name="ProtocolVersion">The protocol version that the daemon speaks.</param>
-/// <param name="ProcessId">The operating system process id of the daemon.</param>
-/// <param name="StartedAt">The time at which the daemon started.</param>
-public sealed record DaemonPingResult(int ProtocolVersion, int ProcessId, DateTimeOffset StartedAt);
-
-/// <summary>
-///     One open camera in the answer to <c>status</c>.
-/// </summary>
-/// <param name="Camera">The camera and the format that it streams in.</param>
-/// <param name="OpenedAt">The time at which the camera started streaming.</param>
-/// <param name="FramesReceived">The number of frames that the camera has delivered since it was opened.</param>
-/// <param name="LastFrameAgeSeconds">The age of the latest served frame in seconds, or <see langword="null"/> before the first one.</param>
-/// <param name="State"><c>starting</c> before the first frame, <c>streaming</c>, or <c>stale</c> when the camera stopped delivering.</param>
-public sealed record DaemonCameraStatus(
-    DaemonCameraSummary Camera,
-    DateTimeOffset OpenedAt,
-    long FramesReceived,
-    double? LastFrameAgeSeconds,
-    string State);
-
-/// <summary>
-///     The answer to <c>status</c>: the daemon and every camera that it holds open.
-/// </summary>
-/// <param name="ProtocolVersion">The protocol version that the daemon speaks.</param>
-/// <param name="ProcessId">The operating system process id of the daemon.</param>
-/// <param name="StartedAt">The time at which the daemon started.</param>
-/// <param name="Cameras">The open cameras, ordered by index; empty when none is open.</param>
-public sealed record DaemonStatusResult(
-    int ProtocolVersion,
-    int ProcessId,
-    DateTimeOffset StartedAt,
-    IReadOnlyList<DaemonCameraStatus> Cameras);
-
-/// <summary>
-///     The answer to <c>open</c>: the camera that is now open.
-/// </summary>
-/// <param name="Camera">The camera and the format that it streams in.</param>
-/// <param name="AlreadyOpen"><see langword="true"/> when the camera was open before, so that the options of the request were ignored.</param>
-public sealed record DaemonOpenResult(DaemonCameraSummary Camera, bool AlreadyOpen);
-
-/// <summary>
-///     The answer to <c>close</c> and <c>shutdown</c>: the cameras that were closed.
-/// </summary>
-/// <param name="Closed">The cameras that were closed; empty when none was open.</param>
-public sealed record DaemonCloseResult(IReadOnlyList<DaemonCameraSummary> Closed);
-
-/// <summary>
-///     The answer to <c>snap</c>: the file that was written.
-/// </summary>
-/// <param name="OutputPath">The file that was written, as it was requested.</param>
-/// <param name="Width">The width of the saved picture in pixels, after cropping.</param>
-/// <param name="Height">The height of the saved picture in pixels, after cropping.</param>
-/// <param name="Camera">The camera that was used and the format that it streams in.</param>
-/// <param name="OpenedNow"><see langword="true"/> when the snap had to open the camera first, so it was slow.</param>
-public sealed record DaemonSnapResult(
-    string OutputPath,
-    int Width,
-    int Height,
-    DaemonCameraSummary Camera,
-    bool OpenedNow);
 
 /// <summary>
 ///     One response of the daemon: success with at most one payload, or a failure.
@@ -242,7 +199,7 @@ public sealed record DaemonSnapResult(
 ///     <see cref="Version"/>, <see cref="Ok"/>, and <see cref="Error"/> are the frozen envelope. Exactly the payload
 ///     that belongs to the command is set on success; the others are absent from the JSON.
 /// </remarks>
-public sealed record DaemonResponse
+internal sealed record DaemonResponse
 {
     /// <summary>
     ///     Gets the protocol version of the sender; <see cref="DaemonProtocol.ProtocolVersion"/> by default.
@@ -305,12 +262,21 @@ public sealed record DaemonResponse
 ///         The type is stateless and thread-safe.
 ///     </para>
 /// </remarks>
-public static class DaemonProtocol
+internal static class DaemonProtocol
 {
     /// <summary>
     ///     The version of the protocol that this library speaks.
     /// </summary>
-    public const int ProtocolVersion = 1;
+    /// <remarks>
+    ///     Version 2 renamed the request members <c>width</c> and <c>height</c> to <c>captureWidth</c> and
+    ///     <c>captureHeight</c> (the capture format is an open-time decision), added the output members <c>region</c>,
+    ///     <c>cells</c>, <c>maxSize</c>, <c>scale</c>, <c>grid</c>, and <c>gridSize</c> next to <c>crop</c> to the
+    ///     request of <c>snap</c>, and added <c>sourceWidth</c>, <c>sourceHeight</c>, <c>region</c>,
+    ///     <c>meanBrightness</c> (0 to 1, the brightness of the saved picture), and
+    ///     <c>requestedFormat</c> to its answer. A daemon and a client of different versions refuse each other with a
+    ///     message that says to stop and start the daemon.
+    /// </remarks>
+    public const int ProtocolVersion = 2;
 
     /// <summary>
     ///     The longest line, in bytes without the line feed, that is read or written.
@@ -453,7 +419,10 @@ public static class DaemonProtocol
     /// <param name="line">The line, without a line feed.</param>
     /// <returns>The response.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="line"/> is null.</exception>
-    /// <exception cref="DaemonProtocolException">Thrown when the line is empty or is not a valid response.</exception>
+    /// <exception cref="DaemonProtocolException">
+    ///     Thrown when the line is empty, is not a JSON object, lacks the numeric <c>v</c> or the boolean <c>ok</c>,
+    ///     has members of the wrong type, or reports a failure (<c>ok</c> false) without an <c>error</c>.
+    /// </exception>
     public static DaemonResponse ParseResponse(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
@@ -464,11 +433,40 @@ public static class DaemonProtocol
 
         try
         {
-            return JsonSerializer.Deserialize<DaemonResponse>(line, JsonOptions)
-                   ?? throw new DaemonProtocolException("The daemon sent an empty response.");
+            // The envelope is required: a response without it is not a response, however well it deserializes
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new DaemonProtocolException("The daemon sent a response that is not a JSON object.");
+            }
+
+            if (!root.TryGetProperty("v", out var versionElement)
+                || versionElement.ValueKind != JsonValueKind.Number
+                || !versionElement.TryGetInt32(out _))
+            {
+                throw new DaemonProtocolException("The daemon sent a response without a numeric protocol version 'v'.");
+            }
+
+            if (!root.TryGetProperty("ok", out var okElement)
+                || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new DaemonProtocolException("The daemon sent a response without the boolean 'ok'.");
+            }
+
+            var response = root.Deserialize<DaemonResponse>(JsonOptions)
+                           ?? throw new DaemonProtocolException("The daemon sent an empty response.");
+            if (!response.Ok && response.Error == null)
+            {
+                throw new DaemonProtocolException("The daemon reported a failure without an 'error'.");
+            }
+
+            return response;
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
         {
+            // An argument exception comes from a camera format or camera description that the daemon described with
+            // values that no camera can have (for example a size of zero)
             throw new DaemonProtocolException($"The daemon sent a response that cannot be read: {exception.Message}", exception);
         }
     }
@@ -499,6 +497,7 @@ public static class DaemonProtocol
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("v", out var versionElement)
+                || versionElement.ValueKind != JsonValueKind.Number
                 || !versionElement.TryGetInt32(out version)
                 || !root.TryGetProperty("ok", out var okElement)
                 || okElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))

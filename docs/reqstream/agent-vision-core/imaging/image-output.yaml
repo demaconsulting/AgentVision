@@ -1,0 +1,127 @@
+---
+# ImageOutput Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ImageOutput unit of the Imaging subsystem
+# - The unit is the description of what happens to a frame before it is saved: the region to keep (pixels,
+#   fractions of the frame, or grid cells: exactly one), the scale (a longest side or a factor: exactly one, never
+#   enlarging), the grid, and the pipeline that applies them in the order region, scale, grid; it consists of the
+#   ImageRegion, ImageScale, ImageOutputOptions, and RenderedImage types
+# - The region and scale mathematics need no picture; the pipeline is validated with synthetic pictures
+# - Unit requirements are validated by ImageOutputTests.cs, which needs no camera hardware
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Imaging Subsystem Requirements
+        sections:
+          - title: ImageOutput Unit Requirements
+            requirements:
+              - id: AgentVisionCore-ImageOutput-Region
+                title: >-
+                  The ImageOutput shall describe a region of a frame in exactly one of three ways, as a rectangle in
+                  pixels, as a rectangle in fractions of the frame, or as grid cells, and shall resolve it on the real
+                  size of the decoded frame to a rectangle of full-frame pixels that lies inside the frame, rounding
+                  fractions at both edges so that a fraction of one ends exactly at the frame edge.
+                justification: |
+                  An agent knows the part of the scene it wants in different terms at different times: pixels from a
+                  previous picture, fractions when it does not know the frame size, cells from the grid overlay. One
+                  type with three factories makes combining them impossible. Resolving against the decoded frame
+                  matters because a camera may deliver another size than it announced, and the full-frame rectangle
+                  is what makes any picture reproducible as a crop.
+                tests:
+                  - ImageRegion_Resolve_PixelsThatFit_AreUnchanged
+                  - ImageRegion_Resolve_Fractions_RoundBothEdges
+                  - ImageRegion_Resolve_Cells_AreFullFramePixels
+                  - ImageRegion_Resolve_Cells_UseTheGivenGrid
+                  - ImageRegion_ToString_EachKind_UsesCommandLineForm
+
+              - id: AgentVisionCore-ImageOutput-RegionInvalid
+                title: >-
+                  The ImageOutput shall refuse a pixel rectangle that does not fit the frame, fractions that are not
+                  finite or lie outside the frame, text that is not a cell, a cell that is not in the grid, and an empty
+                  frame, with a message that names the region and the frame.
+                justification: |
+                  A region that cannot be resolved can only be a mistake of the request, and the message tells the
+                  caller
+                  which region and which frame it is about.
+                tests:
+                  - ImageRegion_Resolve_PixelsPastTheEdge_ThrowsWithMessage
+                  - ImageRegion_FromPixels_InvalidRectangle_ThrowsWithMessage
+                  - ImageRegion_FromFractions_InvalidValues_ThrowsOutOfRange
+                  - ImageRegion_Validate_CellOutsideGrid_ThrowsWithMessage
+                  - ImageRegion_FromCells_InvalidText_ThrowsArgumentException
+                  - ImageRegion_Resolve_EmptyFrame_Throws
+
+              - id: AgentVisionCore-ImageOutput-Scale
+                title: >-
+                  The ImageOutput shall describe a scale in exactly one of two ways, as a longest side in pixels (1 to
+                  8192) or as a factor above 0 and at most 1, and shall resolve it to a picture size that keeps the
+                  aspect ratio, has at least one pixel on each side, and is never larger than the picture, so that a
+                  picture that is already small enough is not enlarged.
+                justification: |
+                  Shrinking a large frame is how an agent gets a cheap first look. Enlarging adds no information and
+                  only costs space and time, so it must never happen silently.
+                tests:
+                  - ImageScale_Resolve_MaxSize_FitsLongerSideAndKeepsAspect
+                  - ImageScale_Resolve_MaxSize_NeverEnlarges
+                  - ImageScale_Resolve_Factor_ScalesBothSides
+                  - ImageScale_FromMaxSize_Limit_IsAccepted
+                  - ImageScale_ToString_EachKind_UsesCommandLineForm
+
+              - id: AgentVisionCore-ImageOutput-ScaleInvalid
+                title: >-
+                  The ImageOutput shall refuse a longest side or a factor outside its range, and a picture with no
+                  pixels.
+                justification: |
+                  A scale that is not usable must fail instead of producing an unexpected size.
+                tests:
+                  - ImageScale_FromMaxSize_OutsideRange_ThrowsOutOfRange
+                  - ImageScale_FromFactor_OutsideRange_ThrowsOutOfRange
+                  - ImageScale_Resolve_EmptyPicture_Throws
+
+              - id: AgentVisionCore-ImageOutput-Pipeline
+                title: >-
+                  The ImageOutput shall apply its options to a decoded frame in the order select the region, scale the
+                  region, then draw the grid over the full-frame cells, shall return a picture that is independent of
+                  the frame (also when the options change nothing) together with the size of the frame and the region
+                  of the full frame that the picture shows, and shall not change the frame.
+                justification: |
+                  The order is what makes the grid usable: drawn last, its lines and labels are sharp at the final
+                  size, and defined over the full frame, its names stay the same for every region and scale. The
+                  reported size and region let a caller print what the picture shows and let the agent reproduce it.
+                tests:
+                  - ImageOutputOptions_Apply_None_ReturnsIndependentCopyOfTheFrame
+                  - ImageOutputOptions_Apply_CellRangeAndMaxSize_SelectsRegionThenScales
+                  - ImageOutputOptions_Apply_FractionsAndFactor_ScalesTheRegion
+                  - ImageOutputOptions_Apply_PixelCrop_ReturnsTheRegionSize
+                  - ImageOutputOptions_Apply_GridWithRegionAndScale_KeepsOutputSizeAndSource
+                  - ImageOutputOptions_Apply_GridWithRegionAndScale_DrawsGridOnTheScaledPicture
+                  - RenderedImage_Dispose_DisposesThePicture
+
+              - id: AgentVisionCore-ImageOutput-PipelineInvalid
+                title: >-
+                  The ImageOutput shall report invalid options, and a source that is missing or disposed, before the
+                  frame
+                  is processed.
+                justification: |
+                  Checking the options first makes a wrong request fail before a camera is opened.
+                tests:
+                  - ImageOutputOptions_Apply_CropPastTheFrame_ThrowsWithMessage
+                  - ImageOutputOptions_Validate_CellOutsideGrid_ThrowsAndLargerGridAccepts
+                  - ImageOutputOptions_Validate_DefaultStructGrid_ThrowsArgumentException
+                  - ImageOutputOptions_Apply_GridOnTinyFrame_Throws
+                  - ImageOutputOptions_Apply_NullOrDisposedSource_Throws
+
+              - id: AgentVisionCore-ImageOutput-Brightness
+                title: >-
+                  The ImageOutput shall report with each rendered picture the mean brightness (0 to 1) of the part of
+                  the frame that the picture shows, measured after the region and the scale and before the grid is
+                  drawn.
+                justification: |
+                  An agent that looks at a cell of the frame needs to know whether that picture is dark, and a dark
+                  picture must stay recognizable when the labeled grid, which is bright, is drawn over it. Measuring
+                  the scaled picture is cheap and is what the caller receives.
+                tests:
+                  - ImageOutputOptions_Apply_CellsOfDarkAndBrightHalf_ReportTheirOwnBrightness
+                  - ImageOutputOptions_Apply_GridOverDarkFrame_BrightnessIgnoresTheGrid

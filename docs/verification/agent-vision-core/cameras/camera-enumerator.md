@@ -58,3 +58,16 @@ returning no list; an `InvalidOperationException` is thrown. This scenario is te
 
 **CameraEnumerator_Enumerate_SourceThrows_PropagatesTheException**: The source throws; the same exception object
 reaches the caller. This scenario is tested by `CameraEnumerator_Enumerate_SourceThrows_PropagatesTheException`.
+
+**CameraEnumerator_Enumerate_FormatsTieOnAreaAndRate_OrdersWiderFirstForAnySourceOrder**: Two formats of equal area,
+rate, and pixel format (1800x800 and 1600x900) are reported in either order; the result is always the wider one first.
+This scenario is tested by `CameraEnumerator_Enumerate_FormatsTieOnAreaAndRate_OrdersWiderFirstForAnySourceOrder`.
+
+**CameraEnumerator_Enumerate_FormatListOfSourceChangedLater_ResultKeepsItsFormats**: The list of formats that the source
+reported is cleared after the enumeration; the listed camera still has both formats, in order. This scenario is tested
+by `CameraEnumerator_Enumerate_FormatListOfSourceChangedLater_ResultKeepsItsFormats`.
+
+**CameraFormat_InvalidValues_Throw** and **CameraInfo_InvalidValues_Throw**: A size that is not positive, an empty or
+missing pixel format name, a frame rate that is negative, infinite, or not a number, an empty identifier or backend, and
+a missing name, description, or format list are refused by the constructors and by `with` expressions; a rate of zero
+and empty names and descriptions are valid. Each scenario is tested by the test of the same name.

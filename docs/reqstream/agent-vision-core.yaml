@@ -17,21 +17,34 @@ sections:
   - title: AgentVisionCore Requirements
     requirements:
       - id: AgentVisionCore-System-Package
-        title: The library shall be distributed as the DemaConsulting.AgentVision.Core NuGet package.
+        title: >-
+          The library shall be distributed as the DemaConsulting.AgentVision.Core NuGet package, with an assembly and
+          its XML documentation for each of the net10.0 and net11.0 target frameworks.
         tags: [system]
         justification: |
-          Consumers (including the AgentVision tool) obtain the library as a NuGet package. The
-          package identity, its net10.0 and net11.0 assemblies, and its publisher metadata must be
-          stable so that dependent projects can reference the library by a single, predictable
-          name. The primary evidence is the produced package itself: the build packs the library
-          and FileAssert inspects the resulting .nupkg (package id, lib/net10.0 and lib/net11.0
-          assemblies and XML documentation, license, README, icon, and the companion symbols
-          package). The assembly-level tests additionally confirm the compiled assembly carries
-          the same identity and metadata.
+          Consumers (including the AgentVision tool) obtain the library as a NuGet package. The package identity and its
+          net10.0 and net11.0 assemblies must be stable so that dependent projects can reference the library by a
+          single, predictable name on either runtime. The primary evidence is the produced package itself: the build
+          packs the library and FileAssert inspects the resulting .nupkg (package id, lib/net10.0 and lib/net11.0
+          assemblies and XML documentation). The assembly-level tests additionally confirm that the compiled assembly
+          carries the same identity and targets the runtime it runs on.
         tests:
           - AgentVisionCore_Package_Packed_ContainsLibraryAssemblies
-          - AgentVisionCore_Package_Packed_HasPackageMetadata
           - AgentVisionCore_Assembly_Loaded_HasPackageName
+          - AgentVisionCore_Assembly_Loaded_TargetsRunningRuntime
+
+      - id: AgentVisionCore-System-PackageMetadata
+        title: >-
+          The library package shall carry its publisher metadata: the product and company, the license, a README, an
+          icon, and a companion symbols package.
+        tags: [system]
+        justification: |
+          A consumer decides whether to trust and how to debug a package from its metadata: who publishes it, under
+          which license, what it is, and whether symbols are available to step into it. FileAssert inspects the produced
+          .nupkg for these items, and the assembly-level tests confirm that the compiled assembly carries the same
+          product and company.
+        tests:
+          - AgentVisionCore_Package_Packed_HasPackageMetadata
           - AgentVisionCore_Assembly_Loaded_HasPackageMetadata
 
       - id: AgentVisionCore-System-ToolIndependent
@@ -92,7 +105,7 @@ sections:
       - id: AgentVisionCore-System-HotCapture
         title: >-
           The library shall keep a camera streaming in the background and hold its latest frame, so that a
-          snapshot returns that frame without waiting for the camera.
+          snapshot returns that frame without waiting for the camera once the camera has delivered one.
         tags: [system]
         justification: |
           The purpose of the product is low-latency capture for AI agents. Starting a camera takes a second
@@ -121,19 +134,37 @@ sections:
 
       - id: AgentVisionCore-System-FormatRequest
         title: >-
-          The library shall let a caller request a frame size and frame rate, shall open the camera with the
-          format that comes closest to the request, and shall choose a sensible format when nothing is requested.
+          The library shall let a caller request a capture size and frame rate when a camera is opened, shall open the
+          camera with the format that comes closest to the request, and shall open the highest resolution that offers
+          at least 15 frames per second when nothing is requested.
         tags: [system]
         justification: |
           Cameras offer many formats, and which one is right depends on the use: a small picture is enough to
-          read a gauge, a large one is needed for text. A request that the camera cannot meet exactly must still
-          give a picture, and a caller that states no wish must get a format that is fast, bright, and not
-          needlessly large.
+          read a gauge, a large one is needed for text and for looking at a detail after a region is chosen. A request
+          that the camera cannot meet exactly must still give a picture, and a caller that states no wish must get the
+          sharpest picture that is still fast: the capture format is decided once, when the camera is opened, and a
+          later crop or scale can only discard detail, never add it. Several high-resolution cameras on one USB hub
+          may not open together, so the request must stay available as the remedy.
         children:
           - AgentVisionCore-Capture-FormatSelection
         tests:
           - AgentVisionCore_Capture_FakeCamera_RequestedFormat_IsOpened
           - AgentVisionCore_Capture_FakeCamera_NoRequest_OpensDefaultFormat
+
+      - id: AgentVisionCore-System-CaptureFormatConflict
+        title: >-
+          The library shall take the picture of a snap that asks for another capture format than the one the camera is
+          open in, and shall report the format that the request would have selected, without opening the camera again.
+        tags: [system]
+        justification: |
+          A hot camera keeps its format until it is closed, so the capture options of a later snap cannot apply. Failing
+          the snap would waste a picture that is available, and ignoring the options silently would hide why the picture
+          is not the size that was asked for. Completing the snap and reporting the requested format lets the caller
+          warn, and tell the user to close and open the camera, without losing anything.
+        children:
+          - AgentVisionCore-Daemon-CaptureFormatConflict
+        tests:
+          - AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat
 
       - id: AgentVisionCore-System-WarmUp
         title: >-
@@ -186,7 +217,7 @@ sections:
           which users notice and distrust. Closing must therefore be explicit, immediate, and safe to repeat.
         children:
           - AgentVisionCore-Capture-Close
-          - AgentVisionCore-Cameras-Streaming
+          - AgentVisionCore-Cameras-StreamStop
         tests:
           - AgentVisionCore_Capture_FakeCamera_Dispose_StopsDeviceAndRejectsSnapshot
 
@@ -201,6 +232,7 @@ sections:
           that names the camera and lists the alternatives lets it do so without another round trip.
         children:
           - AgentVisionCore-Capture-Errors
+          - AgentVisionCore-Cameras-OpenFailure
         tests:
           - AgentVisionCore_Capture_UnknownCamera_ThrowsCameraNotFound
           - AgentVisionCore_Capture_OpenFails_ThrowsCameraOpen
@@ -209,33 +241,81 @@ sections:
 
       - id: AgentVisionCore-System-ImageOperations
         title: >-
-          The library shall turn a captured frame into an image, crop a region of it, and save it as a PNG, JPEG,
-          or BMP file chosen by the file extension.
+          The library shall turn a captured frame into an image, crop a region of it (given in pixels, in fractions of
+          the frame, or as cells of a named grid), scale it down without ever enlarging it, and draw the labeled grid of
+          the full frame over it.
         tags: [system]
         justification: |
           A frame is only useful once it can be looked at: an agent usually needs one region of the picture (a
-          gauge, a screen) and a file in a format that every tool reads. These operations belong in the library so
-          that every consumer, and not only the command-line tool, gets them.
+          gauge, a screen). A small picture with a labeled grid is a cheap first look, and the cell names let the agent
+          ask for a closer look at the part that matters. These operations belong in the library so that every
+          consumer, and not only the command-line tool, gets them.
         children:
           - AgentVisionCore-Imaging-Decode
+          - AgentVisionCore-Imaging-InvalidFrame
           - AgentVisionCore-Imaging-Crop
-          - AgentVisionCore-Imaging-Save
+          - AgentVisionCore-Imaging-Region
+          - AgentVisionCore-Imaging-Scale
+          - AgentVisionCore-Imaging-GridOverlay
+          - AgentVisionCore-Imaging-OutputPipeline
         tests:
           - AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg
+          - AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture
+          - AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension
+
+      - id: AgentVisionCore-System-ImageFiles
+        title: >-
+          The library shall save an image as a PNG, JPEG, or BMP file chosen by the file extension, and shall refuse any
+          other extension.
+        tags: [system]
+        justification: |
+          The file is the output that an agent, a person, or another program uses, and a file in a format that every
+          tool reads is what makes a picture useful outside the library. An extension that no codec writes must fail
+          loudly instead of producing a file that nothing can read.
+        children:
+          - AgentVisionCore-Imaging-Save
+          - AgentVisionCore-Imaging-SaveUnsupported
+        tests:
+          - AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg
+          - AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension
 
       - id: AgentVisionCore-System-Snapshot
         title: >-
-          The library shall take one picture with a single call: open a camera, let it warm up, save one frame
-          (optionally cropped) to a file, and close the camera again, also when a step fails.
+          The library shall take one picture with a single call: open a camera, let it warm up, save one frame to a
+          file with the optional region, scale, and grid applied in that order, report the size of the picture, the
+          size of the full frame, and the region of the frame that the picture shows, and close the camera again, also
+          when a step fails; the same options shall give the same picture when the camera is already open in the
+          daemon.
         tags: [system]
         justification: |
           Many uses need one picture and nothing more, and the command-line tool must stay a thin front-end. A
           single library call that owns the whole sequence, including the cleanup, keeps that logic in one tested
-          place and guarantees that a failed attempt never leaves a camera open.
+          place and guarantees that a failed attempt never leaves a camera open. An agent looks first at a small
+          picture of the whole frame and then at the cells that matter, so the options must work, and give the same
+          picture, whether the camera is opened for the call or has been hot for hours.
         children:
           - AgentVisionCore-Capture-OneShot
         tests:
           - AgentVisionCore_Snap_FakeCamera_SavesCroppedPng
+          - AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon
+
+      - id: AgentVisionCore-System-DarkPicture
+        title: >-
+          The library shall measure the mean brightness of the picture that a snapshot saves, in one call and through
+          the daemon alike with the same value, so that a front-end can tell a very dark picture (below 8% of full
+          scale) from a lit one; the picture shall be saved in any case.
+        tags: [system]
+        justification: |
+          At night, or with a covered lens or a closed privacy shutter, a camera delivers valid but useless pictures,
+          and a snapshot that succeeds silently leaves an agent to guess. The library, which owns all camera logic,
+          provides the measurement and the verdict, so that every front-end warns by the same rule and the route that
+          took the picture does not matter.
+        children:
+          - AgentVisionCore-Imaging-Brightness
+          - AgentVisionCore-Capture-SnapBrightness
+          - AgentVisionCore-Daemon-SnapBrightness
+        tests:
+          - AgentVisionCore_Snap_DarkAndLitCamera_BrightnessTellsThemApartInProcessAndThroughDaemon
 
       - id: AgentVisionCore-System-Daemon
         title: >-
@@ -257,12 +337,13 @@ sections:
           - AgentVisionCore-Capture-SharedSnapshotSteps
         tests:
           - AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening
+          - AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork
 
       - id: AgentVisionCore-System-DaemonProtocol
         title: >-
-          The library shall let a client and the daemon talk through a versioned protocol of one JSON line per request
-          and per response, and shall refuse requests of another protocol version while still letting any version
-          recognize and stop the daemon.
+          The library shall let a client and the daemon talk through a versioned protocol (currently version 2) of one
+          JSON line per request and per response, and shall refuse requests of another protocol version while still
+          letting any version recognize and stop the daemon.
         tags: [system]
         justification: |
           The daemon and its client may come from different releases, for example after a tool update while a daemon
@@ -274,16 +355,20 @@ sections:
           - AgentVisionCore-Daemon-VersionMismatch
         tests:
           - AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion
+          - AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon
 
       - id: AgentVisionCore-System-DaemonSecurity
         title: >-
-          The library shall make the daemon reachable only by the user who runs it, with one separate daemon for every
-          user, and optionally for every named instance of a user.
+          The library shall create the pipe of the daemon so that only the current user can connect to it, with one
+          separate endpoint for every user, and optionally for every named instance of a user.
         tags: [system]
         justification: |
           The daemon writes picture files and shows what the cameras see, so another user of the machine must neither
           reach it nor displace it. A per-user endpoint, a pipe that only the current user may open, and named
-          instances (needed to run independent daemons, such as the ones of the test suite) provide that isolation.
+          instances (needed to run independent daemons, such as the ones of the test suite) provide that isolation. The
+          tests verify the endpoints and that both ends of the pipe ask the operating system for the current-user
+          restriction; that a second user is really refused needs a second operating-system account and is verified by
+          hand (see the verification design), so this requirement is stated at the level that the tests can show.
         children:
           - AgentVisionCore-Daemon-UserIsolation
         tests:
@@ -318,3 +403,65 @@ sections:
           - AgentVisionCore-Daemon-StaleEndpoint
         tests:
           - AgentVisionCore_DaemonStaleEndpoint_SecondDaemonAndLeftovers_OneDaemonAndNextStarts
+
+      - id: AgentVisionCore-System-PublicApi
+        title: >-
+          The library shall expose only the types and members that a consumer can use, and shall keep the wire format
+          of the daemon and other implementation helpers internal.
+        tags: [system]
+        justification: |
+          A consumer, and an agent that reads the generated API reference, finds the right type faster when the public
+          surface holds only what can be used. The wire format is plumbing that has to be free to change, and the types
+          of the capture and imaging libraries stay out of the public surface so that an upgrade of either cannot break
+          consumers.
+        tests:
+          - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoWirePlumbing
+          - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoFlashCapTypes
+          - AgentVisionCore_Assembly_Loaded_PublicApiExposesNoCanvasNetTypes
+
+      - id: AgentVisionCore-System-PublicApiNamespaces
+        title: >-
+          The library shall group its public types in namespaces so that the Capture namespace, the natural entry
+          point, declares the most of them.
+        tags: [system]
+        justification: |
+          The generated API reference starts at the namespace that opens, keeps, and reads cameras, and the answers
+          that a client returns live in their own namespace so that they do not bury the entry point.
+        tests:
+          - AgentVisionCore_Assembly_Loaded_PublicApiCaptureHasTheMostTypes
+
+      - id: AgentVisionCore-System-ApiDocumentation
+        title: >-
+          The library shall document every public namespace with a summary, remarks that say when to use it and how it
+          is used from several threads and disposed, and a getting-started example that the test suite compiles.
+        tags: [system]
+        justification: |
+          The generated API reference is the first thing that a consumer reads, and its namespace pages must answer
+          what the namespace is for, when to choose it, and what to dispose without reading the source. Examples that
+          are compiled in the test suite cannot rot; every example is also run, except the one that hosts the daemon,
+          which would start a daemon of the user and is only compiled (see the verification design).
+        tests:
+          - AgentVisionCore_XmlDocs_EveryNamespaceHasSummaryRemarksAndExample
+          - NamespaceExample_Cameras_OneCamera_ListsItAndChoosesIt
+          - NamespaceExample_Cameras_NoCamera_SaysSo
+          - NamespaceExample_Capture_StreamingCamera_SavesTheFrameAndReleasesTheCamera
+          - NamespaceExample_Capture_MissingOrBusyCamera_ReportsTheFailure
+          - NamespaceExample_CaptureSnapper_StreamingCamera_SavesOnePicture
+          - NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail
+          - NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture
+          - NamespaceExample_Daemon_RunningDaemon_OpensSnapsAndCloses
+          - NamespaceExample_Daemon_NoDaemonOrBrokenCamera_ReportsTheFailure
+          - NamespaceExample_DaemonProtocol_SnapAndUnknownCamera_ReadsAnswerAndReactsToKind
+          - NamespaceExample_DaemonHosting_Compiled_TakesTheCancellationToken
+
+      - id: AgentVisionCore-System-ConstructorDocumentation
+        title: >-
+          The library shall document every public constructor, and shall not refer to the command line in its
+          documentation.
+        tags: [system]
+        justification: |
+          A reader of the API reference must be able to tell how to create each type, and a library that is used by
+          programs without a console must not send its readers to a tool that they do not have.
+        tests:
+          - AgentVisionCore_XmlDocs_EveryConstructibleTypeDocumentsItsConstructor
+          - AgentVisionCore_XmlDocs_DoNotReferenceTheCommandLine

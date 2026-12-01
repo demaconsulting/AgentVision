@@ -1,6 +1,7 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.DaemonCommands;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -104,9 +105,49 @@ public class DaemonControlCommandsTests
         // Act: ask for the status
         var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, endpoint), "status");
 
-        // Assert: the answer is the plain fact, with exit code 0
+        // Assert: the answer is the plain fact, with exit code 0, followed by the instance that was asked
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("The AgentVision daemon is not running.", result.Output.TrimEnd());
+        Assert.Equal(
+            ["The AgentVision daemon is not running.", $"  Instance:  {endpoint.Instance}"],
+            result.Output.TrimEnd().Split('\n').Select(line => line.TrimEnd('\r')).ToArray());
+    }
+
+    /// <summary>
+    ///     Test that status without a daemon names the instance <c>default</c> when no instance is selected.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Status_NoDaemonNoInstance_ShowsDefaultInstance()
+    {
+        // Arrange: the default instance, with a state folder that no daemon uses
+        using var folder = new TempFolder();
+        var endpoint = new DaemonEndpoint(stateFolder: folder.Path);
+
+        // Act: ask for the status
+        var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, endpoint), "status");
+
+        // Assert: the not-running answer names the instance as default
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("The AgentVision daemon is not running.", result.Output);
+        Assert.Contains("  Instance:  default", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that status of a running daemon names the instance it talks to.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Status_Running_ShowsInstanceName()
+    {
+        // Arrange: a daemon of a named instance
+        using var daemon = StartDaemon();
+
+        // Act: ask for the status
+        var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, daemon.Endpoint), "status");
+
+        // Assert: the instance follows the first line
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        Assert.Equal("AgentVision daemon is running.", lines[0]);
+        Assert.Equal($"  Instance:  {daemon.Endpoint.Instance}", lines[1]);
     }
 
     /// <summary>
@@ -125,7 +166,7 @@ public class DaemonControlCommandsTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("AgentVision daemon is running.", result.Output);
         Assert.Contains($"Process:   {Environment.ProcessId}", result.Output);
-        Assert.Contains($"Protocol:  {DaemonProtocol.ProtocolVersion}", result.Output);
+        Assert.Contains($"Protocol:  {DaemonClient.ProtocolVersion}", result.Output);
         Assert.Contains("Started:   ", result.Output);
         Assert.Contains("Open cameras: none", result.Output);
     }
@@ -210,7 +251,7 @@ public class DaemonControlCommandsTests
         // Act: open camera 0 with the small format
         var result = CommandCapture.Run(
             context => DaemonControlCommands.Open(context, daemon.Endpoint),
-            "open", "--camera", "Desk Camera", "--width", "32", "--height", "24", "--fps", "15", "--warmup", "0");
+            "open", "--camera", "Desk Camera", "--capture-width", "32", "--capture-height", "24", "--fps", "15", "--warmup", "0");
 
         // Assert: the small format was opened and reported
         Assert.Equal(0, result.ExitCode);
@@ -232,13 +273,97 @@ public class DaemonControlCommandsTests
         // Act: open it again and ask for the small format
         var result = CommandCapture.Run(
             context => DaemonControlCommands.Open(context, daemon.Endpoint),
-            "open", "--camera", "0", "--width", "32", "--height", "24");
+            "open", "--camera", "0", "--capture-width", "32", "--capture-height", "24");
 
         // Assert: no error, no second device, the old format, and a hint on how to change it
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("Already open: camera 0: Desk Camera (64x48 JPEG 30 fps)", result.Output);
-        Assert.Contains("close it and open it again", result.Output);
+        Assert.Contains("--capture-width", result.Output);
+        Assert.Contains("agentvision close --camera 0", result.Output);
         Assert.Equal(1, daemon.Source.OpenCount);
+    }
+
+    /// <summary>
+    ///     Test that a camera that cannot be opened gets the hint about the capture format when no capture option was
+    ///     given, and no hint when one was.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem()
+    {
+        // Arrange: a daemon whose cameras cannot be opened (the bandwidth of the USB hub is used up)
+        using var daemon = TestDaemon.Start(
+            new FakeCameraSource([DeskCamera, SideCamera]) { OpenFailure = new IOException("Not enough USB bandwidth.") });
+
+        // Act: open without and with a capture option
+        var plain = CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint), "open", "--camera", "0");
+        var chosen = CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint),
+            "open", "--camera", "0", "--capture-width", "32");
+
+        // Assert: both fail; only the first names the remedy
+        Assert.Equal(1, plain.ExitCode);
+        Assert.Contains("--capture-width 1280 --capture-height 720", plain.Error);
+        Assert.Contains("USB hub", plain.Error);
+        Assert.Equal(1, chosen.ExitCode);
+        Assert.DoesNotContain("USB hub", chosen.Error);
+    }
+
+    /// <summary>
+    ///     Test that the requested warm-up is sent to the daemon with the open request, and that the default of the
+    ///     library is sent when none is given.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Open_WarmupOption_IsForwardedInTheOpenRequest()
+    {
+        // Arrange: a scripted daemon that refuses every request and records what it received
+        var endpoint = IdleEndpoint(out var folder);
+        using var _ = folder;
+        var requests = new List<string>();
+        using var scripted = new ScriptedDaemon(
+            endpoint,
+            WireJson.Failure(DaemonErrorKind.CameraNotFound, "no such camera"),
+            line => { lock (requests) { requests.Add(line); } });
+
+        // Act: open with a warm-up, and without one
+        CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, endpoint), "open", "--camera", "0", "--warmup", "250");
+        CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, endpoint), "open", "--camera", "0");
+
+        // Assert: the first request carries the warm-up in milliseconds, the second the default of the library
+        string[] sent;
+        lock (requests)
+        {
+            sent = [.. requests];
+        }
+
+        Assert.Equal(2, sent.Length);
+        Assert.Contains("\"warmupMs\":250", sent[0]);
+        Assert.Contains($"\"warmupMs\":{(int)new CameraOpenOptions().WarmUp.TotalMilliseconds}", sent[1]);
+    }
+
+    /// <summary>
+    ///     Test that the command that the already-open note suggests can be copied and run when the camera name has a
+    ///     space.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Open_TwiceByNameWithSpace_SuggestsQuotedCloseCommand()
+    {
+        // Arrange: a daemon with the desk camera open, which is named "Desk Camera"
+        using var daemon = StartDaemon();
+        CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint),
+            "open", "--camera", "Desk Camera", "--warmup", "0");
+
+        // Act: open it again by its name and give a capture option, which the daemon ignores
+        var result = CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint),
+            "open", "--camera", "Desk Camera", "--capture-width", "32");
+
+        // Assert: the name is quoted, so the suggested command reads back as one argument
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("run 'agentvision close --camera \"Desk Camera\"' and open it again", result.Output);
     }
 
     /// <summary>
@@ -258,6 +383,7 @@ public class DaemonControlCommandsTests
         // Assert: the error tells to start the daemon, and the exit code is 1
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("Error: The AgentVision daemon is not running. Start it with 'agentvision start'.", result.Error);
+        Assert.Equal(string.Empty, result.Output);
     }
 
     /// <summary>
@@ -421,23 +547,19 @@ public class DaemonControlCommandsTests
     [Fact]
     public void DaemonControlCommands_Status_DaemonOfOtherVersion_ReportsErrorWithRemedy()
     {
-        // Arrange: a daemon that answers every request as version 2
+        // Arrange: a daemon that answers every request as version 1, the protocol of the previous release
         var endpoint = IdleEndpoint(out var folder);
         using var _ = folder;
-        var answer = DaemonProtocol.Serialize(new DaemonResponse
-        {
-            Version = 2,
-            Ok = false,
-            Error = DaemonError.Create(DaemonErrorKind.ProtocolVersion, "other version")
-        });
+        var answer = WireJson.Failure(DaemonErrorKind.ProtocolVersion, "other version", version: 1);
         using var scripted = new ScriptedDaemon(endpoint, answer);
 
         // Act: ask for the status
         var result = CommandCapture.Run(context => DaemonControlCommands.Status(context, endpoint), "status");
 
-        // Assert: the error names the commands that replace the daemon, and the exit code is 1
+        // Assert: the error names the commands that replace the daemon, the exit code is 1, and the daemon is untouched
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("agentvision stop", result.Error);
+        Assert.True(endpoint.IsDaemonLockHeld(), "The command must leave the daemon running.");
     }
 
     /// <summary>

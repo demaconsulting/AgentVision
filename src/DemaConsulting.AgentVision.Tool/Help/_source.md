@@ -4,13 +4,23 @@ schema: 2
 title: AgentVision Tool
 summary: Built-in help of the AgentVision tool for low-latency webcam capture.
 ---
-{{tool}} is the command-line tool of AgentVision, which gives AI agents fast access to webcams. It offers the
-`cameras` command, which lists the cameras of the machine and the formats they support, the `snap` command, which
-saves one picture of a camera to a file, a background daemon that keeps cameras open so that pictures are instant
-(the `start`, `stop`, `status`, `open`, and `close` commands), the standard options, self-validation, and this
-built-in help.
+{{tool}} is the command-line tool of AgentVision, which gives AI agents fast access to webcams.
 
-The commands are `cameras`, `snap`, `start`, `stop`, `status`, `open`, `close`, and `help`. `{{tool}} cameras` lists
-the cameras; see `{{tool}} help cameras`. `{{tool}} snap --camera 0 --output frame.png` saves a picture; see
-`{{tool}} help snap`. `{{tool}} start` starts the daemon; see `{{tool}} help daemon`. The `help` command must be
-the first argument and takes topic names, such as `{{tool}} help command-line`.
+Quick start, glance then focus (`<n>` is the camera number that `cameras` shows):
+
+```text
+{{tool}} cameras
+{{tool}} start
+{{tool}} snap --camera <n> --output overview.png --max-size 640 --grid
+{{tool}} snap --camera <n> --output detail.png --cell C3:D4
+{{tool}} stop
+```
+
+Without the daemon, `{{tool}} snap --camera <n> --output frame.png` opens the camera itself, which takes a few
+seconds. With it, the first snap of a camera opens that camera (also several seconds) and later snaps are instant;
+`{{tool}} open --camera <n>` after `start` pre-warms it. Start with `{{tool}} help getting-started`, which holds the
+whole workflow. Other topics:
+`snap-output` (regions, cells, scale, grid, and the size you get), `daemon` (sharing a machine with
+`AGENTVISION_INSTANCE`), `command-line` (every option), and `cameras` (which entry a name picks, dark pictures),
+`snap`, `start`, `stop`, `status`, `open`, `close`, and `self-validation`. The `help` command must be the first
+argument.

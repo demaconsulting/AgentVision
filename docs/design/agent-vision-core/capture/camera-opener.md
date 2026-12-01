@@ -13,13 +13,20 @@ independent of each other.
 
 - **source** (private read-only field): the `ICameraSource` that lists and opens the cameras. The default constructor
   sets it to a `FlashCapCameraSource`.
+- **timeProvider** (private read-only field): the `TimeProvider` that the sessions it opens use as their clock. The
+  public constructors set it to `TimeProvider.System`; an internal constructor takes a clock so that tests can move
+  time deterministically.
 
-The opener holds no other state; it is as thread-safe as its source.
+Both fields are set once by the constructor and never change, so the opener holds no mutable state; it is as
+thread-safe as its source.
 
 #### Key Methods
 
 **Constructor (default)** and **Constructor (source)**: Create the opener with the default source or with a given one;
-the given source must not be null.
+the given source must not be null. Both use the system clock for the sessions.
+
+**Constructor (source, clock)** (internal): Creates the opener with a source and a `TimeProvider` for the sessions; a
+test uses it to control the warm-up and the age of frames.
 
 **Open (selector)**: Opens the camera that a selector names.
 

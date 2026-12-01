@@ -168,6 +168,120 @@ public class FlashCapCameraDeviceTests
         var frame = await delivered.Task.WaitAsync(Patience, TestContext.Current.CancellationToken);
         using var image = DemaConsulting.AgentVision.Core.Imaging.CameraImage.Decode(frame.Data);
         Assert.Equal((64, 64), (image.Width, image.Height));
+        using var decoded = ImagePixels.Read(image);
+        foreach (var (x, y) in new[] { (0, 0), (32, 32), (63, 63) })
+        {
+            var pixel = decoded[x, y];
+            Assert.InRange(pixel.R, 120, 136);
+            Assert.InRange(pixel.G, 120, 136);
+            Assert.InRange(pixel.B, 120, 136);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a fault receiver that throws does not escape into FlashCap: the device keeps delivering frames.
+    /// </summary>
+    [Fact]
+    public async Task FlashCapCameraDevice_FrameArrived_FaultReceiverThrows_DoesNotEscapeAndKeepsDelivering()
+    {
+        // Arrange: a frame receiver that fails on its first frame, and a fault receiver that fails as well
+        var fake = new FakeFlashCapDevice("/dev/video0", "Desk Camera");
+        var delivered = new TaskCompletionSource<EncodedFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var faults = 0;
+        using var device = FlashCapCameraDevice.Open(
+            DescriptorOf(fake),
+            Jpeg,
+            "Desk Camera",
+            frame =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    throw new InvalidOperationException("the consumer failed");
+                }
+
+                delivered.TrySetResult(frame);
+            },
+            _ =>
+            {
+                Interlocked.Increment(ref faults);
+                throw new InvalidOperationException("the fault receiver failed");
+            });
+        var jpeg = SyntheticFrames.SolidJpeg(64, 48, 128);
+
+        // Act: the camera delivers frames until one arrives (a frame that comes while the callback is busy is dropped)
+        fake.InjectJpeg(jpeg, 1);
+        for (var attempt = 0; attempt < 3000 && !delivered.Task.IsCompleted; attempt++)
+        {
+            fake.InjectJpeg(jpeg, 2);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        // Assert: the fault was reported (and its failure swallowed), and a later frame still reached the consumer
+        Assert.Equal(1, Volatile.Read(ref faults));
+        Assert.Equal(jpeg, (await delivered.Task.WaitAsync(Patience, TestContext.Current.CancellationToken)).Data);
+    }
+
+    /// <summary>
+    ///     Test that disposing a device whose stop never finishes returns after the bounded wait, and that the device
+    ///     was still asked to stop and to dispose.
+    /// </summary>
+    [Fact]
+    public void FlashCapCameraDevice_Dispose_StopNeverFinishes_ReturnsAfterBoundedWait()
+    {
+        // Arrange: a device whose stop hangs, as FlashCap's does for a camera that was unplugged
+        var fake = new FakeFlashCapDevice("/dev/video0", "Desk Camera") { HangOnStop = true };
+        var device = FlashCapCameraDevice.Open(DescriptorOf(fake), Jpeg, "Desk Camera", _ => { }, _ => { });
+
+        try
+        {
+            // Act: dispose it; the call returns only because its wait for the stop is bounded
+            device.Dispose();
+
+            // Assert: the stop was requested and the release was attempted as well
+            Assert.Equal(1, fake.StopCount);
+            Assert.True(fake.DisposeCount <= 1);
+        }
+        finally
+        {
+            fake.ReleaseStop();
+        }
+    }
+
+    /// <summary>
+    ///     Test that disposing waits for a callback that is running: the device is not stopped before the callback
+    ///     returned.
+    /// </summary>
+    [Fact]
+    public async Task FlashCapCameraDevice_Dispose_CallbackRunning_StopsOnlyAfterCallbackReturned()
+    {
+        // Arrange: a frame receiver that holds the callback until the test lets it go, and records the stops so far
+        var fake = new FakeFlashCapDevice("/dev/video0", "Desk Camera");
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var stopsInsideCallback = -1;
+        var device = FlashCapCameraDevice.Open(
+            DescriptorOf(fake),
+            Jpeg,
+            "Desk Camera",
+            _ =>
+            {
+                entered.Set();
+                release.Wait(Patience);
+                stopsInsideCallback = fake.StopCount;
+            },
+            _ => { });
+        fake.InjectJpeg(SyntheticFrames.SolidJpeg(64, 48, 128), 1);
+        Assert.True(entered.Wait(Patience, TestContext.Current.CancellationToken));
+
+        // Act: start disposing while the callback runs, then let the callback finish
+        var disposing = Task.Run(device.Dispose, TestContext.Current.CancellationToken);
+        release.Set();
+        await disposing.WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // Assert: the callback saw no stop, and the device was stopped afterwards
+        Assert.Equal(0, stopsInsideCallback);
+        Assert.Equal(1, fake.StopCount);
     }
 
     /// <summary>

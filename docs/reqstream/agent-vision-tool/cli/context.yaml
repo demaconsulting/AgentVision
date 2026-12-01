@@ -44,39 +44,120 @@ sections:
               - id: AgentVisionTool-Context-Snap
                 title: >-
                   The Context class shall expose whether the `snap` command was given and the values of its
-                  `--camera`, `--output`, `--crop`, `--width`, `--height`, `--fps`, and `--warmup` options, and
-                  leave an option that was not given unset.
+                  `--camera`, `--output`, `--capture-width`, `--capture-height`, `--fps`, and `--warmup` options, and
+                  its output options (`--crop`, `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and
+                  `--grid-size`) as one set of output options of the library, and leave an option that was not given
+                  unset.
                 justification: |
                   The snap command and its options are words among the other options. The Context class parses
                   them, so that the command reads typed properties and never parses the command line itself,
-                  and an option that was not given keeps the default of the library.
+                  and an option that was not given keeps the default of the library. The capture options decide how a
+                  camera is opened, which the word "capture" says. The output options become the very value that the
+                  library applies, so the tool has no image logic of its own.
                 tests:
                   - Context_Create_SnapCommand_SetsSnapAndOptions
                   - Context_Create_SnapRequiredOptionsOnly_LeavesOptionalOptionsUnset
                   - Context_Create_SnapOptionsAmongOtherOptions_SetsSnapAndOptions
+                  - Context_Create_SnapOutputOptions_RecordsRegionScaleAndGrid
+                  - Context_Create_SnapGridSizeWithCell_IsAcceptedAndGridNotShown
                   - Context_Create_SnapFpsWithDecimalPoint_UsesInvariantCulture
+                  - Context_Create_SnapRegionAndScaleWithDecimalPoint_UsesInvariantCulture
 
               - id: AgentVisionTool-Context-SnapValidation
                 title: >-
                   The Context class shall reject a `snap` command without `--camera` or `--output`, a `snap` option
-                  without the `snap` command, the `snap` and `cameras` commands together, a repeated `snap`
-                  command, a crop that is not four integers with a non-negative position and a positive size, a
-                  size or warm-up that is not an integer in range, a frame rate that is not a number above zero,
-                  and an option without its value.
+                  (including every output option) without the `snap` command, the `snap` and `cameras` commands
+                  together, and a repeated `snap` command, except when help was asked for.
                 justification: |
-                  A wrong value must fail at once with a message that names the option, before a camera is
+                  A wrong command line must fail at once with a message that names the option, before a camera is
                   switched on. Help may be asked for without the required options, so that `snap --help` works.
                 tests:
                   - Context_Create_SnapWithHelp_DoesNotRequireOptions
                   - Context_Create_SnapWithoutCamera_ThrowsArgumentException
                   - Context_Create_SnapWithoutOutput_ThrowsArgumentException
                   - Context_Create_SnapOptionWithoutSnap_ThrowsArgumentException
+                  - Context_Create_GridWithoutSnap_ThrowsArgumentException
                   - Context_Create_SnapAndCameras_ThrowsArgumentException
                   - Context_Create_RepeatedSnapCommand_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-SnapValueValidation
+                title: >-
+                  The Context class shall reject, with a message that names the option, a crop that is not four
+                  integers with a non-negative position and a positive size, a capture width or capture height below 1,
+                  a warm-up outside 0 to 60000 milliseconds, a frame rate that is not a finite number above 0, and an
+                  option without its value, which is the case when the arguments end or the next token is itself an
+                  option (it starts with `--`, or is `-?`, `-h`, or `-v`), and shall accept a value that starts with a
+                  single dash.
+                justification: |
+                  A wrong value must fail at once with a message that names the option, before a camera is switched
+                  on. A missing value must not be filled by the next option, or `--camera --output f.png` would look up
+                  a camera named `--output` and fail far from the mistake.
+                tests:
                   - Context_Create_SnapCropInvalid_ThrowsArgumentException
                   - Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException
                   - Context_Create_SnapFpsInvalid_ThrowsArgumentException
                   - Context_Create_SnapOptionWithoutValue_ThrowsArgumentException
+                  - Context_Create_OptionFollowedByOption_ThrowsArgumentExceptionNamingTheOption
+                  - Context_Create_ValueWithSingleDash_IsAccepted
+
+              - id: AgentVisionTool-Context-SnapQuoteHint
+                title: >-
+                  The Context class shall add the hint to quote the value to the error of a `--crop` or `--region`
+                  that is a single number, and shall add no hint to any other error of those options.
+                justification: |
+                  PowerShell splits an unquoted comma list into separate arguments, so the value then is a single
+                  number, and the hint tells how to write it.
+                tests:
+                  - Context_Create_CropAndRegionWithSingleNumber_HintsToQuoteTheValue
+                  - Context_Create_CropAndRegionWithOtherError_GivesNoQuoteHint
+
+              - id: AgentVisionTool-Context-RemovedSizeOptions
+                title: >-
+                  The Context class shall reject the former `--width` and `--height` options as unsupported arguments.
+                justification: |
+                  The former size options are gone, because they named the size of the picture while they chose the
+                  format of the capture, and a script that still uses them must fail and not be misread.
+                tests:
+                  - Context_Create_RemovedWidthAndHeightOptions_AreUnsupportedArguments
+
+              - id: AgentVisionTool-Context-SnapOutputValidation
+                title: >-
+                  The Context class shall reject two of `--crop`, `--region`, and `--cell`, both `--max-size` and
+                  `--scale`, and a `--grid-size` without `--grid` or `--cell`, with a message that names the options.
+                justification: |
+                  A picture has one region and one scale, and a grid size that nothing draws or names is a mistake,
+                  so each is refused at once, in words that name the options, before a camera is switched on.
+                tests:
+                  - Context_Create_SnapExclusiveOptions_ThrowsArgumentException
+                  - Context_Create_SnapGridSizeWithoutGridOrCell_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-SnapOutputValueValidation
+                title: >-
+                  The Context class shall reject a region that is not four fractions inside the frame, a cell that is
+                  not one cell or two corner cells, a maximum size that is not an integer from 1 to 8192, a scale that
+                  is not a number above zero and at most one, and a grid size that is not columns and rows from 1 to 26,
+                  with a message that names the option.
+                justification: |
+                  The rules of the values belong to the library, so the tool and the daemon accept and refuse the same
+                  values; the tool only reports them in words that name the option.
+                tests:
+                  - Context_Create_SnapRegionInvalid_ThrowsArgumentException
+                  - Context_Create_SnapCellInvalid_ThrowsArgumentException
+                  - Context_Create_SnapMaxSizeInvalid_ThrowsArgumentException
+                  - Context_Create_SnapScaleInvalid_ThrowsArgumentException
+                  - Context_Create_SnapGridSizeInvalid_ThrowsArgumentException
+
+              - id: AgentVisionTool-Context-InvariantCulture
+                title: >-
+                  The Context class shall read the fractions of `--region`, the factor of `--scale`, and the frame
+                  rate of `--fps` with the invariant culture, so that a dot is the decimal separator whatever the
+                  language setting of the machine.
+                justification: |
+                  Numbers must mean the same on every machine, so that a command line works the same in a script on
+                  any machine.
+                tests:
+                  - Context_Create_SnapFpsWithDecimalPoint_UsesInvariantCulture
+                  - Context_Create_SnapRegionAndScaleWithDecimalPoint_UsesInvariantCulture
 
               - id: AgentVisionTool-Context-CommandValidation
                 title: The Context class shall reject a command that is given more than once, and any unknown command.
@@ -141,6 +222,19 @@ sections:
                 tests:
                   - Context_WriteError_NotSilent_WritesToConsole
 
+              - id: AgentVisionTool-Context-Warning
+                title: >-
+                  The Context class shall write a warning as a `Warning: ...` line to stderr and to the log file, shall
+                  suppress it on the console when the silent flag is set while still logging it, and shall leave the
+                  exit code unchanged.
+                justification: |
+                  A warning tells the user about something that was ignored or may surprise them while the command still
+                  succeeded. It belongs on stderr so that the output of the command stays unchanged for scripts, and it
+                  must not count as a failure, or a script would stop on a picture that was taken.
+                tests:
+                  - Context_WriteWarning_NotSilent_WritesWarningLineToStderrAndKeepsExitCode
+                  - Context_WriteWarning_SilentWithLog_SuppressesConsoleButLogsWarning
+
               - id: AgentVisionTool-Context-ExitCode
                 title: The Context class shall track errors and expose a non-zero exit code when errors have occurred.
                 justification: |
@@ -161,7 +255,7 @@ sections:
               - id: AgentVisionTool-Context-DaemonCommands
                 title: >-
                   The Context class shall expose which of the `start`, `stop`, `status`, `open`, and `close` commands
-                  was given, and the `--all` option, and shall let the `open` command take the camera and the format
+                  was given, and the `--all` option, and shall let the `open` command take the camera and the capture
                   options.
                 justification: |
                   The daemon commands are words among the options. The Context class recognizes them, so the rest of
