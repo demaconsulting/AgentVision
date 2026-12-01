@@ -195,14 +195,12 @@ agentvision snap --camera 0 --output frame.png
 
 The tool opens the camera, discards the frames of the warm-up (1 second by default, because most cameras deliver dark
 frames at first), saves the next frame, closes the camera, prints one line such as
-`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720` (the size of the saved
-picture, the size of the full frame, and the part of the frame that the picture shows), and exits with code 0. When a
-daemon runs (see
-[Running the Daemon](#running-the-daemon)), the command asks the daemon for the picture instead, and the camera stays
-open for the next one. The camera is the index that
-`agentvision cameras` prints, its `Id`, or its name; the `Id` is the stable choice for scripts. The extension of the
-output file chooses the format: `.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing file is overwritten, and its folder
-must exist.
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720` (the size of the saved picture,
+the size of the full frame, and the part of the frame that the picture shows), and exits with code 0. When a daemon runs
+(see the Running the Daemon section), the command asks the daemon for the picture instead, and the camera stays open for
+the next one. The camera is the index that `agentvision cameras` prints, its `Id`, or its name; the `Id` is the stable
+choice for scripts. The extension of the output file chooses the format: `.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing
+file is overwritten, and its folder must exist.
 
 | Option | Description |
 | --- | --- |
@@ -328,8 +326,8 @@ the command; your numbers depend on the camera and the machine.
 
 `open` also takes `--capture-width`, `--capture-height`, `--fps`, and `--warmup`. These options (and the same options of
 `snap`) apply only when the daemon opens the camera; a camera that is already open keeps its format until you `close`
-it, and a `snap` that asks for another format prints a warning (see
-[Choosing the Capture Format](#choosing-the-capture-format)). The daemon writes the picture files, so `snap` turns a
+it, and a `snap` that asks for another format prints a warning (see the Choosing the Capture Format section). The
+daemon writes the picture files, so `snap` turns a
 relative `--output` into an absolute path first. When a daemon exists but does not answer, `snap` fails with a message
 and does not open the camera behind its back. There is no idle time-out: the daemon runs until `agentvision stop`, until
 you sign out, or until the machine restarts. A running daemon locks the program files of the tool, so run
@@ -469,12 +467,12 @@ pwsh ./build.ps1 -All -Hardware
 
 | Command | Description |
 | --- | --- |
-| `start` | Start the background daemon that keeps cameras open; see [Running the Daemon](#running-the-daemon) |
+| `start` | Start the background daemon that keeps cameras open; see the Running the Daemon section |
 | `stop` | Stop the daemon and close its cameras |
 | `status` | Show the daemon and the cameras it holds open |
 | `open` | Open a camera in the daemon (`--camera`, and optionally the capture options and `--warmup`) |
 | `close` | Close one camera (`--camera`) or every camera (`--all`) in the daemon |
-| `snap` | Save one picture of a camera to a file; see [Saving a Picture](#saving-a-picture) |
+| `snap` | Save one picture of a camera to a file; see the Saving a Picture section |
 | `cameras` | List the available cameras and the formats they support |
 | `help [topic]` | Display the built-in help topics |
 

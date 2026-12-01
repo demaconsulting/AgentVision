@@ -48,7 +48,10 @@ true, calls `PrintHelp` and returns; (4) if `context.Validate` is true, calls
 `Validation.Run(context)`; (5) if `context.Cameras` is true, calls `CamerasCommand.Run(context)`;
 (6) if `context.Snap` is true, calls `SnapCommand.Run(context)`; (7) if the context asks for `start`, `stop`, `status`,
 `open`, or `close`, calls `StartCommand.Run` or the matching method of `DaemonControlCommands`; (8) otherwise calls
-`RunToolLogic(context)`.
+`RunToolLogic(context)`. A second overload takes the source of the cameras (`ICameraSource`) and passes it to the
+`cameras` command (`CamerasCommand.Run` with a `CameraEnumerator` over the source), to the `snap` command (`SnapCommand.Run`
+with a `CameraSnapper` over the source and the endpoint of the current instance), and to `Validation.Run`; it exists
+so that tests can run the whole dispatch over fake cameras. `Run(context)` uses the cameras of the host.
 
 **PrintBanner**: Writes the tool name, version, and copyright line to `context`.
 

@@ -21,12 +21,13 @@ sections:
           - id: AgentVisionTool-DaemonCommands-Lifecycle
             title: >-
               The DaemonCommands subsystem shall let the user start the daemon, show it, open a camera in it, close the
-              cameras, and stop it, with every command reporting what happened and exit code 0, and with start and stop
-              safe to repeat.
+              cameras, and stop it, with each command reporting what happened and, when it reaches its wanted state,
+              exit code 0, and with start and stop safe to repeat.
             justification: |
               The commands are one workflow: an agent starts the daemon, uses it, and stops it, in scripts that run
               more than once. The commands must therefore agree on what a running daemon is, and repeating a command
-              must not be an error.
+              must not be an error. A command that cannot reach its wanted state (for example `open` without a daemon)
+              fails with exit code 1, which the Errors requirement states.
             tests:
               - DaemonCommands_Lifecycle_StartOpenStatusCloseStop_WorkTogether
               - DaemonCommands_NoDaemon_Commands_ReportNotRunningConsistently
@@ -34,46 +35,54 @@ sections:
           - id: AgentVisionTool-DaemonCommands-Start
             title: >-
               The DaemonCommands subsystem shall start the daemon by running a copy of the tool itself, shall wait for
-              it within a time limit, and shall report the cause when it cannot be started.
+              it for at most 30 seconds, and shall report the cause, with exit code 1, when it cannot be started.
             justification: |
               The daemon must be the same program as the tool, in the same version, wherever the tool is installed. The
               command must not return before the daemon answers, and must not wait forever for one that will not.
             children:
               - AgentVisionTool-StartCommand-LaunchResolution
+              - AgentVisionTool-StartCommand-ArgumentQuoting
               - AgentVisionTool-StartCommand-ReadyTimeout
+              - AgentVisionTool-StartCommand-ProcessEnded
+              - AgentVisionTool-StartCommand-LogTail
+              - AgentVisionTool-StartCommand-SpawnFailure
+              - AgentVisionTool-StartCommand-VersionMismatch
+              - AgentVisionTool-StartCommand-Arguments
               - AgentVisionTool-StartCommand-StaleEndpoint
             tests:
               - DaemonCommands_Lifecycle_StartOpenStatusCloseStop_WorkTogether
+              - DaemonCommands_Start_NeverReady_ReportsErrorAndExitsOne
 
           - id: AgentVisionTool-DaemonCommands-Detached
             title: >-
-              The DaemonCommands subsystem shall start the daemon detached from the caller, with none of the caller's
-              handles, without a window, and silent, and shall end it cleanly, closing its cameras, when it is stopped
-              by a request or by a signal.
+              The DaemonCommands subsystem shall run the daemon without a window and silent, and shall end it cleanly,
+              closing its cameras, when it is stopped by a request or by a signal.
             justification: |
-              The caller of the `start` command must get its output back at once, and the daemon must outlive the
-              caller and its terminal. A daemon that is not silent or that dies uncleanly would leave cameras open or
-              no trace of what went wrong.
+              The daemon must outlive the caller and its terminal. A daemon that is not silent or that dies uncleanly
+              would leave cameras open or no trace of what went wrong. That the daemon also inherits no handle of
+              the caller is a property of the operating system's process creation that only a real process shows; it
+              is verified at the system level (AgentVisionTool-System-DaemonDetached).
             children:
-              - AgentVisionTool-StartCommand-NoInheritedHandles
               - AgentVisionTool-DaemonHostCommand-Silent
               - AgentVisionTool-DaemonHostCommand-Signals
               - AgentVisionTool-DaemonHostCommand-SingleInstance
               - AgentVisionTool-DaemonHostCommand-StartupFailureLog
-            tests:
-              - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
-              - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
 
           - id: AgentVisionTool-DaemonCommands-Errors
             title: >-
-              The DaemonCommands subsystem shall report a failed request, a missing daemon, and a daemon that does not
-              answer as `Error: ...` with exit code 1, shall keep the daemon running after a failed request, and shall
-              honor the silent and log options.
+              The DaemonCommands subsystem shall report a failed request and a missing daemon as `Error: ...` with exit
+              code 1, shall keep the daemon running after a failed request, and shall honor the silent and log options.
             justification: |
               One bad request must never end the daemon that other commands share, and a script needs the exit code to
-              stop. The messages follow the same output options as every other command of the tool.
+              stop. The messages follow the same output options as every other command of the tool. A daemon that
+              does not answer is reported by the library client as the same kind of error; its time limits belong to the
+              client of the AgentVisionCore library.
             children:
               - AgentVisionTool-DaemonControlCommands-Errors
+              - AgentVisionTool-DaemonControlCommands-ErrorsKeepDaemon
+              - AgentVisionTool-DaemonControlCommands-ErrorsOtherVersion
+              - AgentVisionTool-DaemonControlCommands-Arguments
               - AgentVisionTool-DaemonControlCommands-Output
             tests:
               - DaemonCommands_Errors_FailedRequests_ReportErrorsAndKeepDaemonRunning
+              - DaemonCommands_Errors_SilentWithLog_KeepsConsoleEmptyAndLogsErrorWithExitCodeOne

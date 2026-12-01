@@ -6,6 +6,7 @@ package AgentVisionTool {
     public import AgentVisionTool_DaemonCommandsSubsystem::*;
     public import AgentVisionTool_SelfTestSubsystem::*;
     public import AgentVisionTool_UtilitiesSubsystem::*;
+    private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
     doc
@@ -35,6 +36,9 @@ package AgentVisionTool {
         part daemonCommands : DaemonCommandsSubsystem;
         part selfTest : SelfTestSubsystem;
         part utilities : UtilitiesSubsystem;
+
+        // Runtime OTS dependency: HelpCards ships as a package dependency of the tool and serves the built-in help.
+        part helpCards : HelpCards;
     }
 
     // The tool is a thin front-end for the AgentVisionCore library, which never depends on the tool.

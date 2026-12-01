@@ -66,21 +66,41 @@ sections:
               - id: AgentVisionTool-DaemonControlCommands-Open
                 title: >-
                   The DaemonControlCommands class shall open the chosen camera in the daemon with the requested capture
-                  size, frame rate, and warm-up when the `open` command runs, shall report the camera and its format,
-                  shall report an already open camera as it is, without opening it again and with a note that the
-                  capture options were not applied and how to change them, and shall add the hint to ask for a smaller
-                  capture format to the error of a camera that cannot be opened when no capture option was given.
+                  size, frame rate, and warm-up when the `open` command runs, and shall report the camera and its
+                  format.
                 justification: |
                   Opening ahead of time is the purpose of the command, and it is where the capture format is decided.
-                  Opening an open camera again is not an error but must not change a camera that other pictures depend
-                  on, and the user must learn why the options had no effect and how to change the format. A camera
-                  that fails to open at the default (highest) resolution may only need a smaller capture format.
+                  The warm-up that the user gives must reach the daemon, which discards the frames of the warm-up.
                 tests:
                   - DaemonControlCommands_Open_Camera_OpensItInDaemonAndReportsFormat
                   - DaemonControlCommands_Open_WithFormatOptions_DaemonOpensThatFormat
-                  - DaemonControlCommands_Open_TwiceWithOtherFormat_ReportsAlreadyOpenAndKeepsFormat
-                  - DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem
+                  - DaemonControlCommands_Open_WarmupOption_IsForwardedInTheOpenRequest
                   - DaemonControlCommands_Open_ContextWithoutCamera_ThrowsInvalidOperationException
+
+              - id: AgentVisionTool-DaemonControlCommands-OpenAlreadyOpen
+                title: >-
+                  The DaemonControlCommands class shall report a camera that is already open as it is, without opening
+                  it again, and with a note, when a capture option or the warm-up was given, that the options apply only
+                  when a camera is opened and the `close` command, with the camera as the user named it and quoted when
+                  it contains a space, that lets the user open it again.
+                justification: |
+                  Opening an open camera again is not an error but must not change a camera that other pictures depend
+                  on, and the user must learn why the options had no effect and how to change the format. The suggested
+                  command must be one that can be copied and run.
+                tests:
+                  - DaemonControlCommands_Open_TwiceWithOtherFormat_ReportsAlreadyOpenAndKeepsFormat
+                  - DaemonControlCommands_Open_TwiceByNameWithSpace_SuggestsQuotedCloseCommand
+
+              - id: AgentVisionTool-DaemonControlCommands-OpenFailureHint
+                title: >-
+                  The DaemonControlCommands class shall add the hint to ask for a smaller capture format to the error of
+                  a camera that cannot be opened when no capture option was given, and shall not add it when a capture
+                  option was given.
+                justification: |
+                  A camera that fails to open at the default (highest) resolution may only need a smaller capture
+                  format. A user who already chose a format has nothing to learn from the hint.
+                tests:
+                  - DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem
 
               - id: AgentVisionTool-DaemonControlCommands-Close
                 title: >-
@@ -110,17 +130,44 @@ sections:
 
               - id: AgentVisionTool-DaemonControlCommands-Errors
                 title: >-
-                  The DaemonControlCommands class shall report a missing daemon, a camera that is not found or cannot
-                  be opened, a daemon that does not answer, and a daemon of another protocol version as `Error: ...`
-                  with exit code 1, naming the command that starts the daemon or replaces it, and shall leave the
-                  daemon running.
+                  The DaemonControlCommands class shall report a missing daemon and a camera that is not found as
+                  `Error: ...` with exit code 1, and shall name the command `agentvision start` in the error of a
+                  missing daemon.
                 justification: |
-                  The message tells the user what to do, the exit code lets a script stop, and a failed request must
-                  not change the daemon that other commands share.
+                  The message tells the user what to do and the exit code lets a script stop. A daemon that does not
+                  answer is reported by the client of the AgentVisionCore library as the same kind of error, which the
+                  commands print in the same way.
                 tests:
                   - DaemonControlCommands_Open_NoDaemon_ReportsErrorWithStartHintAndExitsOne
                   - DaemonControlCommands_Open_UnknownCamera_ReportsErrorAndDaemonSurvives
+
+              - id: AgentVisionTool-DaemonControlCommands-ErrorsKeepDaemon
+                title: >-
+                  The DaemonControlCommands class shall leave the daemon running and answering after a request that it
+                  refused.
+                justification: |
+                  A failed request must not change the daemon that other commands share.
+                tests:
+                  - DaemonControlCommands_Open_UnknownCamera_ReportsErrorAndDaemonSurvives
+
+              - id: AgentVisionTool-DaemonControlCommands-ErrorsOtherVersion
+                title: >-
+                  The DaemonControlCommands class shall report a daemon of another protocol version as `Error: ...`
+                  with exit code 1 that names the commands `agentvision stop` and `agentvision start`, and shall not
+                  disturb that daemon.
+                justification: |
+                  A daemon of another release cannot be used, and the exact remedy is to replace it; the command that
+                  found it must not end it behind the user's back.
+                tests:
                   - DaemonControlCommands_Status_DaemonOfOtherVersion_ReportsErrorWithRemedy
+
+              - id: AgentVisionTool-DaemonControlCommands-Arguments
+                title: >-
+                  The DaemonControlCommands class shall reject a missing context or endpoint with an
+                  `ArgumentNullException`.
+                justification: |
+                  A missing collaborator could only fail later, far from the mistake.
+                tests:
                   - DaemonControlCommands_Commands_NullArguments_ThrowsArgumentNullException
 
               - id: AgentVisionTool-DaemonControlCommands-Output

@@ -202,8 +202,9 @@ public class HelpCommandTests
         Assert.Contains("On Windows, prefer the `DirectShow` entry:", cameras);
         Assert.Contains("a plain name already picks it", cameras);
         Assert.Contains("the same name means the same entry in every command and every process", cameras);
-        Assert.Contains("never holds one physical camera through two entries", cameras);
-        Assert.Contains("Use one way of naming a camera for `open`, `snap`, and `close`", cameras);
+        Assert.Contains("does not merge entries", cameras);
+        Assert.Contains("name a physical camera the same way in `open`, `snap`, and `close`", cameras);
+        Assert.Contains("the second open usually fails because the device is busy", cameras);
     }
 
     /// <summary>

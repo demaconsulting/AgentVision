@@ -141,10 +141,12 @@ entries of the **same backend** with the same name are ambiguous, and that is an
 `Id`. Give the index or the `Id` of another entry to use it.
 
 **Recommended on Windows: the `DirectShow` entry.** A plain name already selects it, so the same name means the same
-entry in every command and every process, and the daemon, which keeps one hot camera per entry, never holds one physical
-camera through two entries because one command used the name and another used the index of the other entry. The
-`MediaFoundation` entry also opens; choose it by its index or `Id` only when you need a format that it alone offers. Use
-the same way of naming a camera for `open`, `snap`, and `close`.
+entry in every command and every process. One physical camera can appear under several backend entries (for example
+`DirectShow` and `MediaFoundation`), and the daemon keeps one hot camera per entry; it does not merge them. If one
+command names a camera and another uses the index or `Id` of the other entry of the same physical camera, both entries
+are opened, and the second open usually fails because the device is busy. Use the same way of naming a camera for
+`open`, `snap`, and `close`, and open only one entry of a physical camera. The `MediaFoundation` entry also opens;
+choose it by its index or `Id` only when you need a format that it alone offers.
 
 ### No Camera Found
 

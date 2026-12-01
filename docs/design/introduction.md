@@ -62,8 +62,9 @@ The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to
 below by SysML2Tools as part of the build pipeline. AI agents should query the SysML2 model
 directly (see the `sysml2tools-query` skill) rather than parsing this diagram or the prose
 elsewhere in this document. The model captures the shipped systems' runtime composition only.
-HelpCards, FlashCap, and CanvasNet, the runtime OTS libraries, are modeled in `docs/sysml2/model/ots.sysml` and drawn in
-the OTS view rather than in the overview below. The other OTS items listed in Scope above are
+HelpCards, FlashCap, and CanvasNet, the runtime OTS libraries, are modeled in `docs/sysml2/model/ots.sysml`, used as
+parts of the systems that depend on them, and drawn in the OTS view rather than in the overview below. The other OTS
+items listed in Scope above are
 build-time/pipeline tooling, documented separately (see `docs/design/ots.md`) rather than modeled
 as SysML2 parts.
 
@@ -146,5 +147,5 @@ Review-sets: defined in `.reviewmark.yaml`
 
 ## References
 
-- AgentVision User Guide
-- AgentVision Repository (<https://github.com/demaconsulting/AgentVision>)
+N/A. This document relies on no external specification; the other project documents are cited by name where they
+are meant.

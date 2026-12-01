@@ -6,8 +6,10 @@
 # daemon and its client belong to the AgentVisionCore library.
 #
 # The tests of this unit replace the process that the command starts by a spawner that runs the daemon in the test
-# process, so they need neither a camera nor a child process. The one requirement that only a real process can show
-# (the daemon inherits nothing of the caller) is evidenced by the integration test that runs the built tool.
+# process (a DaemonServer of the library over a fake camera source), so they need neither a camera nor a child process.
+# That the daemon inherits nothing of the caller is a property of the operating system's process creation that only a
+# real process can show; it is a system requirement (AgentVisionTool-System-DaemonDetached), not a requirement of
+# this unit.
 
 sections:
   - title: AgentVisionTool Requirements
@@ -52,26 +54,70 @@ sections:
 
               - id: AgentVisionTool-StartCommand-ReadyTimeout
                 title: >-
-                  The StartCommand class shall report an error with exit code 1 when the new process ends before the
-                  daemon answers, when the daemon does not answer within the time limit, when the process cannot be
-                  started, and when the daemon that answers speaks another protocol version, and shall show the end of
-                  the daemon log in the first two cases.
+                  The StartCommand class shall report an error with exit code 1 when no daemon answers within the
+                  ready timeout, which is 30 seconds by default, and shall name the timeout in the error.
                 justification: |
-                  A command that waits forever, or that reports success for a daemon that is not there, would leave the
-                  agent with a failure that it cannot diagnose. The log is where the daemon writes why it ended, and a
-                  daemon of another version is the one failure that has an exact remedy.
+                  A command that waits forever would leave the agent with a failure that it cannot diagnose. The
+                  timeout is an option of the command (`StartCommandOptions.ReadyTimeout`) so that tests run with short
+                  limits; its default is long enough for a cold start of the tool on a slow machine.
+                tests:
+                  - StartCommand_Run_NeverReady_ReportsTimeout
+
+              - id: AgentVisionTool-StartCommand-ProcessEnded
+                title: >-
+                  The StartCommand class shall report an error with exit code 1 that names the exit code of the new
+                  process when that process has ended and no daemon has answered 3 seconds later (the exit grace).
+                justification: |
+                  A process that ended will not answer, so waiting for the whole timeout would only delay the report.
+                  The grace lets a second daemon that loses the lock, and so ends normally, be overtaken by the first
+                  one that answers.
                 tests:
                   - StartCommand_Run_ProcessEndsEarly_ReportsExitCodeAndLog
-                  - StartCommand_Run_NeverReady_ReportsTimeout
+
+              - id: AgentVisionTool-StartCommand-LogTail
+                title: >-
+                  The StartCommand class shall show the log file of the endpoint, with its last five lines that are
+                  not blank, in the error of a daemon that did not answer within the timeout or that ended.
+                justification: |
+                  The log is where the daemon writes why it ended, and five lines are enough to show the cause without
+                  flooding the output of an agent.
+                tests:
+                  - StartCommand_Run_ProcessEndsEarly_ReportsExitCodeAndLog
+                  - StartCommand_Run_NeverReady_ShowsOnlyLastFiveNonBlankLogLines
+
+              - id: AgentVisionTool-StartCommand-SpawnFailure
+                title: >-
+                  The StartCommand class shall report an error with exit code 1, saying that the daemon could not be
+                  started and why, when the process cannot be started.
+                justification: |
+                  A missing program, a missing permission, or an unresolvable launch is a failure that the user can
+                  repair, and the message of the operating system says how.
+                tests:
                   - StartCommand_Run_SpawnerFails_ReportsErrorAndExitCodeOne
+
+              - id: AgentVisionTool-StartCommand-VersionMismatch
+                title: >-
+                  The StartCommand class shall report an error with exit code 1 that names both protocol versions and
+                  the commands `stop` and `start` when the daemon that answers speaks another protocol version.
+                justification: |
+                  A daemon of an older release that is still running would otherwise be reported as started while
+                  every later command fails; the exact remedy is to replace it.
+                tests:
                   - StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy
+
+              - id: AgentVisionTool-StartCommand-Arguments
+                title: >-
+                  The StartCommand class shall reject a missing context, endpoint, spawner, or options with an
+                  `ArgumentNullException`.
+                justification: |
+                  A missing collaborator could only fail later, far from the mistake.
+                tests:
                   - StartCommand_Run_NullArguments_ThrowsArgumentNullException
 
               - id: AgentVisionTool-StartCommand-LaunchResolution
                 title: >-
                   The StartCommand class shall start the daemon as the same program that runs the command: the
-                  installed tool itself, or the dotnet host with the tool assembly, with the hidden daemon argument,
-                  and shall quote the arguments so that a path with spaces survives.
+                  installed tool itself, or the dotnet host with the tool assembly, with the hidden daemon argument.
                 justification: |
                   The daemon must be the same version as the command, whether the tool is installed, run with dotnet,
                   or run from a build folder. The working out is a pure function so that every case is tested without
@@ -80,17 +126,13 @@ sections:
                   - StartCommand_ResolveLaunch_InstalledTool_RunsItselfWithDaemonArgument
                   - StartCommand_ResolveLaunch_DotnetHost_PassesAssemblyAndDaemonArgument
                   - StartCommand_ResolveLaunch_UnknownProgramOrAssembly_ThrowsInvalidOperationException
-                  - StartCommand_JoinArguments_SpecialCharacters_QuotesAsTheRuntimeParses
 
-              - id: AgentVisionTool-StartCommand-NoInheritedHandles
+              - id: AgentVisionTool-StartCommand-ArgumentQuoting
                 title: >-
-                  The StartCommand class shall start the daemon so that it inherits no handle of the caller, so that a
-                  caller that reads the output of the command to its end gets it back as soon as the command returns.
+                  The StartCommand class shall quote the arguments of the launch so that the Windows runtime reads back
+                  a path with spaces, an empty argument, quotes, and a trailing backslash unchanged.
                 justification: |
-                  Agent harnesses read the output of a command until every handle of it is closed. A daemon that held
-                  the caller's output handle would make the command appear to run for as long as the daemon lives. The
-                  property belongs to the operating system's process creation, so only a real process can show it: the
-                  integration test runs the built tool with an output reader that waits for the end of the output.
+                  The tool is often installed under a folder with a space, such as `Program Files`, and the daemon must
+                  start there as well.
                 tests:
-                  - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
-                  - AgentVisionTool_Daemon_StartTwiceAtOnce_BothSucceedWithOneDaemon
+                  - StartCommand_JoinArguments_SpecialCharacters_QuotesAsTheRuntimeParses

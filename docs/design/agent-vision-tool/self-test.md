@@ -19,10 +19,11 @@ results file.
 - *Role*: Provider.
 - *Contract*: Accepts a `Context` argument. Prints a Markdown-formatted heading (depth
   controlled by `context.HeadingDepth`) and a table of environment metadata, executes each test
-  runner (`RunVersionTest`, `RunHelpTest`), prints aggregate totals (`Total Tests:`, `Passed:`,
+  runner (`RunVersionTest`, `RunHelpTest`, and `RunCamerasTest`), prints aggregate totals (`Total Tests:`, `Passed:`,
   `Failed:`), and writes a results file if `context.ResultsFile` is set. Calls
   `context.WriteError` for each failed test and for unsupported results file extensions,
-  causing `context.ExitCode` to return 1.
+  causing `context.ExitCode` to return 1. An overload takes the source of the cameras for the cameras test, so that a
+  test can run the self-validation over fake cameras; the overload without it uses the cameras of the host.
 - *Constraints*: Throws `ArgumentNullException` if `context` is null. Each test runner wraps
   its execution in a broad `catch (Exception)` handler so that one test failure does not prevent
   remaining tests from running.
@@ -35,10 +36,12 @@ The `SelfTest` subsystem contains only the `Validation` unit. When `Program.Run`
 1. `PrintValidationHeader` writes a Markdown heading and a table containing tool version,
    machine name, OS description, .NET runtime description, and timestamp.
 2. A `DemaConsulting.TestResults.TestResults` object is constructed to accumulate results.
-3. Each test runner (`RunVersionTest`, `RunHelpTest`) creates a `TemporaryDirectory`, constructs
+3. Each test runner (`RunVersionTest`, `RunHelpTest`, and `RunCamerasTest`) creates a `TemporaryDirectory`, constructs
    a log file path via `PathHelpers.SafePathCombine`, invokes `Program.Run` with controlled
    arguments (capturing output to the log file via `--log`), reads the log, and asserts the
-   expected content is present. Pass or fail is recorded; any exception is caught and recorded
+   expected content is present; `RunCamerasTest` runs the `cameras` command and accepts either the list of cameras
+   or the statement that there are none, so its result does not depend on the cameras of the machine. Pass or fail is
+   recorded; any exception is caught and recorded
    via `HandleTestException` so execution continues with the next test.
 4. Totals are printed; `WriteError` is used for the failed count if any tests failed.
 5. If `context.ResultsFile` is set, `WriteResultsFile` serializes the results. An unsupported

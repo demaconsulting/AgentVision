@@ -6,8 +6,10 @@
 # - These requirements capture the externally visible behavior of the complete system
 # - The tool is a thin command-line front-end: camera logic belongs in the DemaConsulting.AgentVision.Core
 #   library, and the library never depends on the tool
-# - System requirements are validated through integration tests that exercise the
-#   published dotnet DLL end-to-end
+# - System requirements are validated through integration tests: process scenarios that run the built tool (the
+#   published dotnet DLL) as a child process, and in-process scenarios that run a command against a daemon of the
+#   library over a fake camera. No system test takes a picture with a real camera; those paths are evidenced by the
+#   tests of the lower-level items and by the hardware checklist in the verification design
 
 sections:
   - title: AgentVisionTool Requirements
@@ -42,8 +44,9 @@ sections:
         title: >-
           The tool shall start its usage text with a quick start of the common workflow (list the cameras, start
           the daemon, take an overview picture, take a detail picture, stop the daemon, and take a picture without
-          the daemon), within one screen, followed by the commands, the options, and one-line pointers to the help
-          topics, and shall make the `getting-started` topic hold the whole basic workflow.
+          the daemon), within the first 50 lines after the banner, followed by the commands, the options, and
+          one-line pointers to the help topics, and shall make the `getting-started` topic hold the whole basic
+          workflow.
         tags: [system]
         justification: |
           The most common use must be reachable in the fewest steps. An AI agent that runs `agentvision --help` once
@@ -54,6 +57,7 @@ sections:
         children:
           - AgentVisionTool-Program-HelpQuickStart
           - AgentVisionTool-HelpCommand-SelfContainedTopics
+          - AgentVisionTool-HelpCommand-CamerasTopic
         tests:
           - AgentVisionTool_HelpFlag_Provided_ShowsQuickStartFirst
 
@@ -232,7 +236,9 @@ sections:
         children:
           - AgentVisionTool-Program-Snap
           - AgentVisionTool-Cli-Snap
+          - AgentVisionTool-Cli-SnapValidation
           - AgentVisionTool-SnapCommand-Snap
+          - AgentVisionTool-SnapCommand-CaptureOptions
           - AgentVisionTool-SnapCommand-Errors
           - AgentVisionTool-SnapCommand-Output
         tests:
@@ -260,7 +266,12 @@ sections:
         children:
           - AgentVisionTool-Context-Snap
           - AgentVisionTool-Context-SnapValidation
+          - AgentVisionTool-Context-SnapValueValidation
+          - AgentVisionTool-Context-SnapQuoteHint
+          - AgentVisionTool-Context-RemovedSizeOptions
           - AgentVisionTool-Context-SnapOutputValidation
+          - AgentVisionTool-Context-SnapOutputValueValidation
+          - AgentVisionTool-Context-InvariantCulture
         tests:
           - AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero
           - AgentVisionTool_Snap_CropSingleNumber_HintsToQuoteTheValue
@@ -383,12 +394,26 @@ sections:
           An AI agent runs commands through a harness that waits until every handle of the command's output is
           closed. A daemon that inherited those handles would make the `start` command appear to hang for as long as
           the daemon lives. The daemon also has no console that anyone reads, so it must be silent and keep its
-          diagnostics in a log file.
+          diagnostics in a log file. The property belongs to the operating system's process creation, so only a real
+          process can show it: the process scenarios run the built tool with an output reader that waits for the end of
+          the output.
         children:
-          - AgentVisionTool-Program-DaemonHost
           - AgentVisionTool-DaemonCommands-Detached
         tests:
           - AgentVisionTool_Daemon_StartStatusStop_RunsDetachedDaemonAndStopsIt
+          - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
+
+      - id: AgentVisionTool-System-DaemonHostArgument
+        title: >-
+          The tool shall make the process the background daemon, before the version query and without printing the
+          banner, when the hidden `--daemon` argument is given.
+        tags: [system]
+        justification: |
+          The `start` command launches a copy of the tool with the argument. The copy has no console that anyone
+          reads, so anything it printed, the banner included, would be noise, and nothing else may run first. A
+          dispatch that blocks until the daemon ends can only be shown with a real process, so the process scenario
+          runs the built tool with the argument.
+        tests:
           - AgentVisionTool_Daemon_HiddenDaemonArgument_RunsSilentlyAndEndsCleanly
 
       - id: AgentVisionTool-System-Stop
@@ -440,6 +465,8 @@ sections:
           hardware checklist in the verification design.
         children:
           - AgentVisionTool-DaemonControlCommands-Open
+          - AgentVisionTool-DaemonControlCommands-OpenAlreadyOpen
+          - AgentVisionTool-DaemonControlCommands-OpenFailureHint
         tests:
           - AgentVisionTool_Daemon_OpenAndCloseWithoutDaemon_FailOrSucceedAsDocumented
           - AgentVisionTool_Daemon_RefusedRequests_ReportErrorsAndDaemonSurvives
@@ -511,6 +538,7 @@ sections:
           on.
         children:
           - AgentVisionTool-Cli-DaemonCommands
+          - AgentVisionTool-Cli-DaemonOptionValidation
           - AgentVisionTool-Program-DaemonHelp
         tests:
           - AgentVisionTool_Daemon_InvalidOptions_ReportErrorAndExitNonZero

@@ -13,10 +13,9 @@ sections:
           - id: AgentVisionTool-SnapCommand-Snap
             title: >-
               The SnapCommand class shall save one picture of the chosen camera to the output file, with the region,
-              scale, grid, capture size, capture frame rate, and warm-up that were requested, and report the saved
-              file, its size, and the camera.
+              scale, and grid that were requested, and report the saved file, its size, and the camera.
             justification: |
-              This is the purpose of the command. The options must reach the library unchanged and the options
+              This is the purpose of the command. The output options must reach the library unchanged and the options
               that were not given must keep the library defaults, so that the picture is the one that was asked
               for. The reported size is the size of the saved file, after region and scale, and tells an agent what it
               will read.
@@ -26,6 +25,22 @@ sections:
               - SnapCommand_Run_WithCropAndFormat_PassesOptions
               - SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion
               - SnapCommand_Run_CellOutsideGrid_WritesErrorBeforeCameraIsTouched
+
+          - id: AgentVisionTool-SnapCommand-CaptureOptions
+            title: >-
+              The SnapCommand class shall pass the capture size, capture frame rate, and warm-up of the command line to
+              the library as the options of opening the camera, and shall leave the library defaults for those that
+              were not given; a camera that is already open in the daemon keeps its format, as
+              AgentVisionTool-SnapCommand-CaptureConflict states.
+            justification: |
+              The capture options decide how a camera is opened, not the size of the picture. The tool only maps them:
+              the format choice and the discarding of the frames of the warm-up belong to the library, so the tests
+              observe that the options arrive (the opened format, and the warm-up of the options of opening) and not
+              the effect of the warm-up on the pixels.
+            tests:
+              - SnapCommand_Run_WithCropAndFormat_PassesOptions
+              - SnapCommand_BuildOpenOptions_Warmup_IsForwardedOrLeftToTheLibraryDefault
+              - SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes
 
           - id: AgentVisionTool-SnapCommand-ResultLine
             title: >-
@@ -48,7 +63,8 @@ sections:
               The SnapCommand class shall, when the daemon reports that the capture options of a snap select another
               format than the one the camera is open in, still print the usual result line, write a warning through the
               context that names the open format, the format that was requested, and the commands that change it
-              (`close`, then `open` with the capture options), and leave the exit code at 0; the snap in this process,
+              (`close`, then `open` with the capture options, the camera quoted when its name contains a space), and
+              leave the exit code at 0; the snap in this process,
               which opens the camera itself, shall never warn.
             justification: |
               The picture was taken, so the command succeeds, but its size is not the one the user asked for, and
@@ -56,6 +72,8 @@ sections:
               the options, so nothing can conflict there, and the result line is the same on both routes.
             tests:
               - SnapCommand_Run_DaemonCameraOpenInOtherFormat_SavesPictureAndWarnsOnStderr
+              - SnapCommand_Run_DaemonConflictWithSpaceInCameraName_SuggestsQuotedCommands
+              - SnapCommand_QuoteArgument_Value_QuotesOnlyWhenNeeded
               - SnapCommand_Run_DaemonNoConflict_WritesNoWarning
               - SnapCommand_Run_ConflictWarning_SilentSuppressesAndLogKeeps
               - SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes

@@ -219,5 +219,8 @@ N/A - not a safety-classified software item.
   read-only thereafter.
 - Resource lifecycle: `Context` implements `IDisposable`; callers must dispose it to flush and
   close any open log file handle.
-- Path safety: all caller-supplied path components are validated by `PathHelpers.SafePathCombine`
-  before file-system use.
+- Path safety: the temporary file paths that `Validation` builds are combined with `PathHelpers.SafePathCombine`. The
+  paths that the user supplies (`--output`, `--log`, and `--results`) are not validated by the tool: they are used as
+  given and resolved against the working directory, and a path that cannot be written is reported as an error (the
+  log file as an `InvalidOperationException`, the picture file and the results file as an `Error: ...` message). The
+  AgentVisionCore library checks the output extension and folder of a picture.
