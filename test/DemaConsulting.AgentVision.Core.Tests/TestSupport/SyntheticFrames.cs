@@ -60,17 +60,47 @@ internal static class SyntheticFrames
     ///     Creates a surface whose pixel at (x, y) is (x * 4, y * 4, 128), so that every position is different
     ///     and a crop can be checked pixel by pixel.
     /// </summary>
-    /// <param name="width">The width in pixels; at most 64 so that the red value stays a byte.</param>
+    /// <param name="width">The width in pixels; at most 64 so that the red value stays a byte and never repeats.</param>
     /// <param name="height">The height in pixels; at most 64.</param>
     /// <returns>The surface; the caller disposes it.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a side is larger than 64, where the values would repeat and hide an offset that is a multiple of
+    ///     the period; use <see cref="PositionGradient"/> for larger pictures.
+    /// </exception>
     public static Surface Gradient(int width, int height)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(width, 64);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(height, 64);
         var surface = new Surface(width, height);
         for (var y = 0; y < height; y++)
         {
             for (var x = 0; x < width; x++)
             {
                 surface[x, y] = new Rgba32((byte)(x * 4), (byte)(y * 4), 128, 255);
+            }
+        }
+
+        return surface;
+    }
+
+    /// <summary>
+    ///     Creates a surface of any size whose red value grows from 0 on the left to 255 on the right and whose green
+    ///     value grows from 0 at the top to 255 at the bottom, so that the colors never repeat along a row or a column
+    ///     and a crop that is off by many pixels shows in the colors.
+    /// </summary>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <returns>The surface; the caller disposes it.</returns>
+    public static Surface PositionGradient(int width, int height)
+    {
+        var surface = new Surface(width, height);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var red = (byte)(width > 1 ? x * 255 / (width - 1) : 0);
+                var green = (byte)(height > 1 ? y * 255 / (height - 1) : 0);
+                surface[x, y] = new Rgba32(red, green, 128, 255);
             }
         }
 

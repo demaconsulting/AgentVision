@@ -143,10 +143,15 @@ public sealed class CameraSnapper
     /// </summary>
     /// <param name="request">What to capture and where to save it.</param>
     /// <returns>The file that was written and the size and camera it came from.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="request"/> or one of its text values is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="request"/>, its <see cref="SnapRequest.Camera"/> or
+    ///     <see cref="SnapRequest.OutputPath"/>, its <see cref="SnapRequest.Options"/>, or its
+    ///     <see cref="SnapRequest.Output"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when the camera or output path is empty, the output extension is not supported (the message lists the
-    ///     supported ones), or the camera name is shared by several cameras of one backend.
+    ///     supported ones), the camera name is shared by several cameras of one backend, or the output options are
+    ///     invalid (the grid is the invalid default value with no columns or rows).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when an option is invalid, a cell is outside the grid, or the region does not fit inside the
@@ -199,8 +204,12 @@ public sealed class CameraSnapper
     ///     Checks everything about a request that does not need a camera.
     /// </summary>
     /// <param name="request">The request to check.</param>
-    /// <exception cref="ArgumentNullException">Thrown when the request or one of its values is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the output path is empty or its extension is not supported.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when the request, its camera or output path, its options, or its output options are null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the output path is empty or its extension is not supported, or the output options are invalid.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option or the output options are not valid.</exception>
     /// <exception cref="DirectoryNotFoundException">Thrown when the folder of the output path does not exist.</exception>
     /// <remarks>

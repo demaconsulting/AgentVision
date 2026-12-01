@@ -276,4 +276,25 @@ internal static class RawPipe
         await DaemonProtocol.WriteLineAsync(pipe, line, timeout.Token);
         return await DaemonProtocol.ReadLineAsync(pipe, timeout.Token);
     }
+
+    /// <summary>
+    ///     Sends bytes exactly as given, with no limit on the length that the protocol writer would enforce, and reads
+    ///     one line back.
+    /// </summary>
+    /// <param name="endpoint">The endpoint of the daemon.</param>
+    /// <param name="payload">The bytes to send, including the line feed.</param>
+    /// <returns>The answer line, or <see langword="null"/> when the daemon closed the connection without one.</returns>
+    public static async Task<string?> ExchangeBytesAsync(DaemonEndpoint endpoint, byte[] payload)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using var pipe = new NamedPipeClientStream(
+            ".",
+            endpoint.PipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await pipe.ConnectAsync(timeout.Token);
+        await pipe.WriteAsync(payload, timeout.Token);
+        await pipe.FlushAsync(timeout.Token);
+        return await DaemonProtocol.ReadLineAsync(pipe, timeout.Token);
+    }
 }

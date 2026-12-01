@@ -555,6 +555,79 @@ public class CameraSnapperTests
     }
 
     /// <summary>
+    ///     Test that the grid is drawn after the region and the scale: the lines of the scaled picture are where the
+    ///     cell boundaries of the full frame fall in the picture, and the picture without a grid is otherwise the same.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_RegionScaleGrid_DrawsGridOverTheScaledRegion()
+    {
+        // Arrange: cells C3:D4 of a 320x240 frame (80,80,80,80), scaled to 60 pixels; the only inner boundaries are the
+        // cell boundary at 40 in the region, which is at 30 in the scaled picture, in both directions
+        using var folder = new TempDirectory();
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        var withGrid = new SnapRequest("0", folder.File("grid.png"))
+        {
+            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(60), ShowGrid = true },
+            Options = TestCameras.QuickOptions()
+        };
+        var without = withGrid with
+        {
+            OutputPath = folder.File("plain.png"),
+            Output = withGrid.Output with { ShowGrid = false }
+        };
+
+        // Act: take both pictures and compare them pixel by pixel
+        snapper.Snap(withGrid);
+        snapper.Snap(without);
+        using var gridImage = CameraImage.Decode(File.ReadAllBytes(withGrid.OutputPath));
+        using var plainImage = CameraImage.Decode(File.ReadAllBytes(without.OutputPath));
+        using var gridPixels = ImagePixels.Read(gridImage);
+        using var plainPixels = ImagePixels.Read(plainImage);
+        var differences = ImagePixels.Differences(plainPixels, gridPixels);
+
+        // Assert: along a row away from the labels the changed pixels are only around x=30, and along a column only
+        // around y=30, so the grid was drawn on the scaled region and the border stays as it was
+        var row = differences.Where(difference => difference.Y == 50).Select(difference => difference.X).ToList();
+        var column = differences.Where(difference => difference.X == 50).Select(difference => difference.Y).ToList();
+        Assert.Contains(30, row);
+        Assert.All(row, x => Assert.InRange(x, 27, 32));
+        Assert.Contains(30, column);
+        Assert.All(column, y => Assert.InRange(y, 27, 32));
+        Assert.DoesNotContain(differences, difference => difference.X == 0 || difference.Y == 0 || difference.X == 59 || difference.Y == 59);
+    }
+
+    /// <summary>
+    ///     Test that a pixel crop takes the pixels of its position in a picture whose colors never repeat, so a crop
+    ///     that starts at the wrong place would show in the colors.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PixelCrop_TakesThePixelsOfItsPosition()
+    {
+        // Arrange: a 320x240 camera whose red grows with x and green grows with y, and a crop at (200,100)
+        using var folder = new TempDirectory();
+        var path = folder.File("crop.png");
+        var request = new SnapRequest("0", path)
+        {
+            Output = TestCameras.CropOutput(new CropRectangle(200, 100, 100, 100)),
+            Options = TestCameras.QuickOptions()
+        };
+
+        // Act: take the picture
+        new CameraSnapper(TestCameras.GradientStreamingSource()).Snap(request);
+        using var image = CameraImage.Decode(File.ReadAllBytes(path));
+        using var pixels = ImagePixels.Read(image);
+
+        // Assert: the corners have the colors of their full-frame positions (red = x * 255 / 319, green = y * 255 / 239),
+        // within what the JPEG of the frame loses
+        foreach (var (x, y) in new[] { (0, 0), (99, 0), (0, 99), (99, 99) })
+        {
+            var pixel = SyntheticFrames.PixelAt(pixels, x, y);
+            Assert.InRange(pixel.Red, ((200 + x) * 255 / 319) - 8, ((200 + x) * 255 / 319) + 8);
+            Assert.InRange(pixel.Green, ((100 + y) * 255 / 239) - 8, ((100 + y) * 255 / 239) + 8);
+        }
+    }
+
+    /// <summary>
     ///     Test the whole pipeline of region, scale, and grid, and that the cell names are the names of the full frame
     ///     whichever way the region is named: one block of cells named as cells, as the pixels of that block, and as
     ///     fractions gives the same bytes, and another block does not.

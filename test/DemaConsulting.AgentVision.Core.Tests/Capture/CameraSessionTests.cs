@@ -231,15 +231,23 @@ public class CameraSessionTests
             },
             TestContext.Current.CancellationToken);
 
-        // Act: eight threads take 500 snapshots each
-        var workers = Enumerable.Range(0, 8)
-            .Select(_ => Task.Run(
-                () => Enumerable.Range(0, 500).Select(_ => session.Snapshot()).ToList(),
-                TestContext.Current.CancellationToken))
-            .ToArray();
-        var results = await Task.WhenAll(workers).WaitAsync(Patience, TestContext.Current.CancellationToken);
-        await stop.CancelAsync();
-        await camera.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        // Act: eight threads take 500 snapshots each; the producer is always stopped, even when a snapshot or the
+        // wait fails, so that no background task outlives the test
+        List<List<CameraFrame>> results;
+        try
+        {
+            var workers = Enumerable.Range(0, 8)
+                .Select(_ => Task.Run(
+                    () => Enumerable.Range(0, 500).Select(_ => session.Snapshot()).ToList(),
+                    TestContext.Current.CancellationToken))
+                .ToArray();
+            results = (await Task.WhenAll(workers).WaitAsync(Patience, TestContext.Current.CancellationToken)).ToList();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await camera.WaitAsync(Patience, CancellationToken.None);
+        }
 
         // Assert: every snapshot of every thread returned a frame with data
         Assert.All(results.SelectMany(frames => frames), frame => Assert.Equal(1, frame.EncodedData.Length));

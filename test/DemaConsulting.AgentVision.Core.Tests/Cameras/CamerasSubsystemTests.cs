@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 using FlashCap;
@@ -61,8 +62,11 @@ public class CamerasSubsystemTests
         // Act: enumerate the cameras
         var cameras = enumerator.Enumerate();
 
-        // Assert: the backend order, the identifiers, and the format order and exclusion all apply
+        // Assert: the backend order, the identifiers, the names, and the format order and exclusion all apply
         Assert.Equal(["DirectShow:path-a", "V4L2:/dev/video2"], cameras.Select(camera => camera.Id));
+        Assert.Equal(["Desk Camera", "Side Camera"], cameras.Select(camera => camera.Name));
+        Assert.Equal(["Desk Camera (DirectShow)", "Side Camera"], cameras.Select(camera => camera.Description));
+        Assert.Equal(["DirectShow", "V4L2"], cameras.Select(camera => camera.Backend));
         Assert.Equal(
             [new CameraFormat(1920, 1080, "JPEG", 30), new CameraFormat(640, 480, "YUYV", 30)],
             cameras[0].Formats);
@@ -141,5 +145,34 @@ public class CamerasSubsystemTests
         Assert.Equal(1, fake.StartCount);
         Assert.Equal(1, fake.StopCount);
         Assert.Equal(1, fake.DisposeCount);
+    }
+
+    /// <summary>
+    ///     Test that a camera that cannot be opened is reported with an open exception that names the camera, and that
+    ///     nothing stays open.
+    /// </summary>
+    [Fact]
+    public void CamerasSubsystem_Streaming_FlashCapDeviceFailsToOpen_ThrowsCameraOpenException()
+    {
+        // Arrange: a FlashCap source whose device is held by another application
+        var source = new FlashCapCameraSource(() =>
+        [
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.V4L2,
+                "/dev/video0",
+                "Desk Camera",
+                "Desk Camera",
+                new VideoCharacteristics(PixelFormats.JPEG, 64, 48, new Fraction(30, 1)))
+            {
+                OpenDevice = () => throw new IOException("device busy")
+            }
+        ]);
+        var camera = new CameraEnumerator(source).Enumerate()[0];
+
+        // Act / Assert: the failure is the library's open exception, with the camera and the cause in the message
+        var exception = Assert.Throws<CameraOpenException>(
+            () => source.Open(camera, camera.Formats[0], _ => { }, _ => { }));
+        Assert.Contains("'Desk Camera'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("device busy", exception.Message, StringComparison.Ordinal);
     }
 }

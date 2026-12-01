@@ -111,6 +111,76 @@ public class ImagingSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a frame that cannot be decoded is reported as invalid data, whether it is empty, not a picture, or a
+    ///     picture that was cut short.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Decode_InvalidFrames_ThrowInvalidData()
+    {
+        // Arrange: an empty frame, bytes that are no picture, and a JPEG that ends early
+        var jpeg = SyntheticFrames.SolidJpeg(64, 48, 100);
+        byte[][] frames = [[], [1, 2, 3, 4, 5, 6, 7, 8], jpeg[..(jpeg.Length / 2)]];
+
+        // Act / Assert: every one is invalid data, the one kind of error that callers handle
+        Assert.All(frames, frame => Assert.Throws<InvalidDataException>(() => CameraImage.Decode(frame)));
+    }
+
+    /// <summary>
+    ///     Test that a cropped image is independent of the frame it came from: it stays valid and unchanged when the
+    ///     frame is disposed, and a second crop of the same frame is not affected by the first.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Crop_FrameDisposedAndSecondCrop_ImagesAreIndependent()
+    {
+        // Arrange: a frame with a position-dependent picture, and two crops of it
+        var frame = CameraImage.Decode(SyntheticFrames.ToPng(SyntheticFrames.PositionGradient(64, 48)));
+        var first = frame.Crop(new CropRectangle(8, 4, 20, 10));
+        var second = frame.Crop(new CropRectangle(30, 20, 20, 10));
+        using var firstBefore = ImagePixels.Read(first);
+
+        // Act: dispose the frame, then read both crops again
+        frame.Dispose();
+        using var firstAfter = ImagePixels.Read(first);
+        using var secondPixels = ImagePixels.Read(second);
+
+        // Assert: the first crop is unchanged, the crops show different parts, and each has its own size
+        try
+        {
+            Assert.Empty(ImagePixels.Differences(firstBefore, firstAfter));
+            Assert.Equal((20, 10), (first.Width, first.Height));
+            Assert.Equal((20, 10), (second.Width, second.Height));
+            Assert.NotEmpty(ImagePixels.Differences(firstAfter, secondPixels));
+        }
+        finally
+        {
+            first.Dispose();
+            second.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     Test that an image is saved as a BMP file too, chosen by the extension, and that an extension that is not
+    ///     supported is refused without writing a file.
+    /// </summary>
+    [Fact]
+    public void ImagingSubsystem_Save_BmpAndUnsupportedExtension_WritesBmpAndRefusesTheOther()
+    {
+        // Arrange: a decoded frame and a folder
+        using var folder = new TempDirectory();
+        using var image = CameraImage.Decode(SyntheticFrames.SolidJpeg(64, 48, 100));
+
+        // Act: save as BMP, and try an extension that no codec writes
+        image.Save(folder.File("picture.bmp"));
+        var refusal = Assert.Throws<ArgumentException>(() => image.Save(folder.File("picture.gif")));
+
+        // Assert: the BMP file reads back as a picture of the same size, and nothing was written for the other
+        using var reloaded = CameraImage.Decode(File.ReadAllBytes(folder.File("picture.bmp")));
+        Assert.Equal((64, 48), (reloaded.Width, reloaded.Height));
+        Assert.Contains(".gif", refusal.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(folder.File("picture.gif")));
+    }
+
+    /// <summary>
     ///     Test that a decoded frame is scaled down by a maximum size and by a factor, and never enlarged.
     /// </summary>
     [Fact]
@@ -185,10 +255,28 @@ public class ImagingSubsystemTests
         using var plain = new ImageOutputOptions { Region = options.Region, Scale = options.Scale }.Apply(frame);
         using var plainPixels = ImagePixels.Read(plain.Image);
 
-        // Assert: the file holds the scaled region, the grid changed some of its pixels, and the region is reported
+        // Assert: the file holds the scaled region and the region is reported
         Assert.Equal((100, 100), (saved.Width, saved.Height));
         Assert.Equal(new CropRectangle(160, 160, 160, 160), rendered.Region);
-        Assert.NotEmpty(ImagePixels.Differences(plainPixels, saved));
+
+        // Assert: the grid was drawn after the scale, on the picture at its final size: the only cell boundary inside
+        // the region (240 in the frame, 80 into the region) is at 50 in the 100-pixel picture, in both directions, and
+        // the border of the picture is untouched
+        var differences = ImagePixels.Differences(plainPixels, saved);
+        var row = differences.Where(difference => difference.Y == 75).Select(difference => difference.X).ToList();
+        var column = differences.Where(difference => difference.X == 75).Select(difference => difference.Y).ToList();
+        Assert.Contains(50, row);
+        Assert.All(row, x => Assert.InRange(x, 47, 52));
+        Assert.Contains(50, column);
+        Assert.All(column, y => Assert.InRange(y, 47, 52));
+        Assert.DoesNotContain(differences, difference => difference.X is 0 or 99 || difference.Y is 0 or 99);
+
+        // Assert: every cell of the region has its full-frame label: C3, D3, C4, and D4 each change pixels near the
+        // top-left of the cell's visible part, so four labels are drawn
+        Assert.Contains(differences, difference => difference.X is >= 4 and < 20 && difference.Y is >= 4 and < 20);
+        Assert.Contains(differences, difference => difference.X is >= 54 and < 70 && difference.Y is >= 4 and < 20);
+        Assert.Contains(differences, difference => difference.X is >= 4 and < 20 && difference.Y is >= 54 and < 70);
+        Assert.Contains(differences, difference => difference.X is >= 54 and < 70 && difference.Y is >= 54 and < 70);
     }
 
     /// <summary>

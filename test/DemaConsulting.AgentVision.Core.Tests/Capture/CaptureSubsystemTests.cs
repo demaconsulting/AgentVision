@@ -22,7 +22,6 @@ using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
-using DemaConsulting.CanvasNet.Codecs;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Capture;
 
@@ -256,7 +255,7 @@ public class CaptureSubsystemTests
         // Assert: the camera was opened once and closed, and the file holds the cropped picture
         Assert.Single(source.Devices);
         Assert.True(source.LastDevice.IsDisposed);
-        using var saved = PngCodec.Load(path);
+        using var saved = CameraImage.Decode(File.ReadAllBytes(path));
         Assert.Equal((32, 24), (saved.Width, saved.Height));
         Assert.Equal((32, 24), (result.Width, result.Height));
     }
@@ -306,7 +305,7 @@ public class CaptureSubsystemTests
         var result = new CameraSnapper(source).Snap(request);
 
         // Assert: the picture has the scaled size, the result names the frame and the full-frame region, camera closed
-        using var saved = PngCodec.Load(path);
+        using var saved = CameraImage.Decode(File.ReadAllBytes(path));
         Assert.Equal((40, 40), (saved.Width, saved.Height));
         Assert.Equal((320, 240), (result.SourceWidth, result.SourceHeight));
         Assert.Equal(new CropRectangle(80, 80, 80, 80), result.Region);

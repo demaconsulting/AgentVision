@@ -182,6 +182,34 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a line that cannot be understood, and a line that is longer than the limit, are answered with an
+    ///     error line, for every command of the daemon the answer carries the envelope, and the daemon goes on.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_Protocol_MalformedAndOversizeLines_AnsweredWithErrorLines()
+    {
+        // Arrange: a daemon, and a line that is one byte over the limit
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        var oversize = System.Text.Encoding.ASCII.GetBytes(new string('x', DaemonProtocol.MaxLineBytes + 1) + "\n");
+
+        // Act: send text that is not JSON, JSON that is not a request, an object without a command, and the long line
+        var notJson = await RawPipe.ExchangeAsync(daemon.Endpoint, "this is not json");
+        var notRequest = await RawPipe.ExchangeAsync(daemon.Endpoint, "[1,2,3]");
+        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2}");
+        var tooLong = await RawPipe.ExchangeBytesAsync(daemon.Endpoint, oversize);
+
+        // Assert: each answer is one line with the envelope and an invalid-request error, and the daemon still answers
+        foreach (var answer in new[] { notJson, notRequest, noCommand, tooLong })
+        {
+            Assert.NotNull(answer);
+            Assert.DoesNotContain('\n', answer);
+            Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"invalidRequest\"", answer, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(Environment.ProcessId, daemon.Client.Ping().ProcessId);
+    }
+
+    /// <summary>
     ///     Test that a second server of the same endpoint steps aside, and that the first daemon keeps its cameras.
     /// </summary>
     [Fact]
@@ -237,13 +265,19 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
-    ///     Test that many clients snapping two cameras at the same time all get their pictures.
+    ///     Test that many clients snapping two cameras at the same time all get their pictures, and that the opens of the
+    ///     two cameras run at the same time, so that a slow camera does not hold up the other.
     /// </summary>
     [Fact]
     public async Task DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed()
     {
-        // Arrange: a daemon with two cameras and 24 snaps that start together
-        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        // Arrange: a daemon with two cameras whose opens each wait for the other's open (so that both can only finish
+        // when the daemon runs them at the same time), and 24 snaps that start together
+        var source = TestCameras.TwoCameraStreamingSource();
+        using var barrier = new Barrier(2);
+        var overlaps = new System.Collections.Concurrent.ConcurrentBag<bool>();
+        source.OpeningHook = _ => overlaps.Add(barrier.SignalAndWait(Patience));
+        await using var daemon = TestDaemon.Start(source);
         using var folder = new TempDirectory();
         using var start = new ManualResetEventSlim(false);
         var snaps = Enumerable.Range(0, 24)
@@ -266,10 +300,12 @@ public class DaemonSubsystemTests
         start.Set();
         var results = await Task.WhenAll(snaps).WaitAsync(Patience, TestContext.Current.CancellationToken);
 
-        // Assert: every snap produced a 32x24 picture, and each camera was opened once
+        // Assert: every snap produced a 32x24 picture, each camera was opened once, and the two opens overlapped
         Assert.All(results, result => Assert.Equal((32, 24), (result.Width, result.Height)));
         Assert.Equal(24, Directory.GetFiles(folder.Path).Length);
         Assert.Equal(2, daemon.Source.Devices.Count);
+        Assert.Equal(2, overlaps.Count);
+        Assert.All(overlaps, overlapped => Assert.True(overlapped));
     }
 
     /// <summary>

@@ -30,9 +30,10 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///         that a program or an agent can choose one. <see cref="CameraEnumerator"/> returns every camera in a
 ///         deterministic order, each as a <see cref="CameraInfo"/> with its <see cref="CameraFormat"/> list. The
 ///         position of a camera in that list is its index, and the index, the <see cref="CameraInfo.Id"/>, or the
-///         <see cref="CameraInfo.Name"/> is what the <c>Capture</c> namespace accepts to open the camera. Nothing in
-///         this namespace opens or holds a camera, so enumerating is cheap and can be repeated whenever cameras may
-///         have been attached or removed.
+///         <see cref="CameraInfo.Name"/> is what the <c>Capture</c> namespace accepts to open the camera.
+///         Enumerating never opens or holds a camera, so it is cheap and can be repeated whenever cameras may have
+///         been attached or removed. Opening is a separate step: <see cref="ICameraSource.Open"/> returns a handle
+///         that streams until it is disposed, which the <c>Capture</c> namespace manages for you.
 ///     </para>
 ///     <para>
 ///         <b>The extension seam.</b> <see cref="ICameraSource"/> and <see cref="EncodedFrame"/> are the supported
@@ -45,7 +46,8 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///         <b>Thread safety and disposal.</b> The descriptions (<see cref="CameraInfo"/>, <see cref="CameraFormat"/>,
 ///         and <see cref="EncodedFrame"/>) are immutable values and may be shared freely. A
 ///         <see cref="CameraEnumerator"/> keeps no state besides its source, so it is as thread-safe as the source.
-///         There is nothing to dispose in this namespace.
+///         The only thing to dispose is the handle that <see cref="ICameraSource.Open"/> returns; the descriptions
+///         and the enumerator need no disposal.
 ///     </para>
 /// </remarks>
 /// <example>

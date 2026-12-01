@@ -107,7 +107,8 @@ internal static class TestCameras
 
     /// <summary>
     ///     Creates a fake source with one camera that streams a deterministic gradient picture of a given size by
-    ///     itself, so that the pixels of every region differ from each other.
+    ///     itself, so that the pixels of every region differ from each other (the colors never repeat, see
+    ///     <see cref="SyntheticFrames.PositionGradient"/>).
     /// </summary>
     /// <param name="width">The width of the frames in pixels.</param>
     /// <param name="height">The height of the frames in pixels.</param>
@@ -120,7 +121,7 @@ internal static class TestCameras
             "Gradient Camera",
             "Fake",
             [new CameraFormat(width, height, "JPEG", 30)]);
-        var jpeg = SyntheticFrames.ToJpeg(SyntheticFrames.Gradient(width, height));
+        var jpeg = SyntheticFrames.ToJpeg(SyntheticFrames.PositionGradient(width, height));
         return new FakeCameraSource([camera])
         {
             FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)

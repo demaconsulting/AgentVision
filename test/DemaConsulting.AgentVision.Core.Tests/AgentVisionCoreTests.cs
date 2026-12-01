@@ -506,6 +506,36 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a captured frame can be selected by fractions of the frame, saved as a BMP file, and that a file
+    ///     name with an unsupported extension is refused.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension()
+    {
+        // Arrange: a captured 64x48 frame and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var options = new ImageOutputOptions { Region = ImageRegion.FromFractions(0.25, 0.5, 0.5, 0.5) };
+
+        // Act: select the area at 25% across, 50% down, half the width and half the height, and save it as BMP; then
+        // try another extension
+        using var image = session.Snapshot().ToImage();
+        using var rendered = options.Apply(image);
+        rendered.Image.Save(folder.File("part.bmp"));
+        var refused = Assert.Throws<ArgumentException>(() => rendered.Image.Save(folder.File("part.tiff")));
+
+        // Assert: the region is the fraction of the frame in pixels, the BMP file reads back with its size, and nothing
+        // was written for the other extension
+        Assert.Equal(new CropRectangle(16, 24, 32, 24), rendered.Region);
+        using var reloaded = CameraImage.Decode(File.ReadAllBytes(folder.File("part.bmp")));
+        Assert.Equal((32, 24), (reloaded.Width, reloaded.Height));
+        Assert.Contains(".tiff", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(folder.File("part.tiff")));
+    }
+
+    /// <summary>
     ///     Test that one call opens a camera, saves one cropped picture, and closes the camera, with the
     ///     real image libraries on every platform.
     /// </summary>
@@ -672,6 +702,66 @@ public class AgentVisionCoreTests
         Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
         Assert.Contains("\"processId\":" + Environment.ProcessId, ping, StringComparison.Ordinal);
         Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test the operations that the daemon offers its clients, end to end: open a camera, list the open cameras, snap
+    ///     it, close it, and open and close all of them again.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork()
+    {
+        // Arrange: a daemon over two cameras and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.TwoCameraStreamingSource());
+        using var folder = new TempDirectory();
+
+        // Act: open one camera, list, snap it, close it, then open both and close all
+        var opened = daemon.Client.Open("Alpha", TestCameras.QuickOptions());
+        var listed = daemon.Client.GetStatus();
+        var snapped = daemon.Client.Snap(new SnapRequest("Alpha", folder.File("alpha.png")));
+        var closedOne = daemon.Client.Close("Alpha");
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        daemon.Client.Open("1", TestCameras.QuickOptions());
+        var closedAll = daemon.Client.CloseAll();
+        var listedAfter = daemon.Client.GetStatus();
+
+        // Assert: each operation reported what it did, and the pictures and the devices agree
+        Assert.False(opened.AlreadyOpen);
+        Assert.Equal("Fake:a", Assert.Single(listed.Cameras).Camera.Id);
+        Assert.Equal("Fake:a", snapped.Camera.Id);
+        Assert.False(snapped.OpenedNow);
+        Assert.True(File.Exists(folder.File("alpha.png")));
+        Assert.Equal("Fake:a", Assert.Single(closedOne.Closed).Id);
+        Assert.Equal(2, closedAll.Closed.Count);
+        Assert.Empty(listedAfter.Cameras);
+        Assert.All(daemon.Source.Devices, device => Assert.True(device.IsDisposed));
+    }
+
+    /// <summary>
+    ///     Test the wire protocol across versions: a daemon is recognized by a client of another version that sends ping,
+    ///     and is stopped by its shutdown, which closes the cameras and frees the endpoint.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon()
+    {
+        // Arrange: a daemon with an open camera
+        await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: hand-written lines of another protocol version: ping, a command that needs the version, and shutdown
+        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"ping\"}");
+        var status = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"status\"}");
+        var shutdown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"shutdown\"}");
+        var outcome = await daemon.WaitForStopAsync();
+
+        // Assert: ping answers as the daemon with its own version, status is refused, and shutdown stops the daemon
+        // after it closed the camera and released the endpoint
+        Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", status, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":true,\"close\":{", shutdown, StringComparison.Ordinal);
+        Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+        Assert.True(daemon.Source.LastDevice.IsDisposed);
+        Assert.False(daemon.Endpoint.IsDaemonLockHeld());
     }
 
     /// <summary>

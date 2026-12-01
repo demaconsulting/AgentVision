@@ -545,6 +545,38 @@ public class ImageOutputTests
     }
 
     /// <summary>
+    ///     Test that the grid is drawn last: the picture is the cropped, scaled picture with the grid drawn on it at its
+    ///     final size, pixel for pixel, which a grid drawn before the scale could not give.
+    /// </summary>
+    [Fact]
+    public void ImageOutputOptions_Apply_GridWithRegionAndScale_DrawsGridOnTheScaledPicture()
+    {
+        // Arrange: a 640x480 frame whose colors differ by position, the cells C3:F5 (160,160,320,240), scaled to 160x120
+        using var source = CameraImage.Decode(SyntheticFrames.ToPng(SyntheticFrames.PositionGradient(640, 480)));
+        var options = new ImageOutputOptions
+        {
+            Region = ImageRegion.FromCells("C3:F5"),
+            Scale = ImageScale.FromMaxSize(160),
+            ShowGrid = true
+        };
+        var region = new CropRectangle(160, 160, 320, 240);
+
+        // Act: apply the options, and do the three steps by hand in the documented order
+        using var rendered = options.Apply(source);
+        using var cropped = source.Crop(region);
+        using var scaled = cropped.Scale(160, 120);
+        using var expected = scaled.DrawGrid(ImageGrid.Default, region, 640, 480);
+        using var renderedPixels = ImagePixels.Read(rendered.Image);
+        using var expectedPixels = ImagePixels.Read(expected);
+
+        // Assert: the same picture, with the grid in it
+        Assert.Equal((160, 120), (rendered.Image.Width, rendered.Image.Height));
+        Assert.Empty(ImagePixels.Differences(expectedPixels, renderedPixels));
+        using var plainScaled = ImagePixels.Read(scaled);
+        Assert.NotEmpty(ImagePixels.Differences(plainScaled, renderedPixels));
+    }
+
+    /// <summary>
     ///     Test that a cell outside the grid is found by the validation, before any frame exists.
     /// </summary>
     [Fact]
