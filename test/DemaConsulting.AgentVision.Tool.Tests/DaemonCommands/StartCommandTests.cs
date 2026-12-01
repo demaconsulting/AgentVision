@@ -1,5 +1,6 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.DaemonCommands;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;

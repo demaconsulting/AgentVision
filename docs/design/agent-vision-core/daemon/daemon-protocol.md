@@ -25,8 +25,10 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 - **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind` and
   maps an unknown text to `Internal`.
 - **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
-  `Io`, `Image`, `ProtocolVersion`, `Internal`.
-- **Payload records**: `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
+  `Io`, `Image`, `ProtocolVersion`, `Internal`. It lives in `DaemonResults.cs` in the child namespace
+  `DemaConsulting.AgentVision.Core.Daemon.Protocol`.
+- **Payload records** (in `DaemonResults.cs`, namespace `DemaConsulting.AgentVision.Core.Daemon.Protocol`):
+  `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
   `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries the saved size, `SourceWidth` and
   `SourceHeight` of the full frame, the `Region` of the frame that the picture shows in full-frame pixels, and
   `RequestedFormat`, the format that the capture options of the snap would have selected, only when it differs from the

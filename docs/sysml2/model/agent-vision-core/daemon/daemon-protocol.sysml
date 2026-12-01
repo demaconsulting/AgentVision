@@ -8,6 +8,7 @@ package AgentVisionCore_DaemonProtocol {
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.AgentVision.Core/Daemon/DaemonProtocol.cs",
+                "src/DemaConsulting.AgentVision.Core/Daemon/DaemonResults.cs",
                 "src/DemaConsulting.AgentVision.Core/Daemon/DaemonException.cs"
             );
             testFiles = ("test/DemaConsulting.AgentVision.Core.Tests/Daemon/DaemonProtocolTests.cs");

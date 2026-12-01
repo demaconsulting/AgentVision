@@ -23,6 +23,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Tool.Cli;
 
 namespace DemaConsulting.AgentVision.Tool.DaemonCommands;

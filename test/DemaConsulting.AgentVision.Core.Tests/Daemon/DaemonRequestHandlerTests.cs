@@ -21,6 +21,7 @@
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 using DemaConsulting.CanvasNet.Codecs;

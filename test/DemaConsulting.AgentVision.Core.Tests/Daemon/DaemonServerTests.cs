@@ -22,6 +22,7 @@ using System.Collections.Concurrent;
 using System.IO.Pipes;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Daemon;

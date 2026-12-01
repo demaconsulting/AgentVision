@@ -21,6 +21,7 @@
 using System.Collections.Concurrent;
 using System.IO.Pipes;
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 
 namespace DemaConsulting.AgentVision.Core.Daemon;
 
