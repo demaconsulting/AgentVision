@@ -102,7 +102,7 @@ public sealed class CameraFrame
     ///         The age is the current time minus <see cref="CapturedAt"/>, where <see cref="CapturedAt"/> is the moment
     ///         at which the frame handler of this process received the frame. It is not fixed when the frame is created,
     ///         so it keeps growing for as long as the caller holds the frame: the time that the caller spends decoding
-    ///         (<see cref="ToImage"/>: about 350 ms at 1080p and 1.1 seconds at 4K), saving, or waiting is part of the
+    ///         (<see cref="ToImage"/>: roughly 0.1 to 0.4 seconds at 1080p and up to about a second at 4K), saving, or waiting is part of the
     ///         age. Read it right after <see cref="CameraSession.Snapshot"/> to judge whether the frame is fresh: then
     ///         it is at most about one camera frame period (see <see cref="Cameras.CameraFormat.FramesPerSecond"/>) plus
     ///         the time that the snapshot itself took.
@@ -138,8 +138,8 @@ public sealed class CameraFrame
     /// <returns>A new image owned by the caller, who must dispose it.</returns>
     /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
     /// <remarks>
-    ///     Decoding costs time that grows with the pixel count: measured on a laptop it takes about 160 ms for a
-    ///     720p JPEG, about 350 ms for 1080p, and about 1.1 seconds for 4K. It is done on demand and on the calling
+    ///     Decoding costs time that grows with the pixel count: it takes roughly 0.1 to 0.4 seconds for a
+    ///     1080p JPEG and up to about a second for 4K, depending on the machine and its load. It is done on demand and on the calling
     ///     thread, never in the camera's capture thread, and each call decodes again and returns an independent
     ///     image. The cost is paid after the snapshot, so the <see cref="Age"/> of the frame grows by the same time:
     ///     take the snapshot, read what is needed from the frame, then decode. A caller that needs pixels only at

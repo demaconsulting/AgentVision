@@ -414,8 +414,8 @@ detail.Save("detail.png");
 A frame is the bytes of a JPEG, PNG, or BMP file (a JPEG or PNG as the camera delivers it, every other pixel format
 converted to a BMP), so `CameraFrame.EncodedData` can be forwarded as it is. `CameraFrame.Age` is the time since the
 library received the frame, and it keeps growing while your code works on the frame: read it right after
-`Snapshot()` to judge freshness. Decoding with `ToImage()` takes about 160 ms for a 720p JPEG, 350 ms for 1080p, and
-1.1 seconds for 4K, measured on a laptop.
+`Snapshot()` to judge freshness. Decoding with `ToImage()` takes roughly 0.1 to 0.4 seconds
+for a 1080p JPEG and up to about a second for 4K, depending on the machine and its load.
 
 For one picture with one call, `new CameraSnapper().Snap(new SnapRequest("0", "picture.jpg"))` opens the camera, saves a
 frame, and closes the camera again, also when something fails. The `Output` property of the request chooses what happens

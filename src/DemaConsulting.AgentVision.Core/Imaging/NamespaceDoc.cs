@@ -56,8 +56,8 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 ///         <see cref="CropRectangle"/> are immutable and may be shared between threads.
 ///     </para>
 ///     <para>
-///         <b>Cost.</b> Decoding grows with the pixel count: about 160 ms for a 720p JPEG, 350 ms for 1080p, and 1.1
-///         seconds for 4K, measured on a laptop. Decode once and apply as many output options as needed to the
+///         <b>Cost.</b> Decoding grows with the pixel count: roughly 0.1 to 0.4 seconds for a 1080p JPEG and up to
+///         about a second for 4K, depending on the machine and its load. Decode once and apply as many output options as needed to the
 ///         decoded image.
 ///     </para>
 /// </remarks>

@@ -105,6 +105,7 @@ public sealed class DaemonClient
     ///     version has to be stopped and started again.
     /// </remarks>
     public const int ProtocolVersion = DaemonProtocol.ProtocolVersion;
+
     /// <summary>
     ///     The pipe options of the client: asynchronous I/O, and only a server of the current user is accepted. The
     ///     server uses the same restriction, which is checked on both ends.

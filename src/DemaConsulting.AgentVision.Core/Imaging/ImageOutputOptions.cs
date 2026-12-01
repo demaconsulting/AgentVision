@@ -50,6 +50,7 @@ public sealed record ImageOutputOptions
     {
         // The defaults are set on the properties.
     }
+
     /// <summary>
     ///     Gets the options that change nothing: the whole frame, unscaled, without a grid.
     /// </summary>
