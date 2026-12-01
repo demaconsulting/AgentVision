@@ -113,7 +113,8 @@ is written anywhere is the picture file that a caller asks to be saved. See *Cam
 
 *Daemon.* A host process creates a `DaemonServer` over an `ICameraSource`; the server takes the lock file, listens on
 the per-user pipe, and serves each client on its own task. A client sends one JSON line (`open`, `snap`, ...); the
-handler asks the registry for the open camera (opening it once), takes its newest frame, decodes, crops, and saves it
+handler asks the registry for the open camera (opening it once), takes its newest frame, decodes it, applies the output
+options (region, scale, grid), and saves it
 with the steps of `CameraSnapper`, and answers with one JSON line. The daemon holds the frames of its open cameras in
 memory, and writes the picture files that clients ask for and (through its host) a log file; a `shutdown` request or a
 cancellation closes every camera and releases the lock. See *Daemon Design*.

@@ -238,7 +238,11 @@ public class ProgramTests
             // Assert: the command and each of its options are listed
             var output = outWriter.ToString();
             Assert.Contains("snap", output);
-            foreach (var option in new[] { "--camera", "--output", "--crop", "--capture-width", "--capture-height", "--fps", "--warmup" })
+            foreach (var option in new[]
+                     {
+                         "--camera", "--output", "--crop", "--region", "--cell", "--max-size", "--scale", "--grid",
+                         "--grid-size", "--capture-width", "--capture-height", "--fps", "--warmup"
+                     })
             {
                 Assert.Contains(option, output);
             }

@@ -199,9 +199,9 @@ sections:
 
       - id: AgentVisionTool-System-Snap
         title: >-
-          The tool shall save one picture of the chosen camera, cropped when requested, to the output file and
-          report it, with exit code 0, when run with the `snap` command, and shall write a clear message to the
-          error channel and exit with a non-zero code when the camera cannot be used.
+          The tool shall save one picture of the chosen camera, with the requested region, scale, and grid, to the
+          output file and report it, with exit code 0, when run with the `snap` command, and shall write a clear
+          message to the error channel and exit with a non-zero code when the camera cannot be used.
         tags: [system]
         justification: |
           An AI agent or a script needs one command that takes a picture: it opens the camera, waits for the
@@ -221,25 +221,49 @@ sections:
 
       - id: AgentVisionTool-System-SnapOptions
         title: >-
-          The tool shall let the `snap` command choose the crop, the capture size, the capture frame rate, and the
-          warm-up with the `--crop`, `--capture-width`, `--capture-height`, `--fps`, and `--warmup` options, shall not
-          accept the former `--width` and `--height` options, and shall reject missing required options and invalid
-          values with an error message and a non-zero exit code.
+          The tool shall let the `snap` command choose the region (`--crop`, `--region`, or `--cell`), the scale
+          (`--max-size` or `--scale`), the labeled grid (`--grid` and `--grid-size`), the capture size, the capture
+          frame rate, and the warm-up (`--capture-width`, `--capture-height`, `--fps`, and `--warmup`), shall refuse
+          two ways to name the region, two scales, and a grid size without a grid or a cell, shall not accept the
+          former `--width` and `--height` options, and shall reject missing required options and invalid values with
+          an error message and a non-zero exit code.
         tags: [system]
         justification: |
-          The defaults suit a typical webcam, but an agent often needs a region of the picture, a particular
-          capture format (for example a smaller one when several cameras share a USB hub), or a longer warm-up for a
-          camera that settles slowly. The capture options carry the word "capture" because they decide how the camera
-          is opened and not the size of the saved picture. A wrong option must fail at once with a message that
-          names it, before a camera is switched on.
+          The defaults suit a typical webcam, but an agent often needs a small first look at the whole frame with a
+          grid and then a closer look at some of its cells, a particular capture format (for example a smaller one
+          when several cameras share a USB hub), or a longer warm-up for a camera that settles slowly. A picture has
+          one region and one scale, so asking for two is a mistake that must be said. The capture options carry the
+          word "capture" because they decide how the camera is opened and not the size of the saved picture. A wrong
+          option must fail at once with a message that names it, before a camera is switched on.
         children:
           - AgentVisionTool-Context-Snap
           - AgentVisionTool-Context-SnapValidation
+          - AgentVisionTool-Context-SnapOutputValidation
         tests:
           - AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero
+          - AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero
           - AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero
           - AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero
           - AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup
+
+      - id: AgentVisionTool-System-SnapResultLine
+        title: >-
+          The tool shall report a saved picture with one line that names the file as typed, the size of the picture,
+          the camera, the size of the full frame, and the region of the frame that the picture shows in full-frame
+          pixels in the syntax of `--crop`, and shall print the same line, and save the same picture, whether the
+          daemon or the tool itself took it.
+        tags: [system]
+        justification: |
+          An agent that looks at a small picture with a grid and then asks for some of its cells needs to know what
+          it got: how large the picture is, how large the frame was, and which part of the frame it shows. The region
+          is written the way `--crop` takes it, so that the same part can be asked for again without the grid and
+          without any arithmetic. The line, and the picture, must not depend on the route the picture took, or an
+          agent would have to know whether a daemon runs.
+        children:
+          - AgentVisionTool-SnapCommand-ResultLine
+          - AgentVisionTool-SnapCommand-SameOutput
+        tests:
+          - AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus
 
       - id: AgentVisionTool-System-CaptureFormatWarning
         title: >-

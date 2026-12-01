@@ -92,3 +92,9 @@ scenario is tested by `ImageOutputOptions_Apply_GridWithRegionAndScale_KeepsOutp
 than cells is rejected with the frame and the grid in the message; a missing or disposed frame is rejected; disposing
 the result disposes the picture and a second disposal does nothing. Each scenario is tested by the test of the same
 name.
+
+**ImageRegion_TryGet_EachKind_ReportsOnlyItsOwnRepresentation** and
+**ImageScale_TryGet_EachKind_ReportsOnlyItsOwnRepresentation**: A region made from pixels, from fractions, and from
+cells (typed `d4:c3`) reports exactly that representation, with the values it was made from (cells normalized to
+`C3:D4`), and refuses the other two; a maximum-size scale and a factor scale do the same. The daemon client relies on
+this to send a region and a scale the way they were named. Each scenario is tested by the test of the same name.

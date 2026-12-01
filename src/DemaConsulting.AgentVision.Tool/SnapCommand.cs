@@ -23,6 +23,7 @@ using System.Text;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
+using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Tool.Cli;
 
 namespace DemaConsulting.AgentVision.Tool;
@@ -115,8 +116,14 @@ internal static class SnapCommand
             {
                 var absolute = request with { OutputPath = Path.GetFullPath(request.OutputPath) };
                 var daemonResult = new DaemonClient(endpoint).Snap(absolute);
-                context.WriteLine(
-                    $"Saved {request.OutputPath} ({daemonResult.Width}x{daemonResult.Height}) from {daemonResult.Camera.Name}");
+                context.WriteLine(DescribeSaved(
+                    request.OutputPath,
+                    daemonResult.Width,
+                    daemonResult.Height,
+                    daemonResult.Camera.Name,
+                    daemonResult.SourceWidth,
+                    daemonResult.SourceHeight,
+                    daemonResult.Region));
 
                 // The camera was hot in another format than the request names: the picture is taken, but say so
                 if (daemonResult.RequestedFormat is { } wanted)
@@ -128,8 +135,14 @@ internal static class SnapCommand
             }
 
             var result = snapper.Snap(request);
-            context.WriteLine(
-                $"Saved {result.OutputPath} ({result.Width}x{result.Height}) from {result.Camera.Name}");
+            context.WriteLine(DescribeSaved(
+                result.OutputPath,
+                result.Width,
+                result.Height,
+                result.Camera.Name,
+                result.SourceWidth,
+                result.SourceHeight,
+                result.Region));
         }
         catch (Exception ex) when (ex is CameraException
                                        or DaemonException
@@ -141,6 +154,32 @@ internal static class SnapCommand
             context.WriteError($"Error: {WithOpenHint(context, ex, Describe(ex))}");
         }
     }
+
+    /// <summary>
+    ///     Writes the one result line of a snap, which is the same for both routes.
+    /// </summary>
+    /// <param name="path">The output path as the user typed it.</param>
+    /// <param name="width">The width of the saved picture in pixels.</param>
+    /// <param name="height">The height of the saved picture in pixels.</param>
+    /// <param name="camera">The name of the camera.</param>
+    /// <param name="sourceWidth">The width of the full frame in pixels.</param>
+    /// <param name="sourceHeight">The height of the full frame in pixels.</param>
+    /// <param name="region">The region of the full frame that the picture shows, in full-frame pixels.</param>
+    /// <returns>
+    ///     For example <c>Saved f.png (640x360) from Webcam; frame 1920x1080, region 0,0,1920,1080</c>. The region is
+    ///     written the way <c>--crop</c> takes it, so that it can be fed back to reproduce the picture.
+    /// </returns>
+    private static string DescribeSaved(
+        string path,
+        int width,
+        int height,
+        string camera,
+        int sourceWidth,
+        int sourceHeight,
+        CropRectangle region) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"Saved {path} ({width}x{height}) from {camera}; frame {sourceWidth}x{sourceHeight}, region {region}");
 
     /// <summary>
     ///     Appends the hint about the capture format to the message of a failure to open a camera.
@@ -237,7 +276,7 @@ internal static class SnapCommand
         var output = context.OutputFile
                      ?? throw new InvalidOperationException("The 'snap' command requires --output <file>");
 
-        return new SnapRequest(camera, output) { Crop = context.Crop, Options = BuildOpenOptions(context) };
+        return new SnapRequest(camera, output) { Output = context.Output, Options = BuildOpenOptions(context) };
     }
 
     /// <summary>

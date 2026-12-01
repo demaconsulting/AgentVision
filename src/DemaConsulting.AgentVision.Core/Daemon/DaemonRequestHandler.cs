@@ -21,6 +21,7 @@
 using System.Globalization;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Daemon;
 
@@ -37,7 +38,7 @@ namespace DemaConsulting.AgentVision.Core.Daemon;
 ///         request can never stop the daemon.
 ///     </para>
 ///     <para>
-///         A snap uses the same validation, crop check, and decode/crop/save steps as <see cref="CameraSnapper"/>
+///         A snap uses the same validation, pixel crop check, and decode/apply/save steps as <see cref="CameraSnapper"/>
 ///         (they are shared members of that unit), so a picture taken through the daemon is identical to one taken
 ///         in-process: the only difference is that the camera is already open.
 ///     </para>
@@ -227,7 +228,7 @@ internal sealed class DaemonRequestHandler
     /// <summary>
     ///     Answers <c>snap</c>: saves one picture of a camera that is open, opening it first when it is not.
     /// </summary>
-    /// <param name="request">The request with the camera, the absolute output path, the crop, and the options.</param>
+    /// <param name="request">The request with the camera, the absolute output path, the output options, and the capture options.</param>
     /// <returns>The response with the file, its size, and the camera.</returns>
     /// <remarks>
     ///     Everything that can be checked without a camera is checked first, with the rules of
@@ -250,28 +251,88 @@ internal sealed class DaemonRequestHandler
         }
 
         var options = BuildOptions(request);
-        var snapRequest = new SnapRequest(selector, output) { Crop = request.Crop, Options = options };
+        var snapRequest = new SnapRequest(selector, output) { Output = BuildOutput(request), Options = options };
         CameraSnapper.ValidateRequest(snapRequest);
 
-        // Step 2: the camera, hot or opened now, and the crop against the format that it really streams in
+        // Step 2: the camera, hot or opened now, and a pixel crop against the format that it really streams in
         var opened = _registry.GetOrOpen(selector, options);
         CameraSnapper.CheckCropFitsFormat(snapRequest, opened.Session.Camera, opened.Session.Format);
 
         // Step 3: the frame, with one fresh start for a camera that was lost while it was hot
         var frame = TakeFrame(selector, options, ref opened);
 
-        // Step 4: decode, crop, and save, with the very steps of the one-shot snapshot
-        var (width, height) = CameraSnapper.SaveFrame(frame, request.Crop, output);
+        // Step 4: decode, apply the output options, and save, with the very steps of the one-shot snapshot
+        var saved = CameraSnapper.SaveFrame(frame, snapRequest.Output, output);
         return new DaemonResponse
         {
             Ok = true,
             Snap = new DaemonSnapResult(
                 output,
-                width,
-                height,
+                saved.Width,
+                saved.Height,
+                saved.SourceWidth,
+                saved.SourceHeight,
+                saved.Region,
                 Summarize(opened.Session.Camera, opened.Session.Format, opened.Index),
                 !opened.AlreadyOpen,
                 FindFormatConflict(options, opened))
+        };
+    }
+
+    /// <summary>
+    ///     Builds the output options of a snap request with the factories of the library.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The options; not yet validated against a grid.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when two ways to name the region, or two scales, are given, or a value is not valid; the message is
+    ///     the one that the library gives to an in-process caller, so both routes report a mistake the same way.
+    /// </exception>
+    private static ImageOutputOptions BuildOutput(DaemonRequest request)
+    {
+        // Step 1: at most one way to name the region, and at most one way to scale
+        var regions = new[] { request.Crop != null, request.Region != null, request.Cells != null }.Count(given => given);
+        if (regions > 1)
+        {
+            throw new ArgumentException("Give only one of 'crop', 'region', and 'cells'.");
+        }
+
+        if (request.MaxSize != null && request.Scale != null)
+        {
+            throw new ArgumentException("Give either 'maxSize' or 'scale', not both.");
+        }
+
+        // Step 2: the same factories that an in-process caller uses, so that a bad value has the same message
+        ImageRegion? region = null;
+        if (request.Crop is { } crop)
+        {
+            region = ImageRegion.FromPixels(crop);
+        }
+        else if (request.Region is { } fractions)
+        {
+            region = ImageRegion.FromFractions(fractions.X, fractions.Y, fractions.Width, fractions.Height);
+        }
+        else if (request.Cells != null)
+        {
+            region = ImageRegion.FromCells(request.Cells);
+        }
+
+        ImageScale? scale = null;
+        if (request.MaxSize is { } maxSize)
+        {
+            scale = ImageScale.FromMaxSize(maxSize);
+        }
+        else if (request.Scale is { } factor)
+        {
+            scale = ImageScale.FromFactor(factor);
+        }
+
+        return new ImageOutputOptions
+        {
+            Region = region,
+            Scale = scale,
+            Grid = request.GridSize != null ? ImageGrid.Parse(request.GridSize) : ImageGrid.Default,
+            ShowGrid = request.Grid == true
         };
     }
 

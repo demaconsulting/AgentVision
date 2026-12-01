@@ -21,6 +21,7 @@
 using System.Globalization;
 using System.IO.Pipes;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Daemon;
 
@@ -238,15 +239,16 @@ public sealed class DaemonClient
                 nameof(request));
         }
 
-        var daemonRequest = WithOptions(
-            new DaemonRequest
-            {
-                Command = DaemonProtocol.SnapCommand,
-                Camera = request.Camera,
-                Output = request.OutputPath,
-                Crop = request.Crop
-            },
-            request.Options);
+        var daemonRequest = WithOutput(
+            WithOptions(
+                new DaemonRequest
+                {
+                    Command = DaemonProtocol.SnapCommand,
+                    Camera = request.Camera,
+                    Output = request.OutputPath
+                },
+                request.Options),
+            request.Output);
         var response = Send(daemonRequest, _options.LongResponseTimeout);
         return response.Snap ?? throw MissingPayload(DaemonProtocol.SnapCommand);
     }
@@ -294,6 +296,63 @@ public sealed class DaemonClient
             FramesPerSecond = options.FramesPerSecond,
             WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Round(options.WarmUp.TotalMilliseconds))
         };
+    }
+
+    /// <summary>
+    ///     Adds the output options of a snap to a request.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="output">The output options: region, scale, and grid.</param>
+    /// <returns>
+    ///     The request with the region as <c>crop</c>, <c>region</c>, or <c>cells</c> (whichever way it was named), the
+    ///     scale as <c>maxSize</c> or <c>scale</c>, and the grid as <c>grid</c> and, when it is not the default,
+    ///     <c>gridSize</c>.
+    /// </returns>
+    /// <remarks>
+    ///     The grid size is sent whenever it differs from the default, so that the daemon names cells with the grid
+    ///     that the caller chose. The
+    ///     values are validated by the daemon with the same factories, which reports an invalid one as a failed
+    ///     request.
+    /// </remarks>
+    private static DaemonRequest WithOutput(DaemonRequest request, ImageOutputOptions output)
+    {
+        var result = request with
+        {
+            Grid = output.ShowGrid ? true : null,
+            GridSize = output.Grid == ImageGrid.Default ? null : output.Grid.ToString()
+        };
+        if (output.Region is { } region)
+        {
+            if (region.TryGetPixels(out var pixels))
+            {
+                result = result with { Crop = pixels };
+            }
+            else if (region.TryGetFractions(out var fractions))
+            {
+                result = result with
+                {
+                    Region = new DaemonFractionRegion(fractions.X, fractions.Y, fractions.Width, fractions.Height)
+                };
+            }
+            else if (region.TryGetCells(out var cells))
+            {
+                result = result with { Cells = cells.ToString() };
+            }
+        }
+
+        if (output.Scale is { } scale)
+        {
+            if (scale.TryGetMaxSize(out var maxSize))
+            {
+                result = result with { MaxSize = maxSize };
+            }
+            else if (scale.TryGetFactor(out var factor))
+            {
+                result = result with { Scale = factor };
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

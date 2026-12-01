@@ -12,18 +12,36 @@ sections:
         requirements:
           - id: AgentVisionTool-SnapCommand-Snap
             title: >-
-              The SnapCommand class shall save one picture of the chosen camera to the output file, with the crop,
-              capture size, capture frame rate, and warm-up that were requested, and report the saved file, its size,
-              and the camera.
+              The SnapCommand class shall save one picture of the chosen camera to the output file, with the region,
+              scale, grid, capture size, capture frame rate, and warm-up that were requested, and report the saved
+              file, its size, and the camera.
             justification: |
               This is the purpose of the command. The options must reach the library unchanged and the options
               that were not given must keep the library defaults, so that the picture is the one that was asked
-              for. The reported size is the size of the saved file, after cropping, and tells an agent what it
+              for. The reported size is the size of the saved file, after region and scale, and tells an agent what it
               will read.
             tests:
               - SnapCommand_Run_FakeCamera_SavesFileAndReportsIt
               - SnapCommand_Run_CameraByName_SavesFileAndClosesCamera
               - SnapCommand_Run_WithCropAndFormat_PassesOptions
+              - SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion
+              - SnapCommand_Run_CellOutsideGrid_WritesErrorBeforeCameraIsTouched
+
+          - id: AgentVisionTool-SnapCommand-ResultLine
+            title: >-
+              The SnapCommand class shall print one result line of the form `Saved <path> (<width>x<height>) from
+              <camera>; frame <width>x<height>, region <x>,<y>,<width>,<height>`, with the size of the saved picture,
+              the size of the full frame, and the region of the frame that the picture shows in full-frame pixels in
+              the syntax of `--crop`.
+            justification: |
+              The agent that took a small picture of the whole frame with a grid asks for cells next, and must know
+              what the picture shows without calculating it. Written as `--crop` takes it, the region reproduces the
+              same part of the frame without a grid, and it is the same for a region that was named as pixels,
+              fractions, or cells.
+            tests:
+              - SnapCommand_Run_FakeCamera_SavesFileAndReportsIt
+              - SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion
+              - SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath
 
           - id: AgentVisionTool-SnapCommand-CaptureConflict
             title: >-
@@ -116,13 +134,15 @@ sections:
 
           - id: AgentVisionTool-SnapCommand-SameOutput
             title: >-
-              The SnapCommand class shall print the same result line, built from the path as typed, whether the picture
-              came from the daemon or from its own snapper.
+              The SnapCommand class shall print the same result line, built from the path as typed, and save the same
+              picture, whether the picture came from the daemon or from its own snapper.
             justification: |
               An agent must not need to know which way the picture was taken. The same line means that scripts and
-              parsers work in both modes.
+              parsers work in both modes, and the same picture means that a glance taken through the daemon and a
+              focus taken in this process agree.
             tests:
               - SnapCommand_Run_DaemonOrInProcess_PrintsTheSameLine
+              - SnapCommand_Run_OutputOptionsDaemonOrInProcess_PrintsTheSameLineAndSavesTheSameBytes
               - SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath
 
           - id: AgentVisionTool-SnapCommand-DaemonErrors

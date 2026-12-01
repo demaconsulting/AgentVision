@@ -44,8 +44,8 @@ internal sealed class HelpCommand
     /// </summary>
     internal static readonly string[] RootCardIds =
     [
-        "getting-started", "command-line", "cameras", "snap", "daemon", "start", "stop", "status", "open", "close",
-        "self-validation"
+        "getting-started", "command-line", "cameras", "snap", "snap-output", "daemon", "start", "stop", "status",
+        "open", "close", "self-validation"
     ];
 
     /// <summary>

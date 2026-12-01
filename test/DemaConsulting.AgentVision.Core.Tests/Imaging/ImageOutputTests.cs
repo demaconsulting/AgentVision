@@ -620,4 +620,53 @@ public class ImageOutputTests
         Assert.Null(exception);
         Assert.Throws<ObjectDisposedException>(() => rendered.Image.Save(new MemoryStream(), ImageFileFormat.Png));
     }
+
+    /// <summary>
+    ///     Test that a region reports the representation it was made from, and only that one, so that the daemon
+    ///     client can send a region the way it was named.
+    /// </summary>
+    [Fact]
+    public void ImageRegion_TryGet_EachKind_ReportsOnlyItsOwnRepresentation()
+    {
+        // Arrange: one region of each kind
+        var pixels = ImageRegion.FromPixels(new CropRectangle(1, 2, 3, 4));
+        var fractions = ImageRegion.FromFractions(0.25, 0.5, 0.5, 0.5);
+        var cells = ImageRegion.FromCells("d4:c3");
+
+        // Act / Assert: each kind answers for itself and refuses the others
+        Assert.True(pixels.TryGetPixels(out var area));
+        Assert.Equal(new CropRectangle(1, 2, 3, 4), area);
+        Assert.False(pixels.TryGetFractions(out _));
+        Assert.False(pixels.TryGetCells(out _));
+
+        Assert.True(fractions.TryGetFractions(out var parts));
+        Assert.Equal((0.25, 0.5, 0.5, 0.5), parts);
+        Assert.False(fractions.TryGetPixels(out _));
+        Assert.False(fractions.TryGetCells(out _));
+
+        Assert.True(cells.TryGetCells(out var range));
+        Assert.Equal("C3:D4", range.ToString());
+        Assert.False(cells.TryGetPixels(out _));
+        Assert.False(cells.TryGetFractions(out _));
+    }
+
+    /// <summary>
+    ///     Test that a scale reports the representation it was made from, and only that one.
+    /// </summary>
+    [Fact]
+    public void ImageScale_TryGet_EachKind_ReportsOnlyItsOwnRepresentation()
+    {
+        // Arrange: one scale of each kind
+        var maxSize = ImageScale.FromMaxSize(640);
+        var factor = ImageScale.FromFactor(0.5);
+
+        // Act / Assert: each kind answers for itself and refuses the other
+        Assert.True(maxSize.TryGetMaxSize(out var pixels));
+        Assert.Equal(640, pixels);
+        Assert.False(maxSize.TryGetFactor(out _));
+
+        Assert.True(factor.TryGetFactor(out var value));
+        Assert.Equal(0.5, value);
+        Assert.False(factor.TryGetMaxSize(out _));
+    }
 }

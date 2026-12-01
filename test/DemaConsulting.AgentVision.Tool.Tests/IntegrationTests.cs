@@ -191,6 +191,40 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the snap command rejects output options that cannot be combined or are not valid, with the exit
+    ///     code of an error and a message that names the options, before any camera is looked up.
+    /// </summary>
+    /// <param name="options">The output options, separated by spaces.</param>
+    /// <param name="expected">The text that the message contains.</param>
+    [Theory]
+    [InlineData("--crop 0,0,10,10 --region 0,0,1,1", "--crop and --region cannot be used together")]
+    [InlineData("--crop 0,0,10,10 --cell C3", "--crop and --cell cannot be used together")]
+    [InlineData("--region 0,0,1,1 --cell C3", "--region and --cell cannot be used together")]
+    [InlineData("--max-size 640 --scale 0.5", "--max-size and --scale cannot be used together")]
+    [InlineData("--grid-size 4x3", "--grid-size requires --grid or --cell")]
+    [InlineData("--region 0,0,2,1", "--region requires four numbers")]
+    [InlineData("--cell 3C", "--cell requires one cell")]
+    [InlineData("--max-size 0", "--max-size requires an integer between 1 and 8192")]
+    [InlineData("--scale 1.5", "--scale requires a number above 0 and at most 1")]
+    [InlineData("--grid --grid-size 0x6", "--grid-size requires columns and rows as CxR")]
+    [InlineData("--cell I9", "does not exist in the 8x6 grid")]
+    public void AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero(string options, string expected)
+    {
+        // Arrange: (none — constructor initializes _dllPath)
+
+        // Act: run the snap command with the options; a camera that no machine has is never reached
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            [_dllPath, "snap", "--camera", "99", "--output", "frame.png", .. options.Split(' ')]);
+
+        // Assert: the error names the problem, and it is not the missing camera
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(expected, output);
+        Assert.DoesNotContain("not found", output);
+    }
+
+    /// <summary>
     ///     Test that the snap command rejects a missing output file.
     /// </summary>
     [Fact]
@@ -315,6 +349,52 @@ public class IntegrationTests
             Assert.StartsWith("Warning: ", second.Error);
             Assert.Contains("agentvision close --camera 0", second.Error);
             Assert.True(File.Exists(Path.Combine(folder, "second.png")));
+            Assert.Equal(1, daemon.Source.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test the glance-then-focus workflow of the tool: a small picture of the whole frame with the grid, then a
+    ///     picture of cells, each printing one line that names the picture, the frame, and the region in full-frame
+    ///     pixels, and the focus can be reproduced by a crop of that region. The daemon runs in this process over fake
+    ///     cameras, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus()
+    {
+        // Arrange: a daemon over a camera that delivers a 64x48 gradient, and a folder for the pictures
+        var camera = new CameraInfo("Fake:0", "Desk Camera", "Desk Camera (Fake)", "Fake", [new CameraFormat(64, 48, "JPEG", 30)]);
+        using var daemon = TestDaemon.Start(new FakeCameraSource([camera]));
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_glance_{Guid.NewGuid()}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var snapper = new CameraSnapper(new FakeCameraSource([camera]));
+            var glance = Path.Combine(folder, "glance.png");
+            var focus = Path.Combine(folder, "focus.png");
+            var again = Path.Combine(folder, "again.png");
+
+            // Act: glance at the whole frame with the grid, focus on cells C3 to D4, and crop the printed region
+            var first = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", glance, "--warmup", "0", "--max-size", "32", "--grid");
+            var second = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", focus, "--cell", "C3:D4", "--max-size", "800");
+            var third = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", again, "--crop", "16,16,16,16");
+
+            // Assert: the glance is half the frame, the focus is the 16x16 block at 16,16, and the crop gives the same picture
+            Assert.Equal($"Saved {glance} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48", first.Output.TrimEnd());
+            Assert.Equal($"Saved {focus} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", second.Output.TrimEnd());
+            Assert.Equal($"Saved {again} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", third.Output.TrimEnd());
+            Assert.All(new[] { first, second, third }, result => Assert.Equal(0, result.ExitCode));
+            Assert.Equal(File.ReadAllBytes(focus), File.ReadAllBytes(again));
             Assert.Equal(1, daemon.Source.OpenCount);
         }
         finally

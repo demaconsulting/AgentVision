@@ -37,11 +37,13 @@ sections:
               - AgentVisionCore-DaemonRequestHandler-Close
               - AgentVisionCore-DaemonRequestHandler-Snap
               - AgentVisionCore-DaemonRequestHandler-SameOutputAsCold
+              - AgentVisionCore-DaemonRequestHandler-SnapOutputOptions
               - AgentVisionCore-DaemonClient-Commands
               - AgentVisionCore-DaemonServer-DeviceCameras
             tests:
               - DaemonSubsystem_HostHotCameras_OpenOnceSnapMany_CameraOpenedOnce
               - DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize
+              - DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot
               - DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap
 
           - id: AgentVisionCore-Daemon-Protocol

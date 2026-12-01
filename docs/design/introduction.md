@@ -69,12 +69,14 @@ as SysML2 parts.
 
 ![Software Structure](SoftwareStructureView.svg)
 
-The diagram below complements the structure view by showing how data flows at run time. A command of the tool runs as
-a short process that either asks the daemon through the per-user pipe (`DaemonClient`) or, when no daemon runs, opens
-the camera itself (`CameraSnapper`); `start` spawns the long-lived daemon process, which hosts the `DaemonServer`. Both
-processes use the same Core units: a `CameraSession` keeps a camera hot through FlashCap, and `CameraImage` crops and
-saves the pictures through CanvasNet. The SysML2 model remains the authority for the structure, and it wins when the
-two disagree.
+The diagram below complements the structure view by showing how data flows at run time. A command of the tool runs as a
+short process that either asks the daemon through the per-user pipe (`DaemonClient`) or, when no daemon runs, opens the
+camera itself (`CameraSnapper`); `start` spawns the long-lived daemon process, which hosts the `DaemonServer`. Both
+processes use the same Core units: a `CameraSession` keeps a camera hot through FlashCap, and `ImageOutputOptions` and
+`CameraImage` select the region, scale, grid, and save the pictures through CanvasNet (the `snap` options `--crop`,
+`--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size` travel to whichever process takes the
+picture, and the picture is the same either way). The SysML2 model remains the authority for the structure, and it wins
+when the two disagree.
 
 ![Runtime data flow: the agentvision command process (Program, Cli, the snap, start, and daemon control commands,
 DaemonClient, and CameraSnapper) talks through a per-user named pipe to the daemon process (DaemonHostCommand,

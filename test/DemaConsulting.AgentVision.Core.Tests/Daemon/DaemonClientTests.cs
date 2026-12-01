@@ -299,7 +299,7 @@ public class DaemonClientTests
         var openedAgain = client.Open("Fake:a");
         var snap = client.Snap(new SnapRequest("Beta", folder.File("b.png"))
         {
-            Crop = new CropRectangle(0, 0, 16, 8),
+            Output = TestCameras.CropOutput(new CropRectangle(0, 0, 16, 8)),
             Options = TestCameras.QuickOptions()
         });
         var status = client.GetStatus();
@@ -349,6 +349,71 @@ public class DaemonClientTests
         // Assert: the daemon opened that format
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), opened.Camera.Format);
         Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), source.LastDevice.Format);
+    }
+
+    /// <summary>
+    ///     Test that every output option of a snap reaches the daemon as the protocol member that belongs to it, and
+    ///     that the options that were not given are not sent.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers()
+    {
+        // Arrange: a scripted daemon that remembers the request lines and answers with a snap result
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        var lines = new List<string>();
+        var summary = new DaemonCameraSummary(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30));
+        var answer = DaemonProtocol.Serialize(new DaemonResponse
+        {
+            Ok = true,
+            Snap = new DaemonSnapResult("x", 10, 8, 64, 48, new CropRectangle(1, 2, 10, 8), summary, false)
+        });
+        using var scripted = new ScriptedDaemon(endpoint, line =>
+        {
+            lines.Add(line);
+            return answer;
+        });
+        var client = new DaemonClient(endpoint);
+        var path = folder.File("a.png");
+        ImageOutputOptions[] outputs =
+        [
+            ImageOutputOptions.None,
+            new ImageOutputOptions { Region = ImageRegion.FromPixels(new CropRectangle(1, 2, 3, 4)) },
+            new ImageOutputOptions { Region = ImageRegion.FromFractions(0.25, 0.5, 0.5, 0.5), Scale = ImageScale.FromFactor(0.5) },
+            new ImageOutputOptions
+            {
+                Region = ImageRegion.FromCells("D4:C3"),
+                Scale = ImageScale.FromMaxSize(800),
+                ShowGrid = true,
+                Grid = ImageGrid.Parse("4x3")
+            }
+        ];
+
+        // Act: snap with each of the options, and read the request lines back
+        var results = outputs.Select(output => client.Snap(new SnapRequest("0", path) { Output = output })).ToList();
+        var requests = lines.Select(DaemonProtocol.ParseRequest).ToList();
+
+        // Assert: the answer carries the size of the frame and the region, and each request has exactly its members
+        Assert.All(results, result => Assert.Equal((64, 48), (result.SourceWidth, result.SourceHeight)));
+        Assert.All(results, result => Assert.Equal(new CropRectangle(1, 2, 10, 8), result.Region));
+        Assert.Equal(4, requests.Count);
+        Assert.Null(requests[0].Crop);
+        Assert.Null(requests[0].Region);
+        Assert.Null(requests[0].Cells);
+        Assert.Null(requests[0].MaxSize);
+        Assert.Null(requests[0].Scale);
+        Assert.Null(requests[0].Grid);
+        Assert.Null(requests[0].GridSize);
+        Assert.Equal(new CropRectangle(1, 2, 3, 4), requests[1].Crop);
+        Assert.Equal(new DaemonFractionRegion(0.25, 0.5, 0.5, 0.5), requests[2].Region);
+        Assert.Equal(0.5, requests[2].Scale);
+        Assert.Null(requests[2].Grid);
+        Assert.Equal("C3:D4", requests[3].Cells);
+        Assert.Equal(800, requests[3].MaxSize);
+        Assert.True(requests[3].Grid);
+        Assert.Equal("4x3", requests[3].GridSize);
+        Assert.Null(requests[3].Crop);
+        Assert.Null(requests[3].Region);
     }
 
     /// <summary>

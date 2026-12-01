@@ -80,8 +80,10 @@ temporary file paths.
   `snap`, `start`, `stop`, `status`, `open`, and `close` commands, which may stand among the options, and the arguments
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias
   for `--results`), `--depth <n>`, and `--log <file>`; the `snap`, `open`, and `close` commands also take
-  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>` and
-  `--crop <x,y,w,h>`, and the `snap` and `open` commands take `--capture-width <px>`, `--capture-height <px>`,
+  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>`, the region
+  options `--crop <x,y,w,h>`, `--region <x,y,w,h>`, and `--cell <c>[:<c>]` (at most one), the scale options
+  `--max-size <px>` and `--scale <f>` (at most one), and `--grid` and `--grid-size <cols>x<rows>`, and the `snap` and
+  `open` commands take `--capture-width <px>`, `--capture-height <px>`,
   `--fps <n>`, and
   `--warmup <ms>`. The hidden argument `--daemon` makes the process the background daemon and is not part of the public
   contract. Returns exit code 0 for success and 1 for failures. The `cameras` command returns 0 also when no camera is
@@ -127,7 +129,7 @@ temporary file paths.
 
 - *Type*: Standard I/O.
 - *Role*: Provider.
-- *Contract*: Writes error messages in red when a failure occurs, including the camera, file, and crop errors of
+- *Contract*: Writes error messages in red when a failure occurs, including the camera, file, and region errors of
   the `snap` command. Suppressed when `--silent`
   is active but the exit code is still set to 1.
 - *Constraints*: Color output requires a terminal that supports `ConsoleColor`.
@@ -137,7 +139,8 @@ temporary file paths.
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When the `snap` command succeeds, `--output <file>` holds one picture of the camera in the
-  format that the extension (`.png`, `.jpg`, `.jpeg`, `.bmp`) chooses, cropped when `--crop` was given.
+  format that the extension (`.png`, `.jpg`, `.jpeg`, `.bmp`) chooses, with the region, scale, and grid that the options
+  ask for (select the region, scale it, then draw the grid).
   An existing file is overwritten.
 - *Constraints*: The folder must exist. When the command fails, no new file is written.
 

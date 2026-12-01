@@ -43,6 +43,11 @@ real size of the decoded frame (a camera may deliver another size than it announ
 **ImageRegion.Validate(grid)**: Checks the part that needs no frame (cells exist in the grid), so that a request can
 fail before a camera is opened.
 
+**ImageRegion.TryGetPixels, TryGetFractions, TryGetCells** and **ImageScale.TryGetMaxSize, TryGetFactor** (internal):
+Report the representation that a value was made from, and only that one. They exist for the daemon client, which sends a
+region and a scale as the protocol member that belongs to the way they were named, and for the early pixel-crop check of
+`CameraSnapper`; they add nothing to the public surface.
+
 **ImageScale.Resolve(width, height)**: The size of the picture after scaling. A maximum size returns the size unchanged
 when the longer side is already within the maximum (a picture is **never enlarged**), and otherwise gives the longer
 side exactly the maximum and the other side in proportion, rounded to the nearest pixel
@@ -81,7 +86,10 @@ exception continues.
 
 #### Callers
 
-Applications that reference the library. The snapshot operations of the Capture and Daemon subsystems still crop with
-`CameraImage.Crop` and adopt the pipeline in a separate change, which makes the one-shot and daemon routes identical by
-construction. The tool will parse its text options with the `Parse` methods of these types and never calls the pipeline
-itself.
+Applications that reference the library, the `CameraSnapper` of the Capture subsystem (its shared `SaveFrame` step
+applies the options to every snapshot), and, through that step, the `DaemonRequestHandler` of the Daemon subsystem,
+which makes the one-shot and daemon routes identical by construction. The `DaemonClient` reads the representation of a
+region and a scale (`ImageRegion.TryGetPixels`, `TryGetFractions`, and `TryGetCells`, and `ImageScale.TryGetMaxSize` and
+`TryGetFactor`, internal members) to send it the way it was named; the `DaemonRequestHandler` builds the options with
+the public factories. The tool builds the options from its text arguments with the factories of these types and
+`ImageGrid`, and never calls the pipeline itself.

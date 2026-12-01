@@ -26,8 +26,8 @@ names.
   still work with it.
 - A failed request is a `DaemonRequestException` with the kind and message of the daemon, and the daemon answers
   afterwards; an unreadable answer is a protocol failure.
-- Every command returns its typed result; the options reach the daemon; a relative output path and null values are
-  refused.
+- Every command returns its typed result; the options, including the output options of a snap, reach the daemon as the
+  members of the protocol; a relative output path and null values are refused.
 
 #### Test Scenarios
 
@@ -66,6 +66,10 @@ answered. This scenario is tested by the test of the same name.
 
 **DaemonClient_Commands_AgainstDaemon_ReturnTypedResults**: Ping, status, open (twice), snap with a crop, status, close,
 close all (twice), and shutdown each return their typed result.
+**DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers**: A scripted daemon records the request lines of four snaps
+(no options, a pixel crop, fractions with a factor, and a cell block with a maximum size and a grid of 4x3); each line
+has exactly the members that belong to the options, the defaults are not sent, and the answer carries the frame size and
+the region. This scenario is tested by the test of the same name.
 **DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat**: the size in the options reaches the daemon, which opens
 that format. **DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException** and
 **DaemonClient_Commands_NullArguments_ThrowsArgumentNullException**: a relative or empty path and null values are

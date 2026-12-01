@@ -119,6 +119,13 @@ scenario gives the same result on machines with and without cameras. This scenar
 the tool exits with a non-zero code and the output says that `--crop` requires four integers. This scenario is tested
 by `AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero`.
 
+**AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero**: The `snap` command is passed with camera 99 and
+each of eleven invalid output options (`--crop` with `--region`, `--crop` with `--cell`, `--region` with `--cell`,
+`--max-size` with `--scale`, a `--grid-size` without a grid or a cell, a region of 0,0,2,1, a cell `3C`, a maximum size
+of 0, a factor of 1.5, a grid size of 0x6, and cell `I9`); each time the tool exits with a non-zero code, the output
+names the options or the value, and the error is not the unknown camera (nothing was looked up). This scenario is tested
+by `AgentVisionTool_Snap_InvalidOutputOptions_ReportErrorAndExitNonZero`.
+
 **AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--camera 0`
 and no `--output`; the tool exits with a non-zero code and the output says that `--output` is required. This
 scenario is tested by `AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero`.
@@ -138,6 +145,13 @@ opens the camera in the large format; a second snap of the same camera with `--c
 `Saved` line to standard output and the picture to the file, and writes a warning that starts with `Warning: ` and names
 `agentvision close --camera 0` to the error channel only; the daemon's source opened one device. This scenario is tested
 by `AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero`.
+
+**AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus**: A daemon of the library runs in the
+test process over a fake camera that delivers 64x48 pictures. A snap with `--max-size 32 --grid` prints `(32x24)`,
+`frame 64x48`, and `region 0,0,64,48`; a snap with `--cell C3:D4 --max-size 800` prints `(16x16)` and `region
+16,16,16,16`; a snap with `--crop 16,16,16,16` prints the same region and writes the same bytes as the cells; the
+daemon's source opened one device. This scenario is tested by
+`AgentVisionTool_Snap_GlanceThenFocus_PrintsFrameAndRegionAndCropReproducesFocus`.
 
 **Success path of the `snap` command (limit of camera-less tests)**: Saving a picture needs a camera, which the build
 machines do not have, so no integration test takes a real picture. The success path is evidenced by the unit tests

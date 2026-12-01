@@ -11,7 +11,7 @@ pictures](workflow.svg)
 ## Purpose
 
 AgentVision gives AI agents fast access to webcams. Its goal is low-latency webcam capture: keeping
-multiple cameras open ("hot") so that frames can be captured, cropped, and saved with almost no delay. It is
+multiple cameras open ("hot") so that frames can be captured, cropped, scaled, and saved with almost no delay. It is
 delivered as two packages:
 
 - **`DemaConsulting.AgentVision.Core`**: a .NET library that owns all camera logic and can be used by any
@@ -20,7 +20,8 @@ delivered as two packages:
   command line. It is a thin front-end for the library.
 
 AgentVision is under active development. Listing the cameras of a machine and the video formats they support, and
-saving one picture of a camera (optionally cropped) as PNG, JPEG, or BMP, are available in both packages. The library
+saving one picture of a camera (whole, or a region of it, scaled down and with a labeled grid) as PNG, JPEG, or BMP,
+are available in both packages. The library
 can also keep cameras open and hand out their frames, and it contains the background daemon (server, protocol, and
 client) that keeps cameras open for other processes. The tool starts and controls the daemon with the `start`, `stop`,
 `status`, `open`, and `close` commands, and `agentvision snap` takes its pictures from the daemon when one runs; without
@@ -36,7 +37,7 @@ This user guide covers:
 - Saving a picture with the tool
 - Running the daemon: starting and stopping it, opening and closing cameras, the instance name, the security model,
   the camera quirks, and troubleshooting
-- Capturing frames with the library: opening cameras, snapshots, cropping, saving, options, and errors
+- Capturing frames with the library: opening cameras, snapshots, cropping, scaling, grids, saving, options, and errors
 - Usage examples for common tasks
 - The built-in `agentvision help` command
 - Command-line options reference
@@ -158,8 +159,10 @@ agentvision snap --camera 0 --output frame.png
 ```
 
 The tool opens the camera, discards the frames of the warm-up, saves the next frame, closes the camera, and prints one
-line with the file, the size of the saved picture, and the camera, such as
-`Saved frame.png (1280x720) from Integrated Webcam`. The exit code is 0. Without a daemon, each call pays the start-up
+line with the file, the size of the saved picture, the camera, the size of the full frame, and the region of the frame
+that the picture shows, such as
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720`. The exit code is 0. Without a
+daemon, each call pays the start-up
 and warm-up time of the camera, which is a second or more; with a daemon (see *Running the Daemon*), only the first call
 for a camera does.
 
@@ -168,7 +171,56 @@ name in scripts, because the index can change when cameras are attached or remov
 is an error that asks for the `Id`. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
-### Cropping, Capture Format, and Warm-Up
+### Glance, Then Focus
+
+A large frame costs time and tokens that a first look does not need. Look at the whole frame first, small and with a
+labeled grid, and then ask for only the part that matters:
+
+```bash
+# Glance: the whole frame, at most 640 pixels on the long side, with grid lines and cell names
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid
+
+# Focus: only cells C3 to D4, at most 800 pixels on the long side
+agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+```
+
+The grid has 8 columns (letters `A` to `H`, from the left) and 6 rows (numbers `1` to `6`, from the top) unless
+`--grid-size` says otherwise, for example `--grid-size 4x3` (up to 26 by 26). It always covers the **full frame**, so a
+cell has the same name and the same pixels whatever region and scale a picture is saved with. Cell names are drawn at
+the top left of each cell, white with a dark outline, and the lines have a light and a dark part so that they show on
+bright and on dark scenes. `--grid-size` has an effect only with `--grid` (which draws the grid) or `--cell` (which
+names cells with it); use the same size for the glance and the focus.
+
+The options that choose what is saved:
+
+| Option | Meaning |
+| --- | --- |
+| `--crop <x,y,w,h>` | The region in pixels of the full frame: left edge, top edge, width, and height |
+| `--region <x,y,w,h>` | The region as fractions of the frame from 0 to 1, such as `0.25,0.25,0.5,0.5` |
+| `--cell <c>` or `--cell <c>:<c>` | One cell such as `C3`, or the block between two corners such as `C3:D4` |
+| `--max-size <px>` | Shrink so that the longer side is at most this many pixels, from 1 to 8192 |
+| `--scale <factor>` | Shrink both sides by a factor above 0 and at most 1 |
+| `--grid` | Draw the grid lines and cell names over the picture |
+| `--grid-size <cols>x<rows>` | The grid, from 1x1 to 26x26; the default is `8x6` |
+
+- The steps always run in the same order: **select the region, scale it, then draw the grid**. The grid is drawn last,
+  so lines and labels are sharp at the final size, and they are positioned by the full frame.
+- At most one of `--crop`, `--region`, and `--cell` may be given, and at most one of `--max-size` and `--scale`. A grid
+  size without `--grid` or `--cell` is an error. All of these are found before the camera is touched.
+- A picture is **never enlarged**: a maximum size above the picture, or a factor of 1, leaves it as it is. The aspect
+  ratio is kept, and each side has at least one pixel.
+- Fractions and the scale factor use a decimal point whatever the language setting of the machine.
+- The region is resolved against the frame that the camera really delivers, which can differ from the format that it
+  announced. Fractions and cells always fit; a pixel region that does not fit is an error.
+- The result line names the region in pixels of the full frame, in the syntax of `--crop`, however the region was named,
+  for example `Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360`. Feeding it back as
+  `--crop 480,360,480,360` takes the same part of the frame again, without the grid.
+- Cells cover the frame exactly: the edge of cell `i` of `n` on a side of `size` pixels is at `floor(i * size / n)`, so
+  neighboring cells share their edges, with no gap and no overlap, even when the size does not divide evenly.
+- The options work the same with and without the daemon, and the daemon gives the same picture, byte for byte, as a
+  snap that opens the camera.
+
+### Capture Format and Warm-Up
 
 ```bash
 # Keep the region that starts at x=100, y=50 and is 400 by 300 pixels
@@ -185,7 +237,7 @@ agentvision snap --camera 0 --output steady.png --warmup 2000
   position must not be negative, the size must be positive, and the region must lie inside the picture.
 - `--capture-width`, `--capture-height`, and `--fps` choose the capture format. They are preferences: the tool opens the
   format of the camera that comes closest. The line that the tool prints shows the size of the saved picture, after
-  cropping.
+  the region and the scale.
 - `--warmup <ms>` sets how long frames are discarded after the camera starts, from 0 to 60000. The default is 1000.
   Most cameras deliver dark or badly exposed frames at first. Raise the value for a camera that needs longer, or use 0
   to take the first frame.
@@ -230,7 +282,10 @@ code 1. Typical messages:
   camera's privacy shutter/switch and the OS camera privacy settings.
 - The camera delivers no frame within 5 seconds after the warm-up, or stops while it is used.
 - The output file has an extension that is not supported, or its folder does not exist.
-- The crop does not fit inside the picture that the camera delivers.
+- The crop does not fit inside the picture that the camera delivers, or a cell is outside the grid (for example `I9`
+  in the default 8x6 grid).
+- Two ways to name the region (`--crop`, `--region`, `--cell`), both `--max-size` and `--scale`, or a `--grid-size`
+  without `--grid` or `--cell` were given; these are reported before anything else, like any wrong option value.
 
 `--silent` hides the message but the exit code stays 1, and `--log <file>` also writes the message to a file. Run
 `agentvision help snap` for these examples in the built-in help.
@@ -321,7 +376,10 @@ says that they apply only when a camera is opened. `close` needs exactly one of
 - `--capture-width`, `--capture-height`, `--fps`, and `--warmup` apply only when the daemon opens the camera. A camera
   that is already open keeps its format: the `snap` still completes and prints a warning (see *The Capture Format Is an
   Open-Time Decision*); close the camera and open it again to change the format.
-- `--crop` is checked against the picture that the camera really delivers, as without a daemon.
+- `--crop`, `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size` travel to the daemon, which
+  applies them to the frame it holds with the very steps of a snap that opens the camera, so the picture and its result
+  line (the size of the picture, of the frame, and the region) are the same. A pixel `--crop` is checked against the
+  picture that the camera really delivers, as without a daemon.
 - If the daemon does not answer, `snap` fails with a message. It does not fall back to opening the camera itself,
   because that would fight the daemon for the camera.
 - A camera that stops or is unplugged while it is open is closed by the daemon and opened again once by the next `snap`;
@@ -506,7 +564,7 @@ snapshots with the same number are the same frame; `Age` says how long ago the f
 it (tens of milliseconds for a full-HD picture) on the thread that calls it, so a service can forward the
 `EncodedData` bytes without decoding them at all.
 
-### Cropping and Saving
+### Cropping, Scaling, and Saving
 
 ```csharp
 using DemaConsulting.AgentVision.Core.Imaging;
@@ -526,6 +584,29 @@ refused with a message that lists the supported ones. A crop returns a new image
 can be cropped again, and a region that does not fit inside the picture is refused with a message that names the region
 and the size of the picture. `Save(Stream, ImageFileFormat)` writes to a stream instead of a file.
 
+To do what the `snap` options do (select a region, scale it down, and draw the labeled grid, always in that order), use
+`ImageOutputOptions`. A region is made with `ImageRegion.FromPixels`, `FromFractions`, or `FromCells`, a scale with
+`ImageScale.FromMaxSize` or `FromFactor` (a picture is never enlarged), and the grid is an `ImageGrid` (8 columns by 6
+rows by default, up to 26 by 26):
+
+```csharp
+var options = new ImageOutputOptions
+{
+    Region = ImageRegion.FromCells("C3:D4"),    // cells of the grid over the full frame
+    Scale = ImageScale.FromMaxSize(800),
+    ShowGrid = true                              // draw the grid and the cell names
+};
+
+using var rendered = options.Apply(image);       // the picture, the size of the frame, and the region
+rendered.Image.Save("focus.png");
+Console.WriteLine($"{rendered.SourceWidth}x{rendered.SourceHeight} frame, region {rendered.Region}");
+```
+
+`Apply` never changes the frame, and the picture is always its own copy. The region is a `CropRectangle` in pixels of
+the full frame, whichever way it was named, so passing it to `ImageRegion.FromPixels` reproduces the same picture.
+`ImageGrid` also offers the geometry directly: `CellName`, `TryParseCellRange`, and `GetRange` (the exact pixels of a
+block of cells on a frame of any size, with neighboring cells sharing their edges).
+
 ### One Picture with One Call
 
 When one picture is all that is needed, `CameraSnapper` opens the camera, waits for the warm-up, saves the picture, and
@@ -535,14 +616,23 @@ closes the camera, also when something fails:
 var snapper = new CameraSnapper();
 var result = snapper.Snap(new SnapRequest("0", "desk.jpg")
 {
-    Crop = new CropRectangle(100, 50, 320, 240)   // optional
+    // optional: select the region, scale it, and draw the grid (the whole frame as it is when not set)
+    Output = new ImageOutputOptions
+    {
+        Region = ImageRegion.FromPixels(new CropRectangle(100, 50, 320, 240)),
+        Scale = ImageScale.FromMaxSize(160)
+    }
 });
 
 Console.WriteLine($"Saved {result.OutputPath} ({result.Width}x{result.Height}) from {result.Camera.Name}");
+Console.WriteLine($"frame {result.SourceWidth}x{result.SourceHeight}, region {result.Region}");
 ```
 
-Everything that can be checked without the camera (the file name and extension, the folder, the options, and the crop
-against the size of the format that will be used) is checked before the camera is started.
+Everything that can be checked without the camera (the file name and extension, the folder, the options, a cell against
+the grid, and a pixel crop against the size of the format that will be used) is checked before the camera is started.
+Fractions and cells are resolved against the frame that the camera really delivers. The result names the size of the
+picture, the size of the full frame, and the region of the frame that the picture shows. `DaemonClient.Snap` takes the
+same request and the daemon gives the same picture.
 
 ### Several Cameras at Once
 
@@ -616,7 +706,8 @@ mistakes of the caller. Every message names the camera or the selector and says 
 - `CameraDisconnectedException`: the camera reported a failure, or stopped delivering frames. Dispose the session and
   open the camera again.
 - `ObjectDisposedException`: the session was disposed. Open the camera again.
-- `ArgumentException` and `ArgumentOutOfRangeException`: an option, an index, a crop, or a file name is invalid.
+- `ArgumentException` and `ArgumentOutOfRangeException`: an option, an index, a region, a cell, a scale, a grid, or a
+  file name is invalid.
   Correct the argument.
 - `InvalidDataException`: a frame is damaged and cannot be decoded. Take another snapshot.
 
@@ -804,7 +895,13 @@ The options of the `snap`, `open`, and `close` commands are an error without a c
 | `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The index, identifier, or name |
 | `--all` | `close` | Close every open camera, instead of `--camera` |
 | `--output <file>` | `snap` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
-| `--crop <x,y,w,h>` | `snap` | Keep only this region, in pixels |
+| `--crop <x,y,w,h>` | `snap` | Keep only this region, in pixels of the full frame |
+| `--region <x,y,w,h>` | `snap` | Keep only this region, as fractions of the frame from 0 to 1 |
+| `--cell <c>`, `--cell <c>:<c>` | `snap` | Keep one grid cell such as `C3`, or a block of cells such as `C3:D4` |
+| `--max-size <px>` | `snap` | Shrink so that the longer side is at most this many pixels (1 to 8192) |
+| `--scale <factor>` | `snap` | Shrink both sides by this factor, above 0 and at most 1 |
+| `--grid` | `snap` | Draw the labeled grid over the picture |
+| `--grid-size <cols>x<rows>` | `snap` | The grid size (default `8x6`, up to 26 by 26); needs `--grid` or `--cell` |
 | `--capture-width <px>`, `--capture-height <px>` | `snap`, `open` | Capture at this size (default: the highest) |
 | `--fps <n>` | `snap`, `open` | Prefer this capture frame rate |
 | `--warmup <ms>` | `snap`, `open` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
@@ -844,7 +941,14 @@ agentvision --silent --log tool-output.log
 agentvision snap --camera 0 --output frame.png
 ```
 
-## Example 6: Take Many Pictures Quickly with the Daemon
+## Example 6: Glance, Then Focus
+
+```bash
+agentvision snap --camera 1 --output glance.png --max-size 640 --grid
+agentvision snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+```
+
+## Example 7: Take Many Pictures Quickly with the Daemon
 
 ```bash
 agentvision start

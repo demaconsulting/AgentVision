@@ -9,8 +9,8 @@ into one `DaemonResponse`. It performs no input or output of its own (besides th
 command can be tested with fake cameras and without a pipe. It never throws for a failed request: every expected failure
 becomes an error response with a precise kind, and a catch-all at the request boundary turns anything else into an
 `internal` error, so that one bad request can never stop the daemon. It is also what guarantees that a picture taken
-through the daemon is identical to a one-shot snapshot, because it uses the same validation, crop check, and
-decode, crop, and save steps as `CameraSnapper`.
+through the daemon is identical to a one-shot snapshot, because it uses the same validation, pixel-crop check, and
+decode, apply-output-options, and save steps as `CameraSnapper`.
 
 #### Data Model
 
@@ -44,21 +44,26 @@ that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, 
 **Snap**: Requires `camera` and an absolute `output`.
 
 - *Algorithm*:
-  1. Validate everything that needs no camera with `CameraSnapper.ValidateRequest` (options, output path and extension
-     and folder, crop values), and the absolute path, before anything is opened.
-  2. Get or open the camera, and check the crop against the format that the session really streams in.
-  3. Take the newest frame. When the session of an already open camera reports `CameraDisconnectedException`, evict it
+  1. Build the output options from the request (`BuildOutput`), with the same Core factories that an in-process caller
+     uses (`ImageRegion.FromPixels`, `FromFractions`, and `FromCells`, `ImageScale.FromMaxSize` and `FromFactor`, and
+     `ImageGrid.Parse`); more than one of `crop`, `region`, and `cells`, or both `maxSize` and `scale`, is an invalid
+     request, and so is a value that a factory refuses, with the message of the library.
+  2. Validate everything that needs no camera with `CameraSnapper.ValidateRequest` (options, output path and extension
+     and folder, output options such as cells against the grid), and the absolute path, before anything is opened.
+  3. Get or open the camera, and check a pixel crop against the format that the session really streams in.
+  4. Take the newest frame. When the session of an already open camera reports `CameraDisconnectedException`, evict it
      and open the camera again once; when a session cannot deliver a frame (timeout or disconnect), evict it, as the
      one-shot snapshot would close its camera.
-  4. Decode, crop, and save with `CameraSnapper.SaveFrame`.
-  5. Find a capture-format conflict (`FindFormatConflict`): when the camera was already open and the request names a
+  5. Decode, apply the output options, and save with `CameraSnapper.SaveFrame`.
+  6. Find a capture-format conflict (`FindFormatConflict`): when the camera was already open and the request names a
      capture width, capture height, or frame rate, select the format that `CameraSelector.SelectFormat` would choose
      for the request on that camera; when it differs from the format the session streams in, it is the requested
      format. The selection is compared, not the raw numbers, so a request that the open format already satisfies is no
      conflict. A camera that this snap opened, a request without capture options, and a camera that was replaced after
      a disconnect never conflict.
-  6. Answer with the file as requested, its size, the camera, whether the snap had to open the camera, and the requested
-     format of a conflict (absent otherwise). The snap succeeds in every case; the client decides about the warning.
+  7. Answer with the file as requested, the size of the saved picture, the size of the full frame, the region of the
+     frame in full-frame pixels, the camera, whether the snap had to open the camera, and the requested format of a
+     conflict (absent otherwise). The snap succeeds in every case; the client decides about the warning.
 
 **Shutdown**: Marks the shutdown as requested, shuts the registry down (closing every camera and refusing new ones), and
 answers with the cameras that were closed.
@@ -77,7 +82,8 @@ The mapping is by exception type, most specific first: `CameraNotFoundException`
 - **CameraRegistry**, **DaemonProtocol** (the records and error kinds).
 - **CameraSnapper** (the shared steps and `SnapRequest`), **CameraSelector** (the format of a request, for the conflict
   check), **CameraSession**, **CameraFrame**, **CameraOpenOptions**, and
-  the exceptions of the Capture subsystem; **CameraInfo** and **CameraFormat** of the Cameras subsystem.
+  the exceptions of the Capture subsystem; **CameraInfo** and **CameraFormat** of the Cameras subsystem;
+  **ImageOutputOptions**, **ImageRegion**, **ImageScale**, and **ImageGrid** of the Imaging subsystem.
 
 #### Callers
 

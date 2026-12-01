@@ -21,6 +21,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - A snap of an open camera opens nothing; a snap of a closed camera opens it and keeps it; a lost camera is replaced
   once.
 - A snapped file has exactly the bytes of the one-shot snapshot.
+- Output options that are wrong are invalid requests with the message of the library, before any camera is opened; the
+  answer of a snap names the frame and the region of the frame in full-frame pixels.
 - A snap with capture options that select another format than the open one succeeds and reports the requested format;
   a snap that opens the camera, has no capture options, or selects the open format reports none.
 - Every documented failure has its kind, an invalid snap request opens no camera and writes no file, and an unexpected
@@ -56,6 +58,16 @@ scenario is tested by the test of the same name.
 **DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot**: Seven cases (PNG, JPEG, `.jpeg`, and BMP,
 with and without a crop) give files whose bytes equal those of the one-shot snapshot. This scenario is tested by the
 test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage**: Two ways to name the region,
+two scales, a cell text that is no cell, a cell outside the grid, a grid size of 0x6, fractions that reach past the
+frame, a maximum size of 0, and a factor of 2 are each an invalid request whose message is the message that the library
+gives to an in-process caller (the exception of the same factory, without its parameter suffix); no device is opened and
+no file is written. This scenario is tested by the test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_CellsAndMaxSize_ReportsSourceSizeAndRegion**: Cells written as `d4:c3` and a maximum
+size of 40 on a 320x240 camera give a 40x40 file, and the answer names the frame 320x240 and the region 80,80,80,80.
+This scenario is tested by the test of the same name.
 
 **DaemonRequestHandler_Handle_Snap_HotCameraOtherCaptureFormat_SucceedsAndReportsRequestedFormat**,
 **DaemonRequestHandler_Handle_Snap_HotCameraSameFormatSelected_ReportsNoConflict**,

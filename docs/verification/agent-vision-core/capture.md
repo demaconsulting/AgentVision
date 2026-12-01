@@ -43,7 +43,8 @@ frameworks share the cameras one test at a time.
 - Concurrent snapshots while frames arrive all succeed.
 - Closing a session stops its device, and the closed session refuses snapshots.
 - Every failure (unknown camera, open failure, camera that stops, camera without frames) gives its documented exception.
-- The one-shot snapshot writes the cropped file and closes the camera.
+- The one-shot snapshot writes the picture with the requested region, scale, and grid, reports the frame and the region,
+  and closes the camera.
 - A streaming session reports its frames, the age of its latest frame, and its open time.
 - The shared snapshot steps produce exactly the file of the one-shot snapshot.
 
@@ -86,14 +87,20 @@ camera that delivers no frame, and a camera that reports a failure give `CameraN
 **CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses**: The snapper opens a streaming camera once, saves a cropped PNG of
 the cropped size, and closes the camera. This scenario is tested by `CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses`.
 
+**CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion**: The snapper takes a picture of the cells C3 to D4
+of a 320x240 camera, scaled to 40 pixels, with the grid; the file is 40x40, the result names the frame and the region
+80,80,80,80, and the device was closed. This scenario is tested by
+`CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion`.
+
 **CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported**: A camera delivers three frames on a manual
 clock; after the first snapshot the three frames have been counted, the age of the latest frame is exactly the time that
 the clock moved, and the open time is the start time of the clock.
 This scenario is tested by `CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported`.
 
 **CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot**: A one-shot snapshot and the shared validation,
-crop check, and save steps applied to an open session of the same picture write a cropped PNG of the same size and with
-the same bytes. This scenario is tested by `CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot`.
+pixel-crop check, and save steps applied to an open session of the same picture write a cropped PNG of the same size,
+with the same region, and with the same bytes. This scenario is tested by
+`CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot`.
 
 #### Manual Hardware Checklist
 

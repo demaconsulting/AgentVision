@@ -234,6 +234,43 @@ public sealed class ImageRegion
     }
 
     /// <summary>
+    ///     Gets the rectangle of a pixel region.
+    /// </summary>
+    /// <param name="area">The rectangle when the method returns <see langword="true"/>; otherwise the default value.</param>
+    /// <returns><see langword="true"/> when this region was made from a pixel rectangle.</returns>
+    /// <remarks>
+    ///     Internal, so that the capture and daemon units can check or transmit a region without the region type
+    ///     exposing its representation to every caller.
+    /// </remarks>
+    internal bool TryGetPixels(out CropRectangle area)
+    {
+        area = _kind == RegionKind.Pixels ? _pixels : default;
+        return _kind == RegionKind.Pixels;
+    }
+
+    /// <summary>
+    ///     Gets the fractions of a fraction region.
+    /// </summary>
+    /// <param name="fractions">The left, top, width, and height as fractions; zeros when this is another kind.</param>
+    /// <returns><see langword="true"/> when this region was made from fractions.</returns>
+    internal bool TryGetFractions(out (double X, double Y, double Width, double Height) fractions)
+    {
+        fractions = _kind == RegionKind.Fractions ? _fractions : default;
+        return _kind == RegionKind.Fractions;
+    }
+
+    /// <summary>
+    ///     Gets the cells of a cell region.
+    /// </summary>
+    /// <param name="cells">The cells when the method returns <see langword="true"/>; otherwise the default value.</param>
+    /// <returns><see langword="true"/> when this region was made from cells.</returns>
+    internal bool TryGetCells(out GridCellRange cells)
+    {
+        cells = _kind == RegionKind.Cells ? _cells : default;
+        return _kind == RegionKind.Cells;
+    }
+
+    /// <summary>
     ///     Formats the region the way it is written on a command line.
     /// </summary>
     /// <returns>

@@ -68,6 +68,49 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a picture that is taken through the daemon (every output option mapped to the protocol and back)
+    ///     has the very bytes and the very result of the picture that the one-shot snapshot takes of the same frame,
+    ///     for every way to name the region, to scale, and to draw the grid.
+    /// </summary>
+    /// <param name="scenario">The output scenario of <see cref="TestOutputs"/>.</param>
+    /// <param name="extension">The extension of the file, which chooses the format.</param>
+    [Theory]
+    [InlineData("none", ".png")]
+    [InlineData("crop", ".png")]
+    [InlineData("region", ".png")]
+    [InlineData("cell", ".png")]
+    [InlineData("cell-range", ".png")]
+    [InlineData("max-size", ".png")]
+    [InlineData("scale", ".png")]
+    [InlineData("grid", ".png")]
+    [InlineData("grid-size", ".png")]
+    [InlineData("cell-grid-max-size", ".png")]
+    [InlineData("cell-grid-max-size", ".jpg")]
+    [InlineData("cell-grid-max-size", ".bmp")]
+    public async Task DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot(string scenario, string extension)
+    {
+        // Arrange: a daemon and a one-shot snapper over the same synthetic picture, and a folder
+        await using var daemon = TestDaemon.Start(TestCameras.GradientStreamingSource());
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        using var folder = new TempDirectory();
+        var output = TestOutputs.Create(scenario);
+        var coldPath = folder.File("cold" + extension);
+        var hotPath = folder.File("hot" + extension);
+
+        // Act: take the picture both ways
+        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Output = output, Options = TestCameras.QuickOptions() });
+        var hot = daemon.Client.Snap(new SnapRequest("0", hotPath) { Output = output, Options = TestCameras.QuickOptions() });
+
+        // Assert: same picture size, same frame size, same region, and the same bytes
+        Assert.Equal((cold.Width, cold.Height), (hot.Width, hot.Height));
+        Assert.Equal((cold.SourceWidth, cold.SourceHeight), (hot.SourceWidth, hot.SourceHeight));
+        Assert.Equal(cold.Region, hot.Region);
+        Assert.Equal(
+            await File.ReadAllBytesAsync(coldPath, TestContext.Current.CancellationToken),
+            await File.ReadAllBytesAsync(hotPath, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
     ///     Test that the pictures are cropped and saved in the format of the extension, and that the files are the size
     ///     of the crop.
     /// </summary>
@@ -80,8 +123,8 @@ public class DaemonSubsystemTests
         var crop = new CropRectangle(8, 4, 20, 16);
 
         // Act: snap the same crop as PNG and JPEG
-        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png")) { Crop = crop, Options = TestCameras.QuickOptions() });
-        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg")) { Crop = crop });
+        var png = daemon.Client.Snap(new SnapRequest("0", folder.File("c.png")) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() });
+        var jpeg = daemon.Client.Snap(new SnapRequest("0", folder.File("c.jpg")) { Output = TestCameras.CropOutput(crop) });
 
         // Assert: both files have the size of the crop
         using var savedPng = PngCodec.Load(png.OutputPath);
@@ -209,7 +252,7 @@ public class DaemonSubsystemTests
                     start.Wait(Patience);
                     return daemon.Client.Snap(new SnapRequest(index % 2 == 0 ? "Alpha" : "Beta", folder.File($"s{index}.jpg"))
                     {
-                        Crop = new CropRectangle(0, 0, 32, 24),
+                        Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)),
                         Options = TestCameras.QuickOptions()
                     });
                 },
@@ -247,7 +290,7 @@ public class DaemonSubsystemTests
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("7", folder.File("a.png")))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", Path.Combine(folder.Path, "no", "a.png")))),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.gif")))),
-            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(50, 40, 30, 30) })),
+            Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Output = TestCameras.CropOutput(new CropRectangle(50, 40, 30, 30)) })),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Close("Fake Camera 2"))
         };
         var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"dance\"}");

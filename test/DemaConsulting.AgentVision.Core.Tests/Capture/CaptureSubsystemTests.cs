@@ -248,7 +248,7 @@ public class CaptureSubsystemTests
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
         var path = folder.File("one-shot.png");
-        var request = new SnapRequest("0", path) { Crop = new CropRectangle(0, 0, 32, 24), Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", path) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 32, 24)), Options = TestCameras.QuickOptions() };
 
         // Act: snap
         var result = new CameraSnapper(source).Snap(request);
@@ -259,6 +259,34 @@ public class CaptureSubsystemTests
         using var saved = PngCodec.Load(path);
         Assert.Equal((32, 24), (saved.Width, saved.Height));
         Assert.Equal((32, 24), (result.Width, result.Height));
+    }
+
+    /// <summary>
+    ///     Test that the one-shot snap with a region, a scale, and a grid saves the picture and reports the frame and
+    ///     the region of the frame that the picture shows, and closes the camera.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion()
+    {
+        // Arrange: a camera that delivers 320x240, and cells C3 to D4 scaled to at most 40 pixels with a grid
+        using var folder = new TempDirectory();
+        var source = TestCameras.GradientStreamingSource();
+        var path = folder.File("focus.png");
+        var request = new SnapRequest("0", path)
+        {
+            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(40), ShowGrid = true },
+            Options = TestCameras.QuickOptions()
+        };
+
+        // Act: snap
+        var result = new CameraSnapper(source).Snap(request);
+
+        // Assert: the picture has the scaled size, the result names the frame and the full-frame region, camera closed
+        using var saved = PngCodec.Load(path);
+        Assert.Equal((40, 40), (saved.Width, saved.Height));
+        Assert.Equal((320, 240), (result.SourceWidth, result.SourceHeight));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), result.Region);
+        Assert.True(source.LastDevice.IsDisposed);
     }
 
     /// <summary>
@@ -299,17 +327,18 @@ public class CaptureSubsystemTests
         var oneShotPath = folder.File("one-shot.png");
         var sharedPath = folder.File("shared.png");
         new CameraSnapper(TestCameras.StreamingSource()).Snap(
-            new SnapRequest("0", oneShotPath) { Crop = crop, Options = TestCameras.QuickOptions() });
+            new SnapRequest("0", oneShotPath) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() });
         using var session = new CameraOpener(TestCameras.StreamingSource()).Open("0", TestCameras.QuickOptions());
-        var request = new SnapRequest("0", sharedPath) { Crop = crop, Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", sharedPath) { Output = TestCameras.CropOutput(crop), Options = TestCameras.QuickOptions() };
 
         // Act: validate, check the crop against the format, and save the frame with the shared steps
         CameraSnapper.ValidateRequest(request);
         CameraSnapper.CheckCropFitsFormat(request, session.Camera, session.Format);
-        var size = CameraSnapper.SaveFrame(session.Snapshot(), crop, sharedPath);
+        var saved = CameraSnapper.SaveFrame(session.Snapshot(), request.Output, sharedPath);
 
-        // Assert: the size and the bytes are the ones of the one-shot snapshot
-        Assert.Equal((20, 10), size);
+        // Assert: the size, the region, and the bytes are the ones of the one-shot snapshot
+        Assert.Equal((20, 10), (saved.Width, saved.Height));
+        Assert.Equal(crop, saved.Region);
         Assert.Equal(File.ReadAllBytes(oneShotPath), File.ReadAllBytes(sharedPath));
     }
 }

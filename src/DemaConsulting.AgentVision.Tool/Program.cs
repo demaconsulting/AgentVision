@@ -248,6 +248,12 @@ internal static class Program
         context.WriteLine("Options of the snap command:");
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
         context.WriteLine("  --crop <x,y,w,h>           Keep only this region of the picture, in pixels");
+        context.WriteLine("  --region <x,y,w,h>         Keep only this region, as fractions of the frame from 0 to 1");
+        context.WriteLine("  --cell <c>[:<c>]           Keep one grid cell such as C3, or a block of cells such as C3:D4");
+        context.WriteLine("  --max-size <px>            Shrink so that the longer side is at most this many pixels");
+        context.WriteLine("  --scale <factor>           Shrink both sides by this factor, above 0 and at most 1");
+        context.WriteLine("  --grid                     Draw a labeled grid over the picture (A1 at the top left)");
+        context.WriteLine("  --grid-size <cols>x<rows>  The grid size, default 8x6 (needs --grid or --cell)");
         context.WriteLine("");
         context.WriteLine("Options of the snap and open commands (the capture format is decided when a camera is opened):");
         context.WriteLine("  --capture-width <px>       Capture at this width (default: the highest resolution that offers at least 15 fps)");

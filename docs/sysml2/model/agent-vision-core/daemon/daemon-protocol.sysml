@@ -20,7 +20,8 @@ package AgentVisionCore_DaemonProtocol {
         attribute maxLineBytes : Integer;
     }
 
-    // A crop travels in a snap request as a rectangle of the Imaging subsystem.
+    // A crop travels in a snap request as a rectangle of the Imaging subsystem; the answer carries the region of the frame
+    // as such a rectangle too.
     dependency DaemonProtocolUsesCameraImage from DaemonProtocol to AgentVisionCore_CameraImage::CameraImage;
 
     // A camera format travels in the answers about open cameras.

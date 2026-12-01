@@ -58,6 +58,25 @@ public class DaemonProtocolTests
                 Output = "C:\\pictures\\a \"quoted\" name.png",
                 Crop = new CropRectangle(10, 20, 30, 40)
             },
+            new DaemonRequest
+            {
+                Command = DaemonProtocol.SnapCommand,
+                Camera = "0",
+                Output = "C:\\pictures\\region.png",
+                Region = new DaemonFractionRegion(0.25, 0.125, 0.5, 0.75),
+                Scale = 0.5,
+                Grid = true,
+                GridSize = "4x3"
+            },
+            new DaemonRequest
+            {
+                Command = DaemonProtocol.SnapCommand,
+                Camera = "0",
+                Output = "C:\\pictures\\cells.png",
+                Cells = "C3:D4",
+                MaxSize = 800,
+                Grid = true
+            },
             new DaemonRequest { Command = DaemonProtocol.ShutdownCommand }
         };
 
@@ -112,6 +131,49 @@ public class DaemonProtocolTests
     }
 
     /// <summary>
+    ///     Test the wire format of the output members of a snap request and its answer: the camel-case names, and
+    ///     that members that are not set are left out.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames()
+    {
+        // Arrange: a request with cells, a maximum size, and a grid, and an answer with the source size and region
+        var request = new DaemonRequest
+        {
+            Command = DaemonProtocol.SnapCommand,
+            Camera = "0",
+            Output = "C:\\a.png",
+            Cells = "C3:D4",
+            MaxSize = 800,
+            Grid = true,
+            GridSize = "4x3"
+        };
+        var summary = new DaemonCameraSummary(0, "Fake:0", "Fake", "Fake", new CameraFormat(64, 48, "JPEG", 30));
+        var response = new DaemonResponse
+        {
+            Ok = true,
+            Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(8, 6, 40, 30), summary, false)
+        };
+
+        // Act: write both
+        var requestLine = DaemonProtocol.Serialize(request);
+        var responseLine = DaemonProtocol.Serialize(response);
+
+        // Assert: the names are the ones of the protocol, and the members that are not set are absent
+        Assert.Contains("\"cells\":\"C3:D4\"", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"maxSize\":800", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"grid\":true", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"gridSize\":\"4x3\"", requestLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"crop\"", requestLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"region\"", requestLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"scale\"", requestLine, StringComparison.Ordinal);
+        Assert.Contains("\"sourceWidth\":64", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"sourceHeight\":48", responseLine, StringComparison.Ordinal);
+        Assert.Contains("\"region\":{\"x\":8,\"y\":6,\"width\":40,\"height\":30}", responseLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("requestedFormat", responseLine, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a response with every kind of payload survives the trip through its JSON line.
     /// </summary>
     [Fact]
@@ -135,11 +197,24 @@ public class DaemonProtocolTests
             },
             new DaemonResponse { Ok = true, Open = new DaemonOpenResult(summary, true) },
             new DaemonResponse { Ok = true, Close = new DaemonCloseResult([summary]) },
-            new DaemonResponse { Ok = true, Snap = new DaemonSnapResult("C:\\a.png", 20, 16, summary, false) },
             new DaemonResponse
             {
                 Ok = true,
-                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, summary, false, new CameraFormat(32, 24, "YUYV", 15))
+                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, 64, 48, new CropRectangle(0, 0, 64, 48), summary, false)
+            },
+            new DaemonResponse
+            {
+                Ok = true,
+                Snap = new DaemonSnapResult(
+                    "C:\\a.png",
+                    20,
+                    16,
+                    64,
+                    48,
+                    new CropRectangle(8, 6, 40, 30),
+                    summary,
+                    false,
+                    new CameraFormat(32, 24, "YUYV", 15))
             },
             DaemonResponse.Failure(DaemonErrorKind.CameraNotFound, "Camera 'x' was not found.")
         };

@@ -91,7 +91,7 @@ public class CameraSnapperTests
         // Arrange: a streaming fake camera and a request that keeps a 16x12 region
         using var folder = new TempDirectory();
         var path = folder.File("snap.jpg");
-        var request = new SnapRequest("0", path) { Crop = new CropRectangle(8, 4, 16, 12), Options = TestCameras.QuickOptions() };
+        var request = new SnapRequest("0", path) { Output = TestCameras.CropOutput(new CropRectangle(8, 4, 16, 12)), Options = TestCameras.QuickOptions() };
 
         // Act: take the picture
         var result = new CameraSnapper(TestCameras.StreamingSource()).Snap(request);
@@ -160,7 +160,7 @@ public class CameraSnapperTests
         // Arrange: a camera that delivers 64x48 and a crop that reaches past the right edge
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
-        var request = new SnapRequest("0", folder.File("snap.png")) { Crop = new CropRectangle(60, 0, 10, 10) };
+        var request = new SnapRequest("0", folder.File("snap.png")) { Output = TestCameras.CropOutput(new CropRectangle(60, 0, 10, 10)) };
 
         // Act / Assert: the crop is rejected with the size of the picture, and no device was opened
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(request));
@@ -169,18 +169,23 @@ public class CameraSnapperTests
     }
 
     /// <summary>
-    ///     Test that a crop that is not valid at all is rejected before the camera is opened.
+    ///     Test that output options that are not valid without a frame (a cell outside the grid) are rejected before
+    ///     the camera is opened.
     /// </summary>
     [Fact]
-    public void CameraSnapper_Snap_InvalidCrop_ThrowsBeforeOpen()
+    public void CameraSnapper_Snap_CellOutsideGrid_ThrowsBeforeOpen()
     {
-        // Arrange: a crop without area
+        // Arrange: a cell that does not exist in the default 8x6 grid
         using var folder = new TempDirectory();
         var source = TestCameras.StreamingSource();
-        var request = new SnapRequest("0", folder.File("snap.png")) { Crop = new CropRectangle(0, 0, 0, 10) };
+        var request = new SnapRequest("0", folder.File("snap.png"))
+        {
+            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("I9") }
+        };
 
-        // Act / Assert: the crop is rejected and the source was not asked
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(request));
+        // Act / Assert: the cell is rejected with a message that names it, and the source was not asked
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new CameraSnapper(source).Snap(request));
+        Assert.Contains("I9", exception.Message, StringComparison.Ordinal);
         Assert.Equal(0, source.CallCount);
     }
 
@@ -239,7 +244,7 @@ public class CameraSnapperTests
         };
         var request = new SnapRequest("0", folder.File("snap.png"))
         {
-            Crop = new CropRectangle(100, 100, 10, 10),
+            Output = TestCameras.CropOutput(new CropRectangle(100, 100, 10, 10)),
             Options = TestCameras.QuickOptions()
         };
 
@@ -308,12 +313,15 @@ public class CameraSnapperTests
     [Fact]
     public void CameraSnapper_ValidateRequest_GoodAndBadRequests_AcceptedAndRejected()
     {
-        // Arrange: a folder, and requests that are good, empty, of an unsupported type, and with an invalid crop
+        // Arrange: a folder, and requests that are good, empty, of an unsupported type, and with a cell outside the grid
         using var folder = new TempDirectory();
-        var good = new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(0, 0, 8, 8) };
+        var good = new SnapRequest("0", folder.File("a.png")) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 8, 8)) };
         var empty = new SnapRequest("0", " ");
         var gif = new SnapRequest("0", folder.File("a.gif"));
-        var crop = new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(-1, 0, 8, 8) };
+        var crop = new SnapRequest("0", folder.File("a.png"))
+        {
+            Output = new ImageOutputOptions { Region = ImageRegion.FromCells("Z26") }
+        };
 
         // Act / Assert: the step needs no camera, and gives the exceptions of the snapper
         CameraSnapper.ValidateRequest(good);
@@ -333,8 +341,8 @@ public class CameraSnapperTests
         var camera = TestCameras.Camera();
         var format = camera.Formats[0];
         var none = new SnapRequest("0", "a.png");
-        var inside = new SnapRequest("0", "a.png") { Crop = new CropRectangle(32, 24, 32, 24) };
-        var outside = new SnapRequest("0", "a.png") { Crop = new CropRectangle(33, 24, 32, 24) };
+        var inside = new SnapRequest("0", "a.png") { Output = TestCameras.CropOutput(new CropRectangle(32, 24, 32, 24)) };
+        var outside = new SnapRequest("0", "a.png") { Output = TestCameras.CropOutput(new CropRectangle(33, 24, 32, 24)) };
 
         // Act / Assert: no crop and the whole picture fit; one pixel too far does not, and the message says why
         CameraSnapper.CheckCropFitsFormat(none, camera, format);
@@ -344,7 +352,8 @@ public class CameraSnapperTests
     }
 
     /// <summary>
-    ///     Test that the shared save step decodes, crops, and saves a frame in the format of the extension.
+    ///     Test that the shared save step decodes, applies the output options, and saves a frame in the format of the
+    ///     extension.
     /// </summary>
     [Fact]
     public void CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize()
@@ -356,17 +365,174 @@ public class CameraSnapperTests
         var frame = session.Snapshot();
 
         // Act: save the whole frame as PNG and a crop of it as JPEG
-        var whole = CameraSnapper.SaveFrame(frame, null, folder.File("whole.png"));
-        var cropped = CameraSnapper.SaveFrame(frame, new CropRectangle(4, 4, 10, 6), folder.File("part.jpg"));
+        var whole = CameraSnapper.SaveFrame(frame, ImageOutputOptions.None, folder.File("whole.png"));
+        var cropped = CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(4, 4, 10, 6)), folder.File("part.jpg"));
 
-        // Assert: the sizes are reported and the files have them
-        Assert.Equal((64, 48), whole);
-        Assert.Equal((10, 6), cropped);
+        // Assert: the sizes, the frame size, and the region are reported and the files have the sizes
+        Assert.Equal((64, 48, 64, 48, new CropRectangle(0, 0, 64, 48)), whole);
+        Assert.Equal((10, 6, 64, 48, new CropRectangle(4, 4, 10, 6)), cropped);
         using var savedWhole = PngCodec.Load(folder.File("whole.png"));
         using var savedPart = JpegCodec.Load(folder.File("part.jpg"));
         Assert.Equal((64, 48), (savedWhole.Width, savedWhole.Height));
         Assert.Equal((10, 6), (savedPart.Width, savedPart.Height));
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => CameraSnapper.SaveFrame(frame, new CropRectangle(60, 40, 10, 10), folder.File("bad.png")));
+            () => CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(60, 40, 10, 10)), folder.File("bad.png")));
+    }
+
+    /// <summary>
+    ///     Test that every way to select a region and to scale gives the size, the frame size, and the region of the
+    ///     frame that the result reports, and that the saved file has that size.
+    /// </summary>
+    /// <param name="scenario">The output scenario of <see cref="TestOutputs"/>.</param>
+    /// <param name="width">The expected width of the picture.</param>
+    /// <param name="height">The expected height of the picture.</param>
+    /// <param name="x">The expected left edge of the region in full-frame pixels.</param>
+    /// <param name="y">The expected top edge of the region in full-frame pixels.</param>
+    /// <param name="regionWidth">The expected width of the region in full-frame pixels.</param>
+    /// <param name="regionHeight">The expected height of the region in full-frame pixels.</param>
+    [Theory]
+    [InlineData("none", 320, 240, 0, 0, 320, 240)]
+    [InlineData("crop", 160, 120, 40, 30, 160, 120)]
+    [InlineData("region", 160, 120, 80, 60, 160, 120)]
+    [InlineData("cell", 40, 40, 80, 80, 40, 40)]
+    [InlineData("cell-range", 80, 80, 80, 80, 80, 80)]
+    [InlineData("max-size", 160, 120, 0, 0, 320, 240)]
+    [InlineData("scale", 160, 120, 0, 0, 320, 240)]
+    [InlineData("grid", 320, 240, 0, 0, 320, 240)]
+    [InlineData("grid-size", 320, 240, 0, 0, 320, 240)]
+    [InlineData("cell-grid-max-size", 60, 60, 80, 80, 80, 80)]
+    public void CameraSnapper_Snap_OutputOptions_ReportsSizeSourceAndRegion(
+        string scenario, int width, int height, int x, int y, int regionWidth, int regionHeight)
+    {
+        // Arrange: a camera that delivers a 320x240 picture and a folder
+        using var folder = new TempDirectory();
+        var path = folder.File("snap.png");
+        var request = new SnapRequest("0", path) { Output = TestOutputs.Create(scenario), Options = TestCameras.QuickOptions() };
+
+        // Act: take the picture
+        var result = new CameraSnapper(TestCameras.GradientStreamingSource()).Snap(request);
+
+        // Assert: the result and the file agree on the size, and the result names the frame and the region
+        using var saved = PngCodec.Load(path);
+        Assert.Equal((width, height), (saved.Width, saved.Height));
+        Assert.Equal((width, height), (result.Width, result.Height));
+        Assert.Equal((320, 240), (result.SourceWidth, result.SourceHeight));
+        Assert.Equal(new CropRectangle(x, y, regionWidth, regionHeight), result.Region);
+    }
+
+    /// <summary>
+    ///     Test that a picture is never enlarged: a maximum size above the picture and a factor of one leave the size
+    ///     as it is.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_MaxSizeAboveFrameAndFactorOne_NeverEnlarges()
+    {
+        // Arrange: a 320x240 camera and two requests that would not make the picture smaller
+        using var folder = new TempDirectory();
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        var large = new SnapRequest("0", folder.File("large.png"))
+        {
+            Output = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(1000) },
+            Options = TestCameras.QuickOptions()
+        };
+        var one = new SnapRequest("0", folder.File("one.png"))
+        {
+            Output = new ImageOutputOptions { Scale = ImageScale.FromFactor(1) },
+            Options = TestCameras.QuickOptions()
+        };
+
+        // Act: take both pictures
+        var first = snapper.Snap(large);
+        var second = snapper.Snap(one);
+
+        // Assert: neither picture grew
+        Assert.Equal((320, 240), (first.Width, first.Height));
+        Assert.Equal((320, 240), (second.Width, second.Height));
+    }
+
+    /// <summary>
+    ///     Test that a frame of another size than the camera announced is what the region is resolved against, so that
+    ///     fractions and cells always describe the picture that was really taken.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_FrameLargerThanAnnounced_RegionResolvedAgainstRealFrame()
+    {
+        // Arrange: a camera that announces 64x48 but delivers 128x96
+        using var folder = new TempDirectory();
+        var source = TestCameras.StreamingSource();
+        source.FrameFactory = index => SyntheticFrames.SolidFrame(128, 96, 100, index);
+        var path = folder.File("snap.png");
+        var request = new SnapRequest("0", path)
+        {
+            Output = new ImageOutputOptions { Region = ImageRegion.FromFractions(0.5, 0.5, 0.5, 0.5) },
+            Options = TestCameras.QuickOptions()
+        };
+
+        // Act: take the picture
+        var result = new CameraSnapper(source).Snap(request);
+
+        // Assert: the fractions apply to 128x96, and the result says so
+        Assert.Equal((128, 96), (result.SourceWidth, result.SourceHeight));
+        Assert.Equal(new CropRectangle(64, 48, 64, 48), result.Region);
+        Assert.Equal((64, 48), (result.Width, result.Height));
+    }
+
+    /// <summary>
+    ///     Test that the grid is drawn on the picture: it changes pixels and not the size.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_Grid_ChangesPixelsButNotSize()
+    {
+        // Arrange: two requests for the same picture, one with the grid
+        using var folder = new TempDirectory();
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        var plain = new SnapRequest("0", folder.File("plain.png")) { Options = TestCameras.QuickOptions() };
+        var grid = plain with { OutputPath = folder.File("grid.png"), Output = TestOutputs.Create("grid") };
+
+        // Act: take both
+        snapper.Snap(plain);
+        snapper.Snap(grid);
+
+        // Assert: same size, but the lines and labels changed pixels
+        using var plainPixels = PngCodec.Load(plain.OutputPath);
+        using var gridPixels = PngCodec.Load(grid.OutputPath);
+        Assert.Equal((plainPixels.Width, plainPixels.Height), (gridPixels.Width, gridPixels.Height));
+        Assert.NotEmpty(ImagePixels.Differences(plainPixels, gridPixels));
+    }
+
+    /// <summary>
+    ///     Test the whole pipeline of region, scale, and grid, and that the cell names are the names of the full frame
+    ///     whichever way the region is named: one block of cells named as cells, as the pixels of that block, and as
+    ///     fractions gives the same bytes, and another block does not.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_RegionScaleGrid_CellNamesStableAcrossWaysToNameTheRegion()
+    {
+        // Arrange: cells C3 to D4 of the 8x6 grid on a 320x240 frame are 80,80,80,80, which is a quarter by a third
+        using var folder = new TempDirectory();
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        var scale = ImageScale.FromMaxSize(60);
+        var byCell = new ImageOutputOptions { Region = ImageRegion.FromCells("d4:c3"), Scale = scale, ShowGrid = true };
+        var byPixels = byCell with { Region = ImageRegion.FromPixels(new CropRectangle(80, 80, 80, 80)) };
+        var byFractions = byCell with { Region = ImageRegion.FromFractions(0.25, 1.0 / 3, 0.25, 1.0 / 3) };
+        var otherCells = byCell with { Region = ImageRegion.FromCells("D3:E4") };
+        var paths = new[] { "cell.png", "pixels.png", "fractions.png", "other.png" }.Select(folder.File).ToArray();
+
+        // Act: take the four pictures
+        var results = new[] { byCell, byPixels, byFractions, otherCells }
+            .Select((output, index) => snapper.Snap(new SnapRequest("0", paths[index])
+            {
+                Output = output,
+                Options = TestCameras.QuickOptions()
+            }))
+            .ToArray();
+
+        // Assert: the three ways to name the region agree on the region, the scaled size, and every byte
+        Assert.All(results.Take(3), result => Assert.Equal(new CropRectangle(80, 80, 80, 80), result.Region));
+        Assert.All(results.Take(3), result => Assert.Equal((60, 60), (result.Width, result.Height)));
+        Assert.Equal(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[1]));
+        Assert.Equal(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[2]));
+        Assert.NotEqual(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[3]));
+        Assert.Equal(new CropRectangle(120, 80, 80, 80), results[3].Region);
     }
 }

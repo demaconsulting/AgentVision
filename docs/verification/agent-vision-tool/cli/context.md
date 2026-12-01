@@ -17,7 +17,9 @@ N/A - standard test environment.
 - All flag properties are correctly set for each recognized argument.
 - `ArgumentException` is thrown for all unknown or malformed arguments.
 - The `snap` command and its options are parsed into typed properties, and every missing required option, option
-  without the command, command conflict, and invalid value is rejected with a message that names the option.
+  without the command, command conflict, and invalid value is rejected with a message that names the option. The
+  region, scale, and grid options become one set of output options of the library; two regions, two scales, and a grid
+  size without a grid or a cell are rejected.
 - `ExitCode` is 1 after `WriteError` is called and 0 otherwise.
 - Silent mode suppresses console output but does not affect the log file.
 
@@ -88,8 +90,18 @@ option; the command and each option value are recorded, and the exit code is 0. 
 `Context_Create_SnapCommand_SetsSnapAndOptions`.
 
 **Context_Create_SnapRequiredOptionsOnly_LeavesOptionalOptionsUnset**: Only `--camera` and `--output` are given; the
-crop, sizes, frame rate, and warm-up are unset. This scenario is tested by
+output options are the identity (no region, no scale, no grid, the default grid), and the sizes, frame rate, and warm-up
+are unset. This scenario is tested by
 `Context_Create_SnapRequiredOptionsOnly_LeavesOptionalOptionsUnset`.
+
+**Context_Create_SnapOutputOptions_RecordsRegionScaleAndGrid**: A cell block (`c3:b2`, either corner order), a maximum
+size, the grid, and a grid size of 4x3 give a region that resolves to the right pixels of a 4x3 frame, a scale that
+resolves 1920x1080 to 640x360, and the grid with its size; fractions and a factor resolve to the expected pixels. This
+scenario is tested by `Context_Create_SnapOutputOptions_RecordsRegionScaleAndGrid`.
+
+**Context_Create_SnapGridSizeWithCell_IsAcceptedAndGridNotShown**: A grid size with a cell but without `--grid` is
+accepted, names the cell with that grid, and does not draw it. This scenario is tested by
+`Context_Create_SnapGridSizeWithCell_IsAcceptedAndGridNotShown`.
 
 **Context_Create_SnapOptionsAmongOtherOptions_SetsSnapAndOptions**: The command stands last, among `--silent` and the
 options, with a warm-up of 0; everything is recorded. This scenario is tested by
@@ -109,9 +121,10 @@ are missing. This scenario is tested by `Context_Create_SnapWithHelp_DoesNotRequ
 `ArgumentException` that says `requires --output`. This scenario is tested by
 `Context_Create_SnapWithoutOutput_ThrowsArgumentException`.
 
-**Context_Create_SnapOptionWithoutSnap_ThrowsArgumentException**: Each of the seven `snap` options without the
-command throws an `ArgumentException` that names the option and the command. This scenario is tested by
-`Context_Create_SnapOptionWithoutSnap_ThrowsArgumentException`.
+**Context_Create_SnapOptionWithoutSnap_ThrowsArgumentException**: Each of the twelve `snap` options (including the
+region, scale, and grid options with a value) without the command throws an `ArgumentException` that names the option
+and the command. **Context_Create_GridWithoutSnap_ThrowsArgumentException**: the flag `--grid` with the `open` command
+does the same. These scenarios are tested by the tests of the same names.
 
 **Context_Create_SnapAndCameras_ThrowsArgumentException**: The `cameras` and `snap` commands together throw an
 `ArgumentException` that says only one command can be given. This scenario is tested by
@@ -120,6 +133,28 @@ command throws an `ArgumentException` that names the option and the command. Thi
 **Context_Create_RepeatedSnapCommand_ThrowsArgumentException**: `["snap", "snap"]` throws an `ArgumentException` that
 says the command can be given only once. This scenario is tested by
 `Context_Create_RepeatedSnapCommand_ThrowsArgumentException`.
+
+**Context_Create_SnapExclusiveOptions_ThrowsArgumentException**: `--crop` with `--region`, `--crop` with `--cell`,
+`--region` with `--cell`, and `--max-size` with `--scale`, each in both orders, throw an `ArgumentException` that names
+the pair in a fixed order and says that they cannot be used together. This scenario is tested by the test of the same
+name.
+
+**Context_Create_SnapGridSizeWithoutGridOrCell_ThrowsArgumentException**: A `--grid-size` without `--grid` or `--cell`
+throws an `ArgumentException` that says what it requires. This scenario is tested by the test of the same name.
+
+**Context_Create_SnapRegionInvalid_ThrowsArgumentException**,
+**Context_Create_SnapCellInvalid_ThrowsArgumentException**,
+**Context_Create_SnapMaxSizeInvalid_ThrowsArgumentException**,
+**Context_Create_SnapScaleInvalid_ThrowsArgumentException**, and
+**Context_Create_SnapGridSizeInvalid_ThrowsArgumentException**: Fractions that are too few, too many, not numbers, not
+finite, outside 0 to 1, or reaching past the frame; cells such as `3C`, `A0`, `AA1`, `A27`, `C3:`, `C3:D4:E5`, and
+`C03`; a maximum size of 0, a negative number, 8193, or not an integer; a factor of 0, a negative number, above 1, not a
+number, or not finite; and a grid size of `8`, `0x6`, `8x0`, `27x6`, `8x27`, `axb`, `8x6x2`, or `-8x6` each throw an
+`ArgumentException` that names the option and the expected form. Each scenario is tested by the test of the same name.
+
+**Context_Create_SnapRegionAndScaleWithDecimalPoint_UsesInvariantCulture**: With a culture whose decimal separator is a
+comma, `--region 0.25,0.5,0.5,0.5` and `--scale 0.5` mean a quarter, a half, and a half. This scenario is tested by the
+test of the same name.
 
 **Context_Create_SnapCropInvalid_ThrowsArgumentException**: A crop with too few or too many values, a value that is not
 an integer, a negative position, or a size that is not positive, or an empty crop, throws an `ArgumentException` that
@@ -139,8 +174,8 @@ This scenario is tested by `Context_Create_RemovedWidthAndHeightOptions_AreUnsup
 or empty throws an `ArgumentException` that names the option. This scenario is tested by
 `Context_Create_SnapFpsInvalid_ThrowsArgumentException`.
 
-**Context_Create_SnapOptionWithoutValue_ThrowsArgumentException**: Each of the seven `snap` options as the last
-argument, without its value, throws an `ArgumentException`. This scenario is tested by
+**Context_Create_SnapOptionWithoutValue_ThrowsArgumentException**: Each of the ten `snap` options that takes a value, as
+the last argument, without its value, throws an `ArgumentException`. This scenario is tested by
 `Context_Create_SnapOptionWithoutValue_ThrowsArgumentException`.
 
 **Context_Create_LogFlag_WithoutValue_ThrowsArgumentException**: `Context.Create` is called

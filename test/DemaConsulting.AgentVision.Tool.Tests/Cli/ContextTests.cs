@@ -272,7 +272,7 @@ public class ContextTests
         Assert.False(context.Cameras);
         Assert.Equal("Desk Camera", context.Camera);
         Assert.Equal("frame.png", context.OutputFile);
-        Assert.Equal(new CropRectangle(10, 20, 30, 40), context.Crop);
+        Assert.Equal(new CropRectangle(10, 20, 30, 40), context.Output.Region!.Resolve(100, 100, ImageGrid.Default));
         Assert.Equal(1280, context.CaptureWidth);
         Assert.Equal(720, context.CaptureHeight);
         Assert.Equal(29.97, context.Fps);
@@ -291,7 +291,10 @@ public class ContextTests
 
         // Assert: the optional options are not set
         Assert.True(context.Snap);
-        Assert.Null(context.Crop);
+        Assert.Null(context.Output.Region);
+        Assert.Null(context.Output.Scale);
+        Assert.False(context.Output.ShowGrid);
+        Assert.Equal(ImageGrid.Default, context.Output.Grid);
         Assert.Null(context.CaptureWidth);
         Assert.Null(context.CaptureHeight);
         Assert.Null(context.Fps);
@@ -362,6 +365,11 @@ public class ContextTests
     [InlineData("--camera", "0")]
     [InlineData("--output", "frame.png")]
     [InlineData("--crop", "0,0,1,1")]
+    [InlineData("--region", "0,0,1,1")]
+    [InlineData("--cell", "C3")]
+    [InlineData("--max-size", "640")]
+    [InlineData("--scale", "0.5")]
+    [InlineData("--grid-size", "4x3")]
     [InlineData("--capture-width", "640")]
     [InlineData("--capture-height", "480")]
     [InlineData("--fps", "30")]
@@ -395,6 +403,235 @@ public class ContextTests
         // Act & Assert: the command can be given only once
         var exception = Assert.Throws<ArgumentException>(() => Context.Create(["snap", "snap"]));
         Assert.Contains("only once", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that the region, scale, and grid options are all recorded in the output options, and that the region
+    ///     and the scale resolve to what the values say.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapOutputOptions_RecordsRegionScaleAndGrid()
+    {
+        // Act: create a context with a cell range, a maximum size, and a grid of another size
+        using var cells = Context.Create(
+            ["snap", "--camera", "0", "--output", "f.png", "--cell", "c3:b2", "--max-size", "640", "--grid", "--grid-size", "4x3"]);
+        using var fractions = Context.Create(
+            ["snap", "--camera", "0", "--output", "f.png", "--region", "0.25,0.5,0.5,0.5", "--scale", "0.5"]);
+
+        // Assert: the cells are normalized and resolved with the chosen grid, and the scale limits the long side
+        Assert.Equal(new CropRectangle(1, 1, 2, 2), cells.Output.Region!.Resolve(4, 3, cells.Output.Grid));
+        Assert.Equal((640, 360), cells.Output.Scale!.Resolve(1920, 1080));
+        Assert.True(cells.Output.ShowGrid);
+        Assert.Equal(new ImageGrid(4, 3), cells.Output.Grid);
+
+        // Assert: the fractions and the factor are read with the invariant culture and resolve to pixels
+        Assert.Equal(new CropRectangle(480, 540, 960, 540), fractions.Output.Region!.Resolve(1920, 1080, ImageGrid.Default));
+        Assert.Equal((960, 540), fractions.Output.Scale!.Resolve(1920, 1080));
+        Assert.False(fractions.Output.ShowGrid);
+    }
+
+    /// <summary>
+    ///     Test that a grid size is accepted with a cell, which needs it to name the cells, without drawing the grid.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapGridSizeWithCell_IsAcceptedAndGridNotShown()
+    {
+        // Act: create a context with a cell and a grid size but no --grid
+        using var context = Context.Create(
+            ["snap", "--camera", "0", "--output", "f.png", "--cell", "B2", "--grid-size", "4x3"]);
+
+        // Assert: the grid names the cell, and it is not drawn
+        Assert.Equal(new ImageGrid(4, 3), context.Output.Grid);
+        Assert.False(context.Output.ShowGrid);
+        Assert.Equal(new CropRectangle(4, 4, 4, 4), context.Output.Region!.Resolve(16, 12, context.Output.Grid));
+    }
+
+    /// <summary>
+    ///     Test that two ways to name the region, or two ways to scale, are rejected whichever order they are given in,
+    ///     with a message that names both options.
+    /// </summary>
+    /// <param name="first">The first option and its value.</param>
+    /// <param name="second">The second option and its value.</param>
+    /// <param name="expected">The expected message start.</param>
+    [Theory]
+    [InlineData("--crop 0,0,1,1", "--region 0,0,1,1", "--crop and --region cannot be used together")]
+    [InlineData("--region 0,0,1,1", "--crop 0,0,1,1", "--crop and --region cannot be used together")]
+    [InlineData("--crop 0,0,1,1", "--cell C3", "--crop and --cell cannot be used together")]
+    [InlineData("--cell C3", "--crop 0,0,1,1", "--crop and --cell cannot be used together")]
+    [InlineData("--region 0,0,1,1", "--cell C3", "--region and --cell cannot be used together")]
+    [InlineData("--cell C3", "--region 0,0,1,1", "--region and --cell cannot be used together")]
+    [InlineData("--max-size 640", "--scale 0.5", "--max-size and --scale cannot be used together")]
+    [InlineData("--scale 0.5", "--max-size 640", "--max-size and --scale cannot be used together")]
+    public void Context_Create_SnapExclusiveOptions_ThrowsArgumentException(string first, string second, string expected)
+    {
+        // Arrange: a snap command with the two options
+        var arguments = new[] { "snap", "--camera", "0", "--output", "f.png" }
+            .Concat(first.Split(' '))
+            .Concat(second.Split(' '))
+            .ToArray();
+
+        // Act & Assert: the message names both options
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments));
+        Assert.Contains(expected, exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a grid size without a grid or a cell is rejected, because it would have no effect.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapGridSizeWithoutGridOrCell_ThrowsArgumentException()
+    {
+        // Act & Assert: the message names what is missing
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--grid-size", "4x3"]));
+        Assert.Contains("--grid-size requires --grid or --cell", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that the grid flag without the snap command is rejected.
+    /// </summary>
+    [Fact]
+    public void Context_Create_GridWithoutSnap_ThrowsArgumentException()
+    {
+        // Act & Assert: the flag belongs to the snap command, also for a command that does not accept it
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(["open", "--camera", "0", "--grid"]));
+        Assert.Contains("--grid", exception.Message);
+        Assert.Contains("'snap'", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a region in fractions that is not four valid numbers inside the frame is rejected.
+    /// </summary>
+    /// <param name="region">The region value.</param>
+    [Theory]
+    [InlineData("0,0,1")]
+    [InlineData("0,0,1,1,1")]
+    [InlineData("a,b,c,d")]
+    [InlineData("0.5,0,0.75,1")]
+    [InlineData("0,0.5,1,0.75")]
+    [InlineData("-0.1,0,0.5,0.5")]
+    [InlineData("1,0,0.5,0.5")]
+    [InlineData("0,0,0,0.5")]
+    [InlineData("0,0,0.5,1.5")]
+    [InlineData("NaN,0,0.5,0.5")]
+    [InlineData("0,0,Infinity,0.5")]
+    [InlineData("")]
+    public void Context_Create_SnapRegionInvalid_ThrowsArgumentException(string region)
+    {
+        // Act & Assert: the message names the option and the expected form
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--region", region]));
+        Assert.Contains("--region requires four numbers x,y,width,height as fractions", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a cell that is not a column letter and a row number, or two of them around a colon, is rejected.
+    /// </summary>
+    /// <param name="cell">The cell value.</param>
+    [Theory]
+    [InlineData("3C")]
+    [InlineData("A0")]
+    [InlineData("AA1")]
+    [InlineData("A27")]
+    [InlineData("C3:")]
+    [InlineData("C3:D4:E5")]
+    [InlineData("C03")]
+    [InlineData("")]
+    public void Context_Create_SnapCellInvalid_ThrowsArgumentException(string cell)
+    {
+        // Act & Assert: the message names the option and the expected form
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--cell", cell]));
+        Assert.Contains("--cell requires one cell such as C3", exception.Message);
+        Assert.Contains($"but got '{cell}'", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a maximum size that is not an integer from 1 to 8192 is rejected.
+    /// </summary>
+    /// <param name="value">An invalid value.</param>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("8193")]
+    [InlineData("big")]
+    [InlineData("1.5")]
+    public void Context_Create_SnapMaxSizeInvalid_ThrowsArgumentException(string value)
+    {
+        // Act & Assert: the message names the option and the range
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--max-size", value]));
+        Assert.Contains("--max-size requires an integer between 1 and 8192", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a scale factor that is not a number above 0 and at most 1 is rejected.
+    /// </summary>
+    /// <param name="value">An invalid value.</param>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0.5")]
+    [InlineData("1.5")]
+    [InlineData("2")]
+    [InlineData("half")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("")]
+    public void Context_Create_SnapScaleInvalid_ThrowsArgumentException(string value)
+    {
+        // Act & Assert: the message names the option and says that a picture is never enlarged
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--scale", value]));
+        Assert.Contains("--scale requires a number above 0 and at most 1", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that a grid size that is not columns and rows from 1 to 26 is rejected.
+    /// </summary>
+    /// <param name="value">An invalid value.</param>
+    [Theory]
+    [InlineData("8")]
+    [InlineData("0x6")]
+    [InlineData("8x0")]
+    [InlineData("27x6")]
+    [InlineData("8x27")]
+    [InlineData("axb")]
+    [InlineData("8x6x2")]
+    [InlineData("-8x6")]
+    [InlineData("")]
+    public void Context_Create_SnapGridSizeInvalid_ThrowsArgumentException(string value)
+    {
+        // Act & Assert: the message names the option and the form
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "f.png", "--grid", "--grid-size", value]));
+        Assert.Contains("--grid-size requires columns and rows as CxR", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that fractions and the scale factor are read with the invariant culture, so a dot is the decimal
+    ///     separator everywhere.
+    /// </summary>
+    [Fact]
+    public void Context_Create_SnapRegionAndScaleWithDecimalPoint_UsesInvariantCulture()
+    {
+        // Arrange: a culture whose decimal separator is a comma
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            // Act: create a context with fractional values
+            using var context = Context.Create(
+                ["snap", "--camera", "0", "--output", "f.png", "--region", "0.25,0.5,0.5,0.5", "--scale", "0.5"]);
+
+            // Assert: the values mean a quarter, a half, and a half
+            Assert.Equal(new CropRectangle(25, 50, 50, 50), context.Output.Region!.Resolve(100, 100, ImageGrid.Default));
+            Assert.Equal((50, 50), context.Output.Scale!.Resolve(100, 100));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     /// <summary>
@@ -470,6 +707,11 @@ public class ContextTests
     [InlineData("--camera")]
     [InlineData("--output")]
     [InlineData("--crop")]
+    [InlineData("--region")]
+    [InlineData("--cell")]
+    [InlineData("--max-size")]
+    [InlineData("--scale")]
+    [InlineData("--grid-size")]
     [InlineData("--capture-width")]
     [InlineData("--capture-height")]
     [InlineData("--fps")]

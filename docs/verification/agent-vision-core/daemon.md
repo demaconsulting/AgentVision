@@ -45,6 +45,8 @@ test and the manual checks need a machine with a camera that no other program ho
 - A camera is opened once and then serves every snap from memory; a snap of a closed camera opens it and keeps it hot;
   closing one camera leaves the other hot.
 - The pictures are cropped and saved in the format of the extension, with the size of the crop.
+- A picture that is taken through the daemon, with any region, scale, and grid, is the picture of the one-shot snapshot,
+  byte for byte, with the same frame size and region.
 - A request and its answer are single JSON lines with the version and the success flag.
 - A second server of a live endpoint steps aside and the first daemon keeps its cameras.
 - Users and instances are separate daemons with separate pipes.
@@ -67,6 +69,12 @@ a camera, the cold snap did, and six pictures exist. This scenario is tested by
 **DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize**: The same crop is saved as a PNG and as a JPEG;
 both files have the size of the crop. This scenario is tested by
 `DaemonSubsystem_HostHotCameras_SnapCropPngAndJpeg_FilesHaveCropSize`.
+
+**DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot**: A daemon and a one-shot snapper over the same 320x240
+picture take it with each way to name a region (pixels, fractions, a cell, a block of cells), each way to scale (a
+maximum size, a factor), the grid, a grid of another size, and cells with a maximum size and the grid, saved as PNG, and
+the last also as JPEG and BMP; the size, the frame size, the region, and the bytes of the two pictures are equal. This
+scenario is tested by `DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot`.
 
 **DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap**: Two cameras are open; one is
 closed, the other still serves a hot snap, and a snap of the closed one opens it again, so three devices were opened in

@@ -124,9 +124,11 @@ internal sealed class Context : IDisposable
     public string? OutputFile { get; private init; }
 
     /// <summary>
-    ///     Gets the region of the picture to keep, or <see langword="null"/> to keep the whole picture.
+    ///     Gets what to do with the frame before it is saved: the region to keep (<c>--crop</c>, <c>--region</c>, or
+    ///     <c>--cell</c>), the scale (<c>--max-size</c> or <c>--scale</c>), and the grid (<c>--grid</c> and
+    ///     <c>--grid-size</c>). <see cref="ImageOutputOptions.None"/> keeps the whole frame as it is.
     /// </summary>
-    public CropRectangle? Crop { get; private init; }
+    public ImageOutputOptions Output { get; private init; } = ImageOutputOptions.None;
 
     /// <summary>
     ///     Gets the requested capture width in pixels, or <see langword="null"/> for no preference.
@@ -202,7 +204,7 @@ internal sealed class Context : IDisposable
             DaemonHost = parser.DaemonHost,
             Camera = parser.Camera,
             OutputFile = parser.OutputFile,
-            Crop = parser.Crop,
+            Output = parser.Output,
             CaptureWidth = parser.CaptureWidth,
             CaptureHeight = parser.CaptureHeight,
             Fps = parser.Fps,
@@ -356,9 +358,54 @@ internal sealed class Context : IDisposable
         public string? OutputFile { get; private set; }
 
         /// <summary>
-        ///     Gets the crop region of the <c>snap</c> command.
+        ///     The region of <c>--crop</c>, or <see langword="null"/> when it was not given.
         /// </summary>
-        public CropRectangle? Crop { get; private set; }
+        private ImageRegion? _cropRegion;
+
+        /// <summary>
+        ///     The region of <c>--region</c>, or <see langword="null"/> when it was not given.
+        /// </summary>
+        private ImageRegion? _fractionRegion;
+
+        /// <summary>
+        ///     The region of <c>--cell</c>, or <see langword="null"/> when it was not given.
+        /// </summary>
+        private ImageRegion? _cellRegion;
+
+        /// <summary>
+        ///     The scale of <c>--max-size</c>, or <see langword="null"/> when it was not given.
+        /// </summary>
+        private ImageScale? _maxSizeScale;
+
+        /// <summary>
+        ///     The scale of <c>--scale</c>, or <see langword="null"/> when it was not given.
+        /// </summary>
+        private ImageScale? _factorScale;
+
+        /// <summary>
+        ///     The grid of <c>--grid-size</c>, or <see langword="null"/> when it was not given.
+        /// </summary>
+        private ImageGrid? _gridSize;
+
+        /// <summary>
+        ///     Gets the output options of the <c>snap</c> command: region, scale, and grid.
+        /// </summary>
+        /// <remarks>
+        ///     Only meaningful once the arguments passed <see cref="ParseArguments"/>, which makes sure that at most one
+        ///     region and at most one scale was given.
+        /// </remarks>
+        public ImageOutputOptions Output => new()
+        {
+            Region = _cropRegion ?? _fractionRegion ?? _cellRegion,
+            Scale = _maxSizeScale ?? _factorScale,
+            Grid = _gridSize ?? ImageGrid.Default,
+            ShowGrid = _showGrid
+        };
+
+        /// <summary>
+        ///     Indicates whether <c>--grid</c> was given.
+        /// </summary>
+        private bool _showGrid;
 
         /// <summary>
         ///     Gets the requested capture width.
@@ -451,10 +498,38 @@ internal sealed class Context : IDisposable
                 }
             }
 
+            // The ways to name a region, and the ways to scale, exclude each other: asking for two is a mistake
+            CheckExclusive("--crop", _cropRegion != null, "--region", _fractionRegion != null);
+            CheckExclusive("--crop", _cropRegion != null, "--cell", _cellRegion != null);
+            CheckExclusive("--region", _fractionRegion != null, "--cell", _cellRegion != null);
+            CheckExclusive("--max-size", _maxSizeScale != null, "--scale", _factorScale != null);
+
+            // A grid size has no effect unless a grid is drawn or cells are named with it
+            if (_gridSize != null && !_showGrid && _cellRegion == null)
+            {
+                throw new ArgumentException("--grid-size requires --grid or --cell, because it only sets the grid that is drawn or that names the cells");
+            }
+
             // The commands need their options, unless the user only asked for help or the version
             if (command != null && !Help && !Version)
             {
                 CheckRequiredOptions(command);
+            }
+        }
+
+        /// <summary>
+        ///     Rejects two options that cannot be combined.
+        /// </summary>
+        /// <param name="first">The name of the first option.</param>
+        /// <param name="firstGiven">Whether the first option was given.</param>
+        /// <param name="second">The name of the second option.</param>
+        /// <param name="secondGiven">Whether the second option was given.</param>
+        /// <exception cref="ArgumentException">Thrown when both options were given.</exception>
+        private static void CheckExclusive(string first, bool firstGiven, string second, bool secondGiven)
+        {
+            if (firstGiven && secondGiven)
+            {
+                throw new ArgumentException($"{first} and {second} cannot be used together: give only one of them");
             }
         }
 
@@ -490,7 +565,13 @@ internal sealed class Context : IDisposable
         {
             yield return ("--camera", Camera != null, [SnapName, OpenName, CloseName]);
             yield return ("--output", OutputFile != null, [SnapName]);
-            yield return ("--crop", Crop != null, [SnapName]);
+            yield return ("--crop", _cropRegion != null, [SnapName]);
+            yield return ("--region", _fractionRegion != null, [SnapName]);
+            yield return ("--cell", _cellRegion != null, [SnapName]);
+            yield return ("--max-size", _maxSizeScale != null, [SnapName]);
+            yield return ("--scale", _factorScale != null, [SnapName]);
+            yield return ("--grid", _showGrid, [SnapName]);
+            yield return ("--grid-size", _gridSize != null, [SnapName]);
             yield return ("--capture-width", CaptureWidth != null, [SnapName, OpenName]);
             yield return ("--capture-height", CaptureHeight != null, [SnapName, OpenName]);
             yield return ("--fps", Fps != null, [SnapName, OpenName]);
@@ -589,7 +670,32 @@ internal sealed class Context : IDisposable
                     return index + 1;
 
                 case "--crop":
-                    Crop = GetRequiredCropArgument(arg, args, index);
+                    _cropRegion = ImageRegion.FromPixels(GetRequiredCropArgument(arg, args, index));
+                    return index + 1;
+
+                case "--region":
+                    _fractionRegion = GetRequiredFractionRegionArgument(arg, args, index);
+                    return index + 1;
+
+                case "--cell":
+                    _cellRegion = GetRequiredCellArgument(arg, args, index);
+                    return index + 1;
+
+                case "--max-size":
+                    _maxSizeScale = ImageScale.FromMaxSize(GetRequiredIntArgument(
+                        arg, args, index, "a longest side in pixels", 1, ImageScale.MaxSizeLimit));
+                    return index + 1;
+
+                case "--scale":
+                    _factorScale = GetRequiredScaleArgument(arg, args, index);
+                    return index + 1;
+
+                case "--grid":
+                    _showGrid = true;
+                    return index;
+
+                case "--grid-size":
+                    _gridSize = GetRequiredGridSizeArgument(arg, args, index);
                     return index + 1;
 
                 case "--capture-width":
@@ -696,6 +802,111 @@ internal sealed class Context : IDisposable
             }
 
             return new CropRectangle(numbers[0], numbers[1], numbers[2], numbers[3]);
+        }
+
+        /// <summary>
+        ///     Gets a required fraction region argument in the form <c>x,y,width,height</c>
+        /// </summary>
+        /// <param name="arg">Argument name</param>
+        /// <param name="args">All arguments</param>
+        /// <param name="index">Current index</param>
+        /// <returns>The region, in fractions of the frame</returns>
+        private static ImageRegion GetRequiredFractionRegionArgument(string arg, string[] args, int index)
+        {
+            var value = GetRequiredStringArgument(arg, args, index, "a region argument x,y,width,height as fractions");
+
+            // Four numbers, in the invariant culture so that the result does not depend on the machine
+            var parts = value.Split(',');
+            var numbers = new double[4];
+            var valid = parts.Length == numbers.Length;
+            for (var i = 0; valid && i < numbers.Length; i++)
+            {
+                valid = double.TryParse(
+                    parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out numbers[i]);
+            }
+
+            // The library decides what a valid fraction region is, so that every route agrees
+            try
+            {
+                if (valid)
+                {
+                    return ImageRegion.FromFractions(numbers[0], numbers[1], numbers[2], numbers[3]);
+                }
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // Reported below with the text that the user typed
+            }
+
+            throw new ArgumentException(
+                $"{arg} requires four numbers x,y,width,height as fractions of the frame, where x and y are from 0 " +
+                $"up to 1, width and height are above 0 and at most 1, and the region stays inside the frame, but got '{value}'",
+                nameof(args));
+        }
+
+        /// <summary>
+        ///     Gets a required cell argument such as <c>C3</c> or <c>C3:D4</c>
+        /// </summary>
+        /// <param name="arg">Argument name</param>
+        /// <param name="args">All arguments</param>
+        /// <param name="index">Current index</param>
+        /// <returns>The region of the cells</returns>
+        private static ImageRegion GetRequiredCellArgument(string arg, string[] args, int index)
+        {
+            var value = GetRequiredStringArgument(arg, args, index, "a cell such as C3, or two corners such as C3:D4");
+            try
+            {
+                return ImageRegion.FromCells(value);
+            }
+            catch (ArgumentException)
+            {
+                throw new ArgumentException(
+                    $"{arg} requires one cell such as C3 or two opposite corners such as C3:D4 (a column letter A " +
+                    $"to Z and a row number 1 to {ImageGrid.MaxRows}), but got '{value}'",
+                    nameof(args));
+            }
+        }
+
+        /// <summary>
+        ///     Gets a required scale factor argument, a number above zero and at most one
+        /// </summary>
+        /// <param name="arg">Argument name</param>
+        /// <param name="args">All arguments</param>
+        /// <param name="index">Current index</param>
+        /// <returns>The scale</returns>
+        private static ImageScale GetRequiredScaleArgument(string arg, string[] args, int index)
+        {
+            var value = GetRequiredStringArgument(arg, args, index, "a scale factor");
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var factor)
+                || !(factor > 0 && factor <= 1))
+            {
+                throw new ArgumentException(
+                    $"{arg} requires a number above 0 and at most 1 (a picture is never enlarged), but got '{value}'",
+                    nameof(args));
+            }
+
+            return ImageScale.FromFactor(factor);
+        }
+
+        /// <summary>
+        ///     Gets a required grid size argument in the form <c>CxR</c>
+        /// </summary>
+        /// <param name="arg">Argument name</param>
+        /// <param name="args">All arguments</param>
+        /// <param name="index">Current index</param>
+        /// <returns>The grid</returns>
+        private static ImageGrid GetRequiredGridSizeArgument(string arg, string[] args, int index)
+        {
+            var value = GetRequiredStringArgument(arg, args, index, "a grid size such as 8x6");
+            if (!ImageGrid.TryParse(value, out var grid))
+            {
+                throw new ArgumentException(
+                    $"{arg} requires columns and rows as CxR, for example 8x6 (1 to {ImageGrid.MaxColumns} columns " +
+                    $"and 1 to {ImageGrid.MaxRows} rows), but got '{value}'",
+                    nameof(args));
+            }
+
+            return grid;
         }
 
         /// <summary>

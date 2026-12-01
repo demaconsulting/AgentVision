@@ -57,7 +57,8 @@ exit code is 1, and no file exists. The result does not depend on the machine. T
 `Program_Run_SnapCommand_RunsSnap`.
 
 **Program_Run_Help_ListsSnapAndOptions**: `Program.Run` is called with a context from `["--help"]`; the usage text
-contains the `snap` command and the options `--camera`, `--output`, `--crop`, `--capture-width`, `--capture-height`,
+contains the `snap` command and the options `--camera`, `--output`, `--crop`, `--region`, `--cell`, `--max-size`,
+`--scale`, `--grid`, `--grid-size`, `--capture-width`, `--capture-height`,
 `--fps`, and
 `--warmup` (and not the former `--width` and `--height`), and exit code is 0. This scenario is tested by
 `Program_Run_Help_ListsSnapAndOptions`.

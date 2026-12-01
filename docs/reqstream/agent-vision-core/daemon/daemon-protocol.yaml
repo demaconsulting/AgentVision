@@ -33,15 +33,19 @@ sections:
                 title: >-
                   The DaemonProtocol shall carry the requests of every command (ping, status, open, close, snap, and
                   shutdown) with their options, including the capture width and capture height as captureWidth and
-                  captureHeight, and every kind of response payload, including the requested format of a snap, unchanged
-                  through a JSON line, and shall ignore members that it does not know.
+                  captureHeight and the output options of a snap (crop, region, cells, maxSize, scale, grid, and
+                  gridSize), and every kind of response payload, including the size of the frame, the region, and the
+                  requested format of a snap, unchanged through a JSON line, and shall ignore members that it does not
+                  know.
                 justification: |
                   The commands are the whole interface of the daemon. Ignoring unknown members lets a newer client
-                  add an option without breaking an older daemon. The capture options carry the names of the
-                  command-line options, so that a request reads like the command that caused it.
+                  add an option without breaking an older daemon. The options carry the names of the command-line
+                  options, so that a request reads like the command that caused it, and the answer carries what the
+                  command-line tool needs to describe the picture.
                 tests:
                   - DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips
                   - DaemonProtocol_ParseResponse_EveryPayload_RoundTrips
+                  - DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames
                   - DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored
 
               - id: AgentVisionCore-DaemonProtocol-ErrorKinds
@@ -73,9 +77,10 @@ sections:
 
               - id: AgentVisionCore-DaemonProtocol-Version
                 title: >-
-                  The DaemonProtocol shall name its version (version 2, which renamed the capture options and added the
-                  requested format to the answer of a snap) in every message, and shall read a request of another
-                  version as its envelope only, because the other members may mean something else in that version.
+                  The DaemonProtocol shall name its version (version 2, which renamed the capture options, added the
+                  output options to the request of a snap, and added the frame size, the region, and the requested
+                  format to its answer) in every message, and shall read a request of another version as its envelope
+                  only, because the other members may mean something else in that version.
                 justification: |
                   The meaning of the options can change between versions, as it did when the capture options were
                   renamed. Reading only the envelope of a foreign request lets the daemon refuse it precisely, without

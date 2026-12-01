@@ -22,9 +22,9 @@ with a camera.
 
 - All unit tests pass with zero failures.
 - A picture of the fake camera is saved with the size of the chosen format, and the command reports the file, size,
-  and camera name with exit code 0.
-- The crop, capture size, frame rate, and warm-up options reach the library: the small format is opened and the file
-  holds only the cropped region.
+  camera name, the size of the frame, and the region of the frame with exit code 0.
+- The region, scale, grid, capture size, frame rate, and warm-up options reach the library: the small format is opened,
+  the file holds only the selected region at the requested size, and the line names the region in full-frame pixels.
 - When the daemon holds the camera open in another format than the capture options select, the picture is saved, the
   result line is unchanged, a warning on the error channel names the open format and the way to change it, and the exit
   code is 0; `--silent` hides the warning and `--log` keeps it. No other case warns.
@@ -32,20 +32,33 @@ with a camera.
   on both routes.
 - An unknown camera, a camera that cannot be opened, a camera that fails, a missing folder, an unsupported extension,
   and a crop outside the picture each give a message that starts with `Error:` on the error channel and exit code 1;
-  the message does not show parameter names of the library.
+  the message does not show parameter names of the library. A cell outside the grid does the same before any camera is
+  touched.
 - No camera stays open after a failure, and no camera is opened when the request is wrong before the camera is needed.
 - The silent option keeps the result and the errors off the console, and an error still gives exit code 1; the log
   option keeps both in the log file.
 - Null arguments are rejected, and a context without the camera or the output file is rejected.
 - With a daemon running, the picture is taken by the daemon, which opens the camera once for several pictures, the
-  output path sent is absolute, the result line is the same as without the daemon, and a failure of the daemon is an
+  output path sent is absolute, the result line and the picture bytes are the same as without the daemon, for every
+  region, scale, and grid, and a failure of the daemon is an
   error and not a reason to take the picture in this process.
 
 ### Test Scenarios
 
 **SnapCommand_Run_FakeCamera_SavesFileAndReportsIt**: The fake camera is snapped by index with no warm-up; the PNG
-file has the size of the larger format, the output is `Saved <file> (64x48) from Desk Camera`, the error output is
-empty, and the exit code is 0. This scenario is tested by `SnapCommand_Run_FakeCamera_SavesFileAndReportsIt`.
+file has the size of the larger format, the output is `Saved <file> (64x48) from Desk Camera; frame 64x48, region
+0,0,64,48`, the error output is empty, and the exit code is 0. This scenario is tested by
+`SnapCommand_Run_FakeCamera_SavesFileAndReportsIt`.
+
+**SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion**: Eight command lines (a pixel crop,
+fractions, a cell, a block of cells with a grid size of 4x3, a maximum size, a factor, the grid, and cells with a
+maximum size and the grid) are run against the 64x48 fake camera; each saves a file of the expected size and prints the
+size of the picture, the frame 64x48, and the region in full-frame pixels. This scenario is tested by
+`SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion`.
+
+**SnapCommand_Run_CellOutsideGrid_WritesErrorBeforeCameraIsTouched**: Cell `I9` of the default 8x6 grid gives an error
+that names the cell and the grid, without a parameter name; the source was never opened and no file exists. This
+scenario is tested by `SnapCommand_Run_CellOutsideGrid_WritesErrorBeforeCameraIsTouched`.
 
 **SnapCommand_Run_CameraByName_SavesFileAndClosesCamera**: The camera is chosen by its name; the file exists and the
 one device that was opened was disposed. This scenario is tested by
@@ -114,6 +127,11 @@ none. This scenario is tested by `SnapCommand_Run_DaemonRunning_RoutesToDaemonAn
 endpoint that nobody serves; the two result lines are equal. This scenario is tested by
 `SnapCommand_Run_DaemonOrInProcess_PrintsTheSameLine`.
 
+**SnapCommand_Run_OutputOptionsDaemonOrInProcess_PrintsTheSameLineAndSavesTheSameBytes**: Five command lines with output
+options (a pixel crop, fractions with a factor, cells, a maximum size with the grid, and cells with a grid size, a
+maximum size, and the grid) are run through a daemon and in this process on the same synthetic camera; the lines are
+equal and the picture files have the same bytes. This scenario is tested by the test of the same name.
+
 **SnapCommand_Run_NoDaemon_TakesPictureInProcess** and **SnapCommand_Run_SnapperOverload_IgnoresRunningDaemon**: With no
 daemon the local source opens the camera and closes it; with the overload that takes only a snapper, a running daemon is
 ignored and its camera is never opened. Each scenario is tested by the test of the same name.
@@ -166,16 +184,22 @@ the `snap` command or the capture library, a person checks by hand and records t
    `Saved` line, and writes a picture that is not dark and shows the scene.
 2. The same picture can be taken by the `Id` and by the name of the camera.
 3. `--crop` keeps exactly the requested region, and `--capture-width`, `--capture-height`, and `--fps` open the closest
-   format; the printed size is the size of the file. Without them the camera opens at its highest resolution that
-   offers 15 frames per second or more (check the size of the printed line against `agentvision cameras`).
-4. `--warmup 0` gives a darker or less settled picture than the default on a camera that needs the warm-up.
-5. While another program holds the camera, the command exits 1 with a message that names the camera, and no file is
+   format; the printed size is the size of the file, and the printed region reproduces the picture when given as
+   `--crop`. Without them the camera opens at its highest resolution that offers 15 frames per second or more (check the
+   size of the printed line against `agentvision cameras`).
+4. Glance, then focus: `--max-size 640 --grid` gives a small picture of the whole frame with legible cell names on
+   light and dark areas; `--cell C3:D4` (also with `--max-size`), `--region`, and `--scale` keep the part of the frame
+   that the cells and fractions name, and the printed region matches the cells of the glance. `--grid-size 4x3 --grid`
+   changes the grid, and `--max-size` together with `--scale` is an error. Through the daemon the printed lines are the
+   same and the pictures show the same part of the frame.
+5. `--warmup 0` gives a darker or less settled picture than the default on a camera that needs the warm-up.
+6. While another program holds the camera, the command exits 1 with a message that names the camera, and no file is
    written.
-6. After every run, another program (such as the camera app of the operating system) can open the camera: the camera
+7. After every run, another program (such as the camera app of the operating system) can open the camera: the camera
    is closed.
-7. Opening a `VideoForWindows` camera (usually the entry named `Default`) is a known limitation: the command exits 1
+8. Opening a `VideoForWindows` camera (usually the entry named `Default`) is a known limitation: the command exits 1
    after the open timeout (about 15 seconds) with a message that names the camera, says the backend did not open the
    device, and recommends the `DirectShow` or `MediaFoundation` entry of the same camera. That entry works.
-8. A camera whose privacy shutter or switch is closed, or whose access the operating system denied, can deliver a
+9. A camera whose privacy shutter or switch is closed, or whose access the operating system denied, can deliver a
    placeholder picture (for example a dark blue screen with a crossed camera icon). This is device behavior and not a
    defect; opening the shutter or the privacy setting gives real pictures.

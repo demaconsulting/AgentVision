@@ -61,7 +61,9 @@ any order. The commands may stand among them; give only one command.
 | `--depth <n>` | First heading level of the self-test report, 1 to 6; default 1. |
 
 These options belong to the commands named in the second column and are an
-error without one of them; see [[snap]], [[open]], and [[close]] for what
+error without one of them; see
+[[snap]], [[snap-output]], [[open]], and
+[[close]] for what
 they do.
 
 | Option | Commands | Meaning |
@@ -70,6 +72,10 @@ they do.
 | `--all` | `close` | Close every open camera, instead of `--camera`. |
 | `--output <file>` | `snap` | Required. The picture file: `.png`, `.jpg`, `.jpeg`, or `.bmp`. |
 | `--crop <x,y,w,h>` | `snap` | Keep only this region of the picture, in pixels. |
+| `--region <x,y,w,h>` | `snap` | Keep this region, as fractions of the frame from 0 to 1. |
+| `--cell <c>[:<c>]` | `snap` | Keep one grid cell such as `C3`, or a block such as `C3:D4`. |
+| `--max-size <px>`, `--scale <f>` | `snap` | Shrink to a longest side, or by a factor; never enlarge. |
+| `--grid`, `--grid-size <c>x<r>` | `snap` | Draw the labeled grid, default `8x6`. |
 | `--capture-width <px>`, `--capture-height <px>` | `snap`, `open` | Capture at this size; default: the highest. |
 | `--fps <n>` | `snap`, `open` | Prefer this capture frame rate. |
 | `--warmup <ms>` | `snap`, `open` | Discard the frames of the first milliseconds, 0 to 60000; default 1000. |

@@ -23,15 +23,21 @@ N/A - standard test environment.
 #### Test Scenarios
 
 **DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips**: A request of each of the six commands, with the options it
-uses (including a path with quotes), is written and read back equal. This scenario is tested by the test of the same
-name.
+uses (including a path with quotes, a snap with fractions, a factor, and a grid size, and a snap with cells, a maximum
+size, and the grid), is written and read back equal. This scenario is tested by the test of the same name.
 
 **DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (2), `cmd`, `camera`, `captureWidth`,
 `captureHeight`, `fps`, and `warmupMs`, has no `width` or `height`, and leaves out the members that are null. This
 scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
 
+**DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames**: A snap request with cells, a maximum size, the grid,
+and a grid size has `cells`, `maxSize`, `grid`, and `gridSize`, and none of `crop`, `region`, and `scale`; the answer
+has `sourceWidth`, `sourceHeight`, and `region` as an object, and no `requestedFormat`. This scenario is tested by
+`DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames`.
+
 **DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Responses with a ping, status, open, close, snap (with and
-without a requested format), and error payload are written and read back. This scenario is tested by
+without a requested format, with the frame size and the region), and error payload are written and read back. This
+scenario is tested by
 `DaemonProtocol_ParseResponse_EveryPayload_RoundTrips`.
 
 **DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind maps to its camel-case text and

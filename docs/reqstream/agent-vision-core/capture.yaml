@@ -5,7 +5,7 @@
 # - Define requirements for the AgentVisionCore Capture subsystem
 # - The Capture subsystem spans CameraSelector (which camera and format a request means), CameraOpener (opens a
 #   camera), CameraSession (the open, "hot" camera that holds the latest frame), and CameraSnapper (the one-shot
-#   open, snap, crop, save, and close)
+#   open, snap, apply the output options, save, and close)
 # - Subsystem requirements decompose the system requirements for hot capture; they are validated by
 #   CaptureSubsystemTests.cs, which uses a hand-written camera source, so no camera hardware is needed
 
@@ -130,7 +130,8 @@ sections:
           - id: AgentVisionCore-Capture-OneShot
             title: >-
               The Capture subsystem shall take one picture in a single call: check the request, open the camera,
-              snapshot, crop, save, and close the camera on every path.
+              snapshot, apply the output options (region, scale, grid), save, report the frame and the region, and
+              close the camera on every path.
             justification: |
               The one-shot snapshot composes the other parts of the subsystem (select, open, snapshot, close) with
               the image operations. It validates first so that a wrong request fails at once, and it always closes
@@ -141,6 +142,7 @@ sections:
               - AgentVisionCore-CameraSnapper-AlwaysCloses
             tests:
               - CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses
+              - CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion
 
           - id: AgentVisionCore-Capture-Statistics
             title: >-
@@ -157,8 +159,9 @@ sections:
 
           - id: AgentVisionCore-Capture-SharedSnapshotSteps
             title: >-
-              The Capture subsystem shall let other parts of the library validate a snapshot request, check a crop
-              against a format, and decode, crop, and save a frame with exactly the rules of the one-shot snapshot.
+              The Capture subsystem shall let other parts of the library validate a snapshot request, check a pixel
+              crop against a format, and decode, apply the output options to, and save a frame with exactly the rules
+              of the one-shot snapshot.
             justification: |
               A picture taken from a camera that is already open (by the background daemon) must be identical to one
               taken by the one-shot snapshot, with the same checks and the same file. Sharing the steps, instead of

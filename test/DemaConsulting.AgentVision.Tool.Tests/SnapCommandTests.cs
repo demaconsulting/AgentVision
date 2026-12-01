@@ -125,9 +125,83 @@ public class SnapCommandTests
 
             // Assert: the file has the size of the best format, the message reports it, and nothing failed
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal($"Saved {path} (64x48) from Desk Camera", result.Output.TrimEnd());
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", result.Output.TrimEnd());
             Assert.Equal(string.Empty, result.Error);
             Assert.Equal((64, 48), ReadSize(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the command saves the region, scale, and grid that the options ask for, and that the line names the
+    ///     size of the picture, the size of the frame, and the region of the frame in pixels.
+    /// </summary>
+    /// <param name="options">The output options of the command line, separated by spaces.</param>
+    /// <param name="width">The expected width of the picture.</param>
+    /// <param name="height">The expected height of the picture.</param>
+    /// <param name="region">The expected region as the line prints it.</param>
+    [Theory]
+    [InlineData("--crop 8,6,32,24", 32, 24, "8,6,32,24")]
+    [InlineData("--region 0.5,0.5,0.5,0.5", 32, 24, "32,24,32,24")]
+    [InlineData("--cell B2", 8, 8, "8,8,8,8")]
+    [InlineData("--cell b2:c3 --grid-size 4x3", 32, 32, "16,16,32,32")]
+    [InlineData("--max-size 32", 32, 24, "0,0,64,48")]
+    [InlineData("--scale 0.25", 16, 12, "0,0,64,48")]
+    [InlineData("--grid", 64, 48, "0,0,64,48")]
+    [InlineData("--cell C3:D4 --max-size 16 --grid", 16, 16, "16,16,16,16")]
+    public void SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion(
+        string options, int width, int height, string region)
+    {
+        // Arrange: a fake camera and an output file in a new folder
+        var folder = CreateFolder();
+        try
+        {
+            var path = Path.Combine(folder, "out.png");
+            var arguments = new[] { "snap", "--camera", "0", "--output", path, "--warmup", "0" }
+                .Concat(options.Split(' '))
+                .ToArray();
+
+            // Act: snap with the output options
+            var result = RunCommand(CreateSource(), arguments);
+
+            // Assert: the file and the line agree on the size, and the line names the frame and the region
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(
+                $"Saved {path} ({width}x{height}) from Desk Camera; frame 64x48, region {region}",
+                result.Output.TrimEnd());
+            Assert.Equal((width, height), ReadSize(path));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a cell outside the grid is an error of the command, before the camera is touched.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_CellOutsideGrid_WritesErrorBeforeCameraIsTouched()
+    {
+        // Arrange: a fake camera
+        var folder = CreateFolder();
+        try
+        {
+            var source = CreateSource();
+
+            // Act: snap a cell that does not exist in the 8x6 grid
+            var result = RunCommand(
+                source, "snap", "--camera", "0", "--output", Path.Combine(folder, "a.png"), "--cell", "I9");
+
+            // Assert: an error that names the cell and the grid, no camera call, and no file
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("Error: The cell 'I9' does not exist in the 8x6 grid", result.Error);
+            Assert.DoesNotContain("(Parameter", result.Error);
+            Assert.Equal(0, source.OpenCount);
+            Assert.Empty(Directory.GetFiles(folder));
         }
         finally
         {
@@ -546,7 +620,49 @@ public class SnapCommandTests
             Assert.Equal(0, viaDaemon.ExitCode);
             Assert.Equal(0, inProcess.ExitCode);
             Assert.Equal(inProcess.Output, viaDaemon.Output);
-            Assert.Equal($"Saved {path} (64x48) from Desk Camera", viaDaemon.Output.TrimEnd());
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", viaDaemon.Output.TrimEnd());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the output options give the same line and the same picture bytes whether the daemon or this process
+    ///     takes the picture.
+    /// </summary>
+    /// <param name="options">The output options of the command line, separated by spaces.</param>
+    [Theory]
+    [InlineData("--crop 8,6,32,24")]
+    [InlineData("--region 0.25,0.25,0.5,0.5 --scale 0.5")]
+    [InlineData("--cell C3:D4")]
+    [InlineData("--max-size 32 --grid")]
+    [InlineData("--cell B2:C3 --grid-size 4x3 --grid --max-size 24")]
+    public void SnapCommand_Run_OutputOptionsDaemonOrInProcess_PrintsTheSameLineAndSavesTheSameBytes(string options)
+    {
+        // Arrange: one folder, a running daemon, and an endpoint that nobody serves
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        using var idle = new TempFolder();
+        try
+        {
+            var path = Path.Combine(folder, "frame.png");
+            var arguments = new[] { "snap", "--camera", "0", "--output", path, "--warmup", "0" }
+                .Concat(options.Split(' '))
+                .ToArray();
+
+            // Act: snap through the daemon and keep the file, then snap in this process over the same file
+            var viaDaemon = RunRouted(CreateSource(), daemon.Endpoint, arguments);
+            var daemonBytes = File.ReadAllBytes(path);
+            File.Delete(path);
+            var inProcess = RunRouted(CreateSource(), idle.NewEndpoint(), arguments);
+
+            // Assert: the lines are equal, and so are the bytes of the pictures
+            Assert.Equal(0, viaDaemon.ExitCode);
+            Assert.Equal(0, inProcess.ExitCode);
+            Assert.Equal(inProcess.Output, viaDaemon.Output);
+            Assert.Equal(daemonBytes, File.ReadAllBytes(path));
         }
         finally
         {
@@ -634,7 +750,7 @@ public class SnapCommandTests
 
             // Assert: the picture is in the open format, the result line is the usual one, and the warning is on stderr
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal($"Saved {path} (64x48) from Desk Camera", result.Output.TrimEnd());
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera; frame 64x48, region 0,0,64,48", result.Output.TrimEnd());
             Assert.Equal((64, 48), ReadSize(path));
             Assert.StartsWith("Warning: ", result.Error);
             Assert.Contains("already open in 64x48 JPEG 30 fps", result.Error);
@@ -803,7 +919,10 @@ public class SnapCommandTests
                 "unused",
                 10,
                 8,
-                new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(10, 8, "JPEG", 30)),
+                20,
+                16,
+                new CropRectangle(2, 4, 10, 8),
+                new DaemonCameraSummary(0, "Fake:0", "Desk Camera", "Fake", new CameraFormat(20, 16, "JPEG", 30)),
                 false)
         });
         string? received = null;
@@ -819,7 +938,9 @@ public class SnapCommandTests
         Assert.NotNull(output);
         Assert.True(Path.IsPathFullyQualified(output));
         Assert.Equal(Path.GetFullPath(Path.Combine("sub", "rel.png")), output);
-        Assert.Equal($"Saved {Path.Combine("sub", "rel.png")} (10x8) from Desk Camera", result.Output.TrimEnd());
+        Assert.Equal(
+            $"Saved {Path.Combine("sub", "rel.png")} (10x8) from Desk Camera; frame 20x16, region 2,4,10,8",
+            result.Output.TrimEnd());
     }
 
     /// <summary>

@@ -61,7 +61,10 @@ and reaches pictures through the Imaging subsystem; nothing in it knows a captur
 
 **Wire protocol**: The commands and their members. Every request has the version `v` and the command `cmd`; every
 response has `v`, `ok`, and (on failure) `error`. The open options are the optional members `captureWidth`,
-`captureHeight`, `fps`, and `warmupMs`. They apply only when the daemon opens the camera.
+`captureHeight`, `fps`, and `warmupMs`. They apply only when the daemon opens the camera. A `snap` also carries its
+output options: one of the alternative regions `crop` (pixels), `region` (fractions), or `cells` (such as `C3:D4`), one
+of the scales `maxSize` or `scale`, and `grid` with an optional `gridSize` (such as `4x3`). The daemon builds the same
+output options that an in-process caller would build, with the same factories of the library.
 
 | Command | Request members | Success payload (member of the response) |
 | --- | --- | --- |
@@ -69,15 +72,17 @@ response has `v`, `ok`, and (on failure) `error`. The open options are the optio
 | `status` | none | `status`: ping data and the open cameras |
 | `open` | `camera`, open options | `open`: the camera and `alreadyOpen` |
 | `close` | `camera`, or `all` | `close`: the cameras that were closed |
-| `snap` | `camera`, absolute `output`, `crop`, options | `snap`: file, size, camera, `openedNow`, `requestedFormat` |
+| `snap` | `camera`, absolute `output`, output options, options | `snap`: file, size, frame, region, camera, flags |
 | `shutdown` | none | `close`: the cameras that were closed |
 
-The `requestedFormat` of a `snap` answer is present only when the open options of the request select another format
-than the one the camera is open in.
+A `snap` answer names the `file`, the size of the saved picture, `sourceWidth` and `sourceHeight` of the full frame, the
+`region` of the frame that the picture shows in full-frame pixels, the camera, and `openedNow`. Its `requestedFormat` is
+present only when the open options of the request select another format than the one the camera is open in.
 
 An error has a `kind` (`cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`, `invalidRequest`, `io`,
 `image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 2 (version 1 named the capture
-options `width` and `height` and had no `requestedFormat`); `ping` and `shutdown` are accepted at any version.
+options `width` and `height` and had neither the output options, the frame size and region, nor `requestedFormat`);
+`ping` and `shutdown` are accepted at any version.
 
 **Files**: The lock file `daemon[-{instance}].lock` and the log file `daemon[-{instance}].log` in the `AgentVision`
 folder of the per-user application data folder. The daemon holds the lock exclusively for its whole life; the log file
@@ -124,8 +129,9 @@ other. The registry's own lock is held for dictionary access only and never duri
 
 **Hot path.** A snap of a camera that is open finds the session in the registry without listing devices (the camera
 list is cached and read again before a camera is opened, when nothing matches, and after a session failed), validates
-the request with the rules of `CameraSnapper`, takes the newest frame with one volatile read, and decodes, crops, and
-saves it with the shared steps of `CameraSnapper`. A camera that is not open is opened by the snap and stays open. A
+the request with the rules of `CameraSnapper`, takes the newest frame with one volatile read, and decodes it, applies
+the output options (region, scale, grid), and saves it with the shared steps of `CameraSnapper`. A camera that is not
+open is opened by the snap and stays open. A
 hot session that lost its camera is replaced once; a session that cannot deliver a frame is closed, as the one-shot
 snapshot would.
 
@@ -146,7 +152,8 @@ with both versions and the advice to stop and start the daemon.
 
 **Cross-hierarchy dependencies.** The subsystem depends on `CameraOpener`, `CameraSelector`, `CameraSession`,
 `CameraSnapper`, `CameraOpenOptions`, `SnapRequest`, and the exceptions of the Capture subsystem, on `ICameraSource`,
-`CameraEnumerator`, `CameraInfo`, and `CameraFormat` of the Cameras subsystem, and on `CropRectangle` of the Imaging
+`CameraEnumerator`, `CameraInfo`, and `CameraFormat` of the Cameras subsystem, and on `CropRectangle`,
+`ImageOutputOptions`, `ImageRegion`, `ImageScale`, and `ImageGrid` of the Imaging
 subsystem (and, through `CameraSnapper`, on `CameraImage`). The subsystem tests use a fake `ICameraSource` and the real
 Imaging subsystem, over real pipes in one process.
 

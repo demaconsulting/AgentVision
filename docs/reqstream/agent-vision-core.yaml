@@ -250,17 +250,23 @@ sections:
 
       - id: AgentVisionCore-System-Snapshot
         title: >-
-          The library shall take one picture with a single call: open a camera, let it warm up, save one frame
-          (optionally cropped) to a file, and close the camera again, also when a step fails.
+          The library shall take one picture with a single call: open a camera, let it warm up, save one frame to a
+          file with the optional region, scale, and grid applied in that order, report the size of the picture, the
+          size of the full frame, and the region of the frame that the picture shows, and close the camera again, also
+          when a step fails; the same options shall give the same picture when the camera is already open in the
+          daemon.
         tags: [system]
         justification: |
           Many uses need one picture and nothing more, and the command-line tool must stay a thin front-end. A
           single library call that owns the whole sequence, including the cleanup, keeps that logic in one tested
-          place and guarantees that a failed attempt never leaves a camera open.
+          place and guarantees that a failed attempt never leaves a camera open. An agent looks first at a small
+          picture of the whole frame and then at the cells that matter, so the options must work, and give the same
+          picture, whether the camera is opened for the call or has been hot for hours.
         children:
           - AgentVisionCore-Capture-OneShot
         tests:
           - AgentVisionCore_Snap_FakeCamera_SavesCroppedPng
+          - AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon
 
       - id: AgentVisionCore-System-Daemon
         title: >-

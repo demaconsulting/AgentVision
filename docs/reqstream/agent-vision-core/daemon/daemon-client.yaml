@@ -18,7 +18,8 @@ sections:
               - id: AgentVisionCore-DaemonClient-Commands
                 title: >-
                   The DaemonClient shall offer a typed call for every command of the daemon (ping, status, open, close,
-                  close all, snap, and shutdown), send the options that the caller gives, and refuse a snap whose output
+                  close all, snap, and shutdown), send the options that the caller gives, including the region, scale,
+                  and grid of a snap as the members of the protocol that belong to them, and refuse a snap whose output
                   path is not absolute.
                 justification: |
                   Every consumer of the daemon, and not only the command-line tool, should get the same behavior without
@@ -27,6 +28,7 @@ sections:
                 tests:
                   - DaemonClient_Commands_AgainstDaemon_ReturnTypedResults
                   - DaemonClient_Open_WithSizeOptions_DaemonOpensThatFormat
+                  - DaemonClient_Snap_OutputOptions_AreSentAsProtocolMembers
                   - DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException
 
               - id: AgentVisionCore-DaemonClient-NotRunning

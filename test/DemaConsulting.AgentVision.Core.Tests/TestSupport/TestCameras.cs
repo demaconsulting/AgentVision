@@ -20,6 +20,7 @@
 
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
 
 namespace DemaConsulting.AgentVision.Core.Tests.TestSupport;
 
@@ -102,6 +103,36 @@ internal static class TestCameras
             FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
         };
     }
+
+    /// <summary>
+    ///     Creates a fake source with one camera that streams a deterministic gradient picture of a given size by
+    ///     itself, so that the pixels of every region differ from each other.
+    /// </summary>
+    /// <param name="width">The width of the frames in pixels.</param>
+    /// <param name="height">The height of the frames in pixels.</param>
+    /// <returns>The source; the camera announces exactly this size as its only format.</returns>
+    public static FakeCameraSource GradientStreamingSource(int width = 320, int height = 240)
+    {
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Gradient Camera",
+            "Gradient Camera",
+            "Fake",
+            [new CameraFormat(width, height, "JPEG", 30)]);
+        var jpeg = SyntheticFrames.ToJpeg(SyntheticFrames.Gradient(width, height));
+        return new FakeCameraSource([camera])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
+    ///     Creates output options that keep a pixel region and change nothing else.
+    /// </summary>
+    /// <param name="area">The region in pixels of the full frame.</param>
+    /// <returns>The options.</returns>
+    public static ImageOutputOptions CropOutput(CropRectangle area) =>
+        new() { Region = ImageRegion.FromPixels(area) };
 
     /// <summary>
     ///     Options without warm-up and with short waits, so that tests are fast.

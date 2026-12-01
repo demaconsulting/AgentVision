@@ -143,6 +143,31 @@ public sealed class ImageScale
     }
 
     /// <summary>
+    ///     Gets the longest side of a max-size scale.
+    /// </summary>
+    /// <param name="pixels">The longest side when the method returns <see langword="true"/>; otherwise zero.</param>
+    /// <returns><see langword="true"/> when this scale was made with <see cref="FromMaxSize"/>.</returns>
+    /// <remarks>
+    ///     Internal, so that the daemon units can transmit a scale without exposing its representation.
+    /// </remarks>
+    internal bool TryGetMaxSize(out int pixels)
+    {
+        pixels = _maxSize;
+        return _maxSize != 0;
+    }
+
+    /// <summary>
+    ///     Gets the factor of a factor scale.
+    /// </summary>
+    /// <param name="factor">The factor when the method returns <see langword="true"/>; otherwise zero.</param>
+    /// <returns><see langword="true"/> when this scale was made with <see cref="FromFactor"/>.</returns>
+    internal bool TryGetFactor(out double factor)
+    {
+        factor = _factor;
+        return _maxSize == 0;
+    }
+
+    /// <summary>
     ///     Formats the scale the way it is written on a command line.
     /// </summary>
     /// <returns>The longest side in pixels, or the factor in the invariant culture.</returns>

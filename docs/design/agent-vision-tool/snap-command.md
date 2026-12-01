@@ -9,10 +9,11 @@
 output channels, so that the exit code says whether the picture was saved. The picture is taken through the background
 daemon (the library's `DaemonClient`) when one runs, so that the camera stays open between pictures, and by the
 AgentVisionCore library's `CameraSnapper`, which opens the camera, takes the picture, and closes it, otherwise. It is a
-thin front-end: choosing the camera and the format, the warm-up, decoding, cropping, saving, and closing the camera
-belong to the library, so the unit contains no camera logic. It keeps no state about the run and does not depend on how
-it was called, so another host of the command (a background service that keeps its own `CameraSnapper`) can call the
-same `Run` overload.
+thin front-end: choosing the camera and the format, the warm-up, decoding, selecting the region, scaling, drawing the
+grid, saving, and closing the camera
+belong to the library, so the unit contains no camera logic and no image logic. It keeps no state about the run and does
+not depend on how it was called, so another host of the command (a background service that keeps its own
+`CameraSnapper`) can call the same `Run` overload.
 
 ### Data Model
 
@@ -25,8 +26,8 @@ same `Run` overload.
 - *Parameters*: `Context context` — the options and the output target.
 - *Returns*: `void`.
 - *Preconditions*: `context` is not null and has the `--camera` and `--output` values.
-- *Postconditions*: Either the line `Saved <file> (<width>x<height>) from <camera name>` has been written, or an error
-  has been reported and the exit code of `context` is 1.
+- *Postconditions*: Either the line `Saved <file> (<width>x<height>) from <camera name>; frame <width>x<height>, region
+  <x>,<y>,<width>,<height>` has been written, or an error has been reported and the exit code of `context` is 1.
 
 Creates a `CameraSnapper` that uses the cameras of the host and calls the overload below with the default endpoint of
 the user (which the `AGENTVISION_INSTANCE` environment variable can select).
@@ -43,7 +44,8 @@ given snapper otherwise.
 - *Preconditions*: `context` and `snapper` are not null; `context` has the camera and the output file.
 - *Postconditions*: As above. With the snapper, the camera is closed before the method returns.
 
-The method maps the options to a `SnapRequest`: the camera and output file; the crop; a `CameraOpenOptions` with the
+The method maps the options to a `SnapRequest`: the camera and output file; the output options (`Context.Output`, the
+library's `ImageOutputOptions`, passed on unchanged); a `CameraOpenOptions` with the
 capture width, capture height, and frame rate, and, only when `--warmup` was given, the warm-up in milliseconds (options
 that were not given keep the library defaults; `BuildOpenOptions` does the mapping and is shared with the `open`
 command). It then
@@ -52,7 +54,7 @@ against the working directory of the command (the daemon runs in another directo
 `DaemonClient.Snap` takes the picture. Otherwise `CameraSnapper.Snap` takes it in this process. A daemon that is
 unreachable, speaks another protocol version, or refuses the request is an error and not a reason to fall back, because
 a second process that opened the camera would fail or fight the daemon for it. Both routes write the result line from
-the path as the user typed it, so the output is the same.
+the path as the user typed it with `DescribeSaved`, so the output is the same.
 
 The capture format is decided when a camera is opened. The route through this process opens the camera itself, so the
 capture options always apply and nothing can conflict. The daemon applies them only to a camera that it opens; when the
@@ -68,12 +70,17 @@ Without a capture option a camera opens at its highest resolution that offers at
 several cameras on one USB hub may not afford together; the hint names that cause and `--capture-width` and
 `--capture-height` as the remedy. The `open` command shares the method.
 
+**DescribeSaved**: Builds the one result line from the path as typed, the size of the saved picture, the camera name,
+the size of the full frame, and the region of the frame in full-frame pixels. The region is written the way `--crop`
+takes it (`x,y,width,height`), so that the same part of the frame can be asked for again; both routes give it the
+numbers of their result (`SnapResult` or `DaemonSnapResult`).
+
 **DescribeFormat**: Formats a `CameraFormat` as `1280x720 JPEG 30 fps`; the `open` and `status` commands share it.
 
 Output, on success:
 
 ```text
-Saved frame.png (1280x720) from Integrated Webcam
+Saved frame.png (640x360) from Integrated Webcam; frame 1920x1080, region 0,0,1920,1080
 ```
 
 On a conflict the error channel additionally receives, for example:
@@ -88,17 +95,16 @@ A null argument is rejected with `ArgumentNullException`. A context without the 
 with `InvalidOperationException`; a context created from a command line that asks for the command always has them.
 
 The problems that a user can cause or meet are expected: the library's `CameraException` family (camera not found,
-cannot be opened, delivers no frame in time, fails while it is used), the library's `DaemonException` family (no
-answer, another protocol version, a request that the daemon refused, whose message the daemon has already cleaned of
-parameter names), `ArgumentException` (unsupported extension, a
-name that several cameras share, a crop outside the picture, an invalid option), `IOException` (also a missing
-folder), `UnauthorizedAccessException`, and `InvalidDataException` (a damaged frame). Each is written as
-`Error: <message>` through `Context.WriteError`, which sets the exit code to 1 and writes to the error channel, the
-log file, and, unless `--silent` is given, the console; a failure to open a camera, when no capture option was given,
-has the hint of `WithOpenHint` appended. The runtime appends ` (Parameter '<name>')` to the message of
-an `ArgumentException`; the name is a parameter of the library and means nothing on the command line, so it is removed.
-Any other exception is a defect: it propagates to `Program.Main`, which writes it to stderr as an unexpected error and
-re-throws it, as for the other commands.
+cannot be opened, delivers no frame in time, fails while it is used), the library's `DaemonException` family (no answer,
+another protocol version, a request that the daemon refused, whose message the daemon has already cleaned of parameter
+names), `ArgumentException` (unsupported extension, a name that several cameras share, a pixel crop outside the picture,
+a cell outside the grid, an invalid option), `IOException` (also a missing folder), `UnauthorizedAccessException`, and
+`InvalidDataException` (a damaged frame). Each is written as `Error: <message>` through `Context.WriteError`, which sets
+the exit code to 1 and writes to the error channel, the log file, and, unless `--silent` is given, the console; a
+failure to open a camera, when no capture option was given, has the hint of `WithOpenHint` appended. The runtime appends
+` (Parameter '<name>')` to the message of an `ArgumentException`; the name is a parameter of the library and means
+nothing on the command line, so it is removed. Any other exception is a defect: it propagates to `Program.Main`, which
+writes it to stderr as an unexpected error and re-throws it, as for the other commands.
 
 ### Dependencies
 
@@ -106,9 +112,10 @@ re-throws it, as for the other commands.
   AgentVisionCore library (see *Capture Design*): the camera work and its errors.
 - **DaemonEndpoint**, **DaemonClient**, and the **DaemonException** types of the AgentVisionCore library (see *Daemon
   Design*): the lock probe that says whether a daemon runs, and the picture through it.
-- **Context** — the options (`Camera`, `OutputFile`, `Crop`, `CaptureWidth`, `CaptureHeight`, `Fps`,
+- **Context** — the options (`Camera`, `OutputFile`, `Output`, `CaptureWidth`, `CaptureHeight`, `Fps`,
   `WarmupMilliseconds`) and the output channels `WriteLine`, `WriteWarning`, and `WriteError`, which honor `--silent`
   and `--log`.
+- **CropRectangle** of the AgentVisionCore library — the region in the result line.
 
 ### Callers
 

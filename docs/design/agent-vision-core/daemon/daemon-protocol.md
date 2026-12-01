@@ -14,9 +14,12 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 
 - **ProtocolVersion** (const, 2) and **MaxLineBytes** (const, 65536).
 - **Commands** (consts): `ping`, `status`, `open`, `close`, `snap`, `shutdown`.
-- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, `Crop`
-  (`CropRectangle?`), `CaptureWidth` (`captureWidth`), `CaptureHeight` (`captureHeight`), `FramesPerSecond` (`fps`),
-  `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, the region of a
+  snap in one of three alternative forms (`Crop` as `CropRectangle?` in pixels, `Region` as `DaemonFractionRegion?` in
+  fractions, or `Cells` as text such as `C3:D4`), the scale (`MaxSize` in pixels, or `Scale` as a factor), the grid
+  (`Grid`, and `GridSize` as `CxR` text), `CaptureWidth` (`captureWidth`), `CaptureHeight` (`captureHeight`),
+  `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+- **DaemonFractionRegion** (record): `X`, `Y`, `Width`, and `Height` as fractions of the frame.
 - **DaemonResponse** (record): `Version` (`v`), `Ok`, `Error`, and at most one payload: `Ping`, `Status`, `Open`,
   `Close`, or `Snap`. Null members are not written.
 - **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind` and
@@ -24,8 +27,10 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 - **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
   `Io`, `Image`, `ProtocolVersion`, `Internal`.
 - **Payload records**: `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
-  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries `RequestedFormat`, the format that the
-  capture options of the snap would have selected, only when it differs from the open format of the camera).
+  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries the saved size, `SourceWidth` and
+  `SourceHeight` of the full frame, the `Region` of the frame that the picture shows in full-frame pixels, and
+  `RequestedFormat`, the format that the capture options of the snap would have selected, only when it differs from the
+  open format of the camera).
 - **Exceptions**: `DaemonException` (base), `DaemonNotRunningException`, `DaemonProtocolException`, and
   `DaemonRequestException` (with the `DaemonErrorKind`).
 - **JSON options**: camel-case names, case-insensitive reading, null members omitted, no indentation, relaxed escaping

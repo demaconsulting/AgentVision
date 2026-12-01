@@ -19,7 +19,10 @@ package AgentVisionCore_DaemonClient {
     // The client speaks the protocol.
     dependency DaemonClientUsesDaemonProtocol from DaemonClient to AgentVisionCore_DaemonProtocol::DaemonProtocol;
 
-    // A snap takes the request value of the one-shot snapshot, and the options of opening a camera.
+    // A snap takes the request value of the one-shot snapshot, and the options of opening a camera; its output options
+    // are sent as protocol members that follow the way the region and the scale were named.
     dependency DaemonClientUsesCameraSnapper from DaemonClient to AgentVisionCore_CameraSnapper::CameraSnapper;
+    dependency DaemonClientUsesImageOutput from DaemonClient to AgentVisionCore_ImageOutput::ImageOutput;
+    dependency DaemonClientUsesImageGrid from DaemonClient to AgentVisionCore_ImageGrid::ImageGrid;
     dependency DaemonClientUsesCameraSession from DaemonClient to AgentVisionCore_CameraSession::CameraSession;
 }

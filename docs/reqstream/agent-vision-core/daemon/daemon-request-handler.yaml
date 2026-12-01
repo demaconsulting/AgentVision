@@ -80,13 +80,29 @@ sections:
               - id: AgentVisionCore-DaemonRequestHandler-SameOutputAsCold
                 title: >-
                   The DaemonRequestHandler shall save a snapped picture with exactly the bytes that the one-shot
-                  snapshot saves for the same frame, crop, and file format.
+                  snapshot saves for the same frame, output options, and file format.
                 justification: |
                   A picture must not depend on whether it came through the daemon. Using the same validation, crop
-                  check, and decode, crop, and save steps as the one-shot snapshot makes the files identical, and the
-                  test proves it for every file format.
+                  check, and decode, apply-output-options, and save steps as the one-shot snapshot makes the files
+                  identical, and the test proves it for every file format.
                 tests:
                   - DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot
+
+              - id: AgentVisionCore-DaemonRequestHandler-SnapOutputOptions
+                title: >-
+                  The DaemonRequestHandler shall build the output options of a snap from the region, scale, and grid
+                  members of the request with the factories of the library, shall report the size of the frame and the
+                  region of the frame that the picture shows in the answer, and shall reject two ways to name the
+                  region, two scales, and every value that the library refuses as an invalid request that carries the
+                  message of the library, before any camera is opened.
+                justification: |
+                  Building the options with the very factories of the in-process caller means that a bad value is
+                  refused in the same words on both routes, and that no second set of rules can drift. The answer
+                  carries what the tool needs to describe the picture, so the daemon route prints what the in-process
+                  route prints.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage
+                  - DaemonRequestHandler_Handle_Snap_CellsAndMaxSize_ReportsSourceSizeAndRegion
 
               - id: AgentVisionCore-DaemonRequestHandler-CaptureFormatConflict
                 title: >-

@@ -498,7 +498,7 @@ public class CliSubsystemTests
             Assert.True(context.Snap, "Context should parse the snap command");
             Assert.Equal("99", context.Camera);
             Assert.Equal(path, context.OutputFile);
-            Assert.NotNull(context.Crop);
+            Assert.NotNull(context.Output.Region);
             Assert.Equal(640, context.CaptureWidth);
             Assert.Equal(480, context.CaptureHeight);
             Assert.Equal(30, context.Fps);

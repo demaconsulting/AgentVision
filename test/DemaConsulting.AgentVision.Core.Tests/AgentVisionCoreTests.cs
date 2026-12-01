@@ -498,7 +498,7 @@ public class AgentVisionCoreTests
         var source = TestCameras.StreamingSource();
         var request = new SnapRequest("0", folder.File("snap.png"))
         {
-            Crop = new CropRectangle(4, 4, 24, 16),
+            Output = TestCameras.CropOutput(new CropRectangle(4, 4, 24, 16)),
             Options = TestCameras.QuickOptions()
         };
 
@@ -509,6 +509,49 @@ public class AgentVisionCoreTests
         Assert.Equal((24, 16), (result.Width, result.Height));
         Assert.True(File.Exists(request.OutputPath));
         Assert.True(source.LastDevice.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test the product promise of glance, then focus, end to end: a small picture of the whole frame with the grid
+    ///     and a picture of the cells of interest, taken both in one call and through a hot camera of the daemon, are
+    ///     identical, and the result names the frame and the region.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon()
+    {
+        // Arrange: a daemon with its camera open, a one-shot snapper over the same picture, and the two requests
+        await using var daemon = TestDaemon.Start(TestCameras.GradientStreamingSource());
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        var snapper = new CameraSnapper(TestCameras.GradientStreamingSource());
+        using var folder = new TempDirectory();
+        var glance = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(160), ShowGrid = true };
+        var focus = new ImageOutputOptions { Region = ImageRegion.FromCells("C3:D4"), Scale = ImageScale.FromMaxSize(800), ShowGrid = true };
+
+        // Act: take both pictures both ways
+        var oneShot = new[] { glance, focus }
+            .Select((output, index) => snapper.Snap(new SnapRequest("0", folder.File($"cold{index}.png"))
+            {
+                Output = output,
+                Options = TestCameras.QuickOptions()
+            }))
+            .ToArray();
+        var hot = new[] { glance, focus }
+            .Select((output, index) => daemon.Client.Snap(new SnapRequest("0", folder.File($"hot{index}.png")) { Output = output }))
+            .ToArray();
+
+        // Assert: the glance is small and shows the whole frame, the focus shows the cells at their own size, and the
+        // daemon saved the very same bytes and reported the very same frame and region
+        Assert.Equal((160, 120, new CropRectangle(0, 0, 320, 240)), (oneShot[0].Width, oneShot[0].Height, oneShot[0].Region));
+        Assert.Equal((80, 80, new CropRectangle(80, 80, 80, 80)), (oneShot[1].Width, oneShot[1].Height, oneShot[1].Region));
+        for (var index = 0; index < oneShot.Length; index++)
+        {
+            Assert.Equal((oneShot[index].SourceWidth, oneShot[index].SourceHeight), (hot[index].SourceWidth, hot[index].SourceHeight));
+            Assert.Equal(oneShot[index].Region, hot[index].Region);
+            Assert.False(hot[index].OpenedNow);
+            Assert.Equal(
+                await File.ReadAllBytesAsync(folder.File($"cold{index}.png"), TestContext.Current.CancellationToken),
+                await File.ReadAllBytesAsync(folder.File($"hot{index}.png"), TestContext.Current.CancellationToken));
+        }
     }
 
     /// <summary>
@@ -525,7 +568,7 @@ public class AgentVisionCoreTests
         // Act: snap three times, the last one cropped
         var first = daemon.Client.Snap(new SnapRequest("0", folder.File("1.png")));
         var second = daemon.Client.Snap(new SnapRequest("0", folder.File("2.jpg")));
-        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png")) { Crop = new CropRectangle(0, 0, 16, 16) });
+        var third = daemon.Client.Snap(new SnapRequest("0", folder.File("3.png")) { Output = TestCameras.CropOutput(new CropRectangle(0, 0, 16, 16)) });
 
         // Assert: the camera was opened once, no snap had to open it, and the crop was applied
         Assert.Single(daemon.Source.Devices);

@@ -53,7 +53,9 @@ after another.
   or the default format, discards the warm-up frames, keeps two cameras independent, serves concurrent snapshots, and
   stops its device when it is closed.
 - Each failure (unknown camera, open failure, camera that stops, camera without frames) gives its documented exception.
-- A captured frame can be cropped and saved as PNG and JPEG, and one call takes a cropped picture and closes the camera.
+- A captured frame can be cropped, scaled, given a grid, and saved as PNG and JPEG, and one call takes a picture with
+  the requested region, scale, and grid, reports the frame and the region, and closes the camera; the same options give
+  the same picture through the daemon.
 - A daemon keeps a camera open so that snaps do not open it again, speaks the versioned JSON-line protocol, is reachable
   only through per-user pipes that only the current user may use, serves many clients, survives bad requests, and allows
   one daemon per endpoint despite stale leftovers.
@@ -152,6 +154,13 @@ region and frame size are the full-frame rectangle `160,160,160,160` and 640x480
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested
 by `AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`.
+
+**AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon**: A small picture of the whole
+320x240 frame with the grid (a maximum size of 160) and a picture of the cells C3 to D4 with the grid are taken in one
+call and through a daemon whose camera is already open; the glance is 160x120 and shows the whole frame, the focus is
+80x80 and shows the region 80,80,80,80, the daemon reports the same frame and region, does not open the camera for the
+snaps, and writes the same bytes. This scenario is tested by
+`AgentVisionCore_Snap_FakeCamera_GlanceThenFocus_IdenticalInProcessAndThroughDaemon`.
 
 **AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening**: A daemon over a streaming camera opens
 the camera for a client; three snaps (PNG, JPEG, and a cropped PNG) take the newest frame, none of them opens the camera

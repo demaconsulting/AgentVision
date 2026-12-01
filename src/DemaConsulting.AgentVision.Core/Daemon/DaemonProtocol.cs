@@ -99,9 +99,48 @@ public sealed record DaemonRequest
     public string? Output { get; init; }
 
     /// <summary>
-    ///     Gets the region of the picture to keep for <c>snap</c>, or <see langword="null"/> for the whole picture.
+    ///     Gets the region of the picture to keep, in pixels, for <c>snap</c>, or <see langword="null"/> for none.
     /// </summary>
+    /// <remarks>
+    ///     <see cref="Crop"/>, <see cref="Region"/>, and <see cref="Cells"/> are alternative ways to name the region:
+    ///     at most one may be given.
+    /// </remarks>
     public CropRectangle? Crop { get; init; }
+
+    /// <summary>
+    ///     Gets the region of the picture to keep, as fractions of the frame, for <c>snap</c>, or
+    ///     <see langword="null"/> for none.
+    /// </summary>
+    public DaemonFractionRegion? Region { get; init; }
+
+    /// <summary>
+    ///     Gets the region of the picture to keep, as grid cells such as <c>C3</c> or <c>C3:D4</c>, for <c>snap</c>,
+    ///     or <see langword="null"/> for none.
+    /// </summary>
+    public string? Cells { get; init; }
+
+    /// <summary>
+    ///     Gets the longest side in pixels that the picture is scaled down to for <c>snap</c>, or
+    ///     <see langword="null"/> for no limit. Exclusive with <see cref="Scale"/>.
+    /// </summary>
+    public int? MaxSize { get; init; }
+
+    /// <summary>
+    ///     Gets the factor, above 0 and at most 1, by which the picture is scaled for <c>snap</c>, or
+    ///     <see langword="null"/> for none. Exclusive with <see cref="MaxSize"/>.
+    /// </summary>
+    public double? Scale { get; init; }
+
+    /// <summary>
+    ///     Gets a value that says that <c>snap</c> draws the grid and the cell names over the picture.
+    /// </summary>
+    public bool? Grid { get; init; }
+
+    /// <summary>
+    ///     Gets the size of the grid as <c>CxR</c> text such as <c>8x6</c> for <c>snap</c>, or
+    ///     <see langword="null"/> for the default grid.
+    /// </summary>
+    public string? GridSize { get; init; }
 
     /// <summary>
     ///     Gets the requested capture width for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
@@ -134,6 +173,15 @@ public sealed record DaemonRequest
     /// </summary>
     public bool? All { get; init; }
 }
+
+/// <summary>
+///     A region of the picture in fractions of the frame, as it travels in a request.
+/// </summary>
+/// <param name="X">The left edge as a fraction of the width.</param>
+/// <param name="Y">The top edge as a fraction of the height.</param>
+/// <param name="Width">The width as a fraction of the width of the frame.</param>
+/// <param name="Height">The height as a fraction of the height of the frame.</param>
+public sealed record DaemonFractionRegion(double X, double Y, double Width, double Height);
 
 /// <summary>
 ///     A failure as it travels in a response: a kind and a message.
@@ -228,8 +276,11 @@ public sealed record DaemonCloseResult(IReadOnlyList<DaemonCameraSummary> Closed
 ///     The answer to <c>snap</c>: the file that was written.
 /// </summary>
 /// <param name="OutputPath">The file that was written, as it was requested.</param>
-/// <param name="Width">The width of the saved picture in pixels, after cropping.</param>
-/// <param name="Height">The height of the saved picture in pixels, after cropping.</param>
+/// <param name="Width">The width of the saved picture in pixels, after region, scale, and grid.</param>
+/// <param name="Height">The height of the saved picture in pixels, after region, scale, and grid.</param>
+/// <param name="SourceWidth">The width in pixels of the full frame that the picture was made from.</param>
+/// <param name="SourceHeight">The height in pixels of the full frame that the picture was made from.</param>
+/// <param name="Region">The region of the full frame that the picture shows, in full-frame pixels.</param>
 /// <param name="Camera">The camera that was used and the format that it streams in.</param>
 /// <param name="OpenedNow"><see langword="true"/> when the snap had to open the camera first, so it was slow.</param>
 /// <param name="RequestedFormat">
@@ -241,6 +292,9 @@ public sealed record DaemonSnapResult(
     string OutputPath,
     int Width,
     int Height,
+    int SourceWidth,
+    int SourceHeight,
+    CropRectangle Region,
     DaemonCameraSummary Camera,
     bool OpenedNow,
     CameraFormat? RequestedFormat = null);
@@ -322,9 +376,11 @@ public static class DaemonProtocol
     /// </summary>
     /// <remarks>
     ///     Version 2 renamed the request members <c>width</c> and <c>height</c> to <c>captureWidth</c> and
-    ///     <c>captureHeight</c> (the capture format is an open-time decision) and added <c>requestedFormat</c> to the
-    ///     answer of <c>snap</c>. A daemon and a client of different versions refuse each other with a message that
-    ///     says to stop and start the daemon.
+    ///     <c>captureHeight</c> (the capture format is an open-time decision), added the output members <c>region</c>,
+    ///     <c>cells</c>, <c>maxSize</c>, <c>scale</c>, <c>grid</c>, and <c>gridSize</c> next to <c>crop</c> to the
+    ///     request of <c>snap</c>, and added <c>sourceWidth</c>, <c>sourceHeight</c>, <c>region</c>, and
+    ///     <c>requestedFormat</c> to its answer. A daemon and a client of different versions refuse each other with a
+    ///     message that says to stop and start the daemon.
     /// </remarks>
     public const int ProtocolVersion = 2;
 

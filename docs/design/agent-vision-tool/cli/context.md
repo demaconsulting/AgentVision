@@ -41,8 +41,12 @@ argument is not listed in the usage text.
 
 **OutputFile**: `string?` — The picture file supplied after `--output`, or `null`.
 
-**Crop**: `CropRectangle?` — The region supplied after `--crop` as `x,y,w,h`, or `null`. The type is the library's
-value type; the Context only parses it.
+**Output**: `ImageOutputOptions` — What to do with the frame before it is saved, assembled from `--crop`, `--region`, or
+`--cell` (the region), `--max-size` or `--scale` (the scale), and `--grid` and `--grid-size` (the grid); the library's
+`ImageOutputOptions.None` (the whole frame, unscaled, without a grid) when none was given. The Context only parses the
+text: the values are made with the factories of the library (`ImageRegion.FromPixels`, `FromFractions`, and
+`FromCells`, `ImageScale.FromMaxSize` and `FromFactor`, and `ImageGrid.TryParse`), so the library decides which values
+are valid, and the daemon and the tool agree. Fractions and the scale factor are read with the invariant culture.
 
 **CaptureWidth**, **CaptureHeight**: `int?` — The capture sizes supplied after `--capture-width` and
 `--capture-height`, from 1; `null` when not given. They are the capture format that a camera is opened with, and they
@@ -74,18 +78,19 @@ supplied via `--depth`.
 
 Delegates to the private `ArgumentParser` helper to parse flags and the commands `cameras`, `snap`, `start`, `stop`,
 `status`, `open`, and `close` (positional words, recognized by an ordinal comparison, that may stand among the options
-and may be given only once), the options `--camera`, `--output`, `--crop`, `--capture-width`, `--capture-height`,
-`--fps`, and
-`--warmup`, the flag `--all`, and the hidden flag `--daemon`. After the last argument the parser checks that the
-commands and options belong together with one table: each option has the commands that accept it (`--camera` the `snap`,
-`open`, and `close` commands; `--output` and `--crop` `snap`; `--capture-width`, `--capture-height`, `--fps`, and
-`--warmup` `snap` and
-`open`; `--all` `close`), at most one command is given, an option is not given without a command that accepts it, and a
-command has what it requires: `snap` the camera and the output file, `open` the camera, and `close` exactly one of
-`--camera` and `--all` (the requirements are skipped when help or the version was asked for, so that `snap --help`
-works). The hidden `--daemon` argument stands alone: with a command or a command option it is rejected. Then it opens
-the log file by calling `OpenLogFile` if `--log` was present. Throws `ArgumentException` for unknown or malformed
-arguments; throws `InvalidOperationException` if the log file cannot be opened.
+and may be given only once), the options `--camera`, `--output`, `--crop`, `--region`, `--cell`, `--max-size`,
+`--scale`, `--grid-size`, `--capture-width`, `--capture-height`, `--fps`, and `--warmup`, the flags `--grid` and
+`--all`, and the hidden flag `--daemon`. After the last argument the parser checks that the commands and options belong
+together with one table: each option has the commands that accept it (`--camera` the `snap`, `open`, and `close`
+commands; `--output`, `--crop`, `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size` `snap`;
+`--capture-width`, `--capture-height`, `--fps`, and `--warmup` `snap` and `open`; `--all` `close`), at most one command
+is given, an option is not given without a command that accepts it, at most one of `--crop`, `--region`, and `--cell`
+and at most one of `--max-size` and `--scale` is given, `--grid-size` comes with `--grid` or `--cell`, and a command has
+what it requires: `snap` the camera and the output file, `open` the camera, and `close` exactly one of `--camera` and
+`--all` (the requirements are skipped when help or the version was asked for, so that `snap --help` works). The hidden
+`--daemon` argument stands alone: with a command or a command option it is rejected. Then it opens the log file by
+calling `OpenLogFile` if `--log` was present. Throws `ArgumentException` for unknown or malformed arguments; throws
+`InvalidOperationException` if the log file cannot be opened.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
@@ -123,8 +128,14 @@ arguments; throws `InvalidOperationException` if the log file cannot be opened.
 `Create` throws `ArgumentException` ("Unsupported argument '{arg}'") for any unrecognized flag or command, or missing
 required value, and ("The '{command}' command can be given only once") when a command is repeated. It also throws
 `ArgumentException` for an invalid option value (a `--crop` that is not four integers `x,y,width,height` with `x` and
-`y` not negative and `width` and `height` positive; a `--capture-width`, `--capture-height` below 1; a `--fps` that is
-not a number above 0; a `--warmup` outside 0 to 60000), for two different commands ("Only one command can be given: use
+`y` not negative and `width` and `height` positive; a `--region` that is not four finite fractions inside the frame; a
+`--cell` that is not one cell or two corner cells; a `--max-size` outside 1 to 8192; a `--scale` that is not above 0 and
+at most 1; a `--grid-size` that is not columns and rows from 1 to 26; a `--capture-width`, `--capture-height` below 1; a
+`--fps` that is
+not a number above 0; a `--warmup` outside 0 to 60000), for two options that exclude each other ("--crop and --region
+cannot be used together: give only one of them", and the same for `--crop` and `--cell`, `--region` and `--cell`, and
+`--max-size` and `--scale`, always naming the pair in the same order), for a `--grid-size` without `--grid` or `--cell`,
+for two different commands ("Only one command can be given: use
 either 'snap' or 'cameras'", the two named in a fixed order), for an option without a command that accepts it ("{option}
 can be used only with the 'snap' command", or "... the 'snap' or 'open' command", or "... the 'snap', 'open', or 'close'
 command"), for a command without its options ("The 'snap' command requires --camera <index|id|name>", "... requires
@@ -141,8 +152,8 @@ available.
 #### Dependencies
 
 - **.NET BCL** — `Console`, `StreamWriter`, and `Path` are used for the output channels.
-- **CropRectangle** of the AgentVisionCore library — the value type that holds the parsed `--crop` region. No other
-  tool units are used.
+- **ImageOutputOptions**, **ImageRegion**, **ImageScale**, **ImageGrid**, and **CropRectangle** of the AgentVisionCore
+  library — the value types that hold the parsed region, scale, and grid options. No other tool units are used.
 
 #### Callers
 

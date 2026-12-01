@@ -421,7 +421,11 @@ public class DaemonRequestHandlerTests
         var handler = new DaemonRequestHandler(registry);
 
         // Act: take the picture both ways
-        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Crop = crop, Options = TestCameras.QuickOptions() });
+        var cold = snapper.Snap(new SnapRequest("0", coldPath)
+        {
+            Output = crop is { } area ? TestCameras.CropOutput(area) : ImageOutputOptions.None,
+            Options = TestCameras.QuickOptions()
+        });
         var hot = handler.Handle(Request(DaemonProtocol.SnapCommand, camera: "0", output: hotPath, crop: crop, warmUpMilliseconds: 0));
 
         // Assert: same size, same bytes
@@ -467,6 +471,93 @@ public class DaemonRequestHandlerTests
         Assert.Equal(DaemonErrorKind.InvalidRequest, response.Error!.ErrorKind);
         Assert.Empty(source.Devices);
         Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that output options that are wrong (two ways to name the region, two scales, values the library
+    ///     refuses, a cell outside the grid) are invalid requests with the very message that the library gives to an
+    ///     in-process caller, and that no camera is opened for them.
+    /// </summary>
+    /// <param name="scenario">The scenario: which part of the output options is wrong.</param>
+    [Theory]
+    [InlineData("two-regions")]
+    [InlineData("two-scales")]
+    [InlineData("bad-cells")]
+    [InlineData("cell-outside-grid")]
+    [InlineData("bad-grid-size")]
+    [InlineData("bad-fractions")]
+    [InlineData("bad-max-size")]
+    [InlineData("bad-scale")]
+    public void DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage(string scenario)
+    {
+        // Arrange: a handler, a request that is wrong in one way, and the exception that an in-process caller gets
+        var source = TestCameras.StreamingSource();
+        using var registry = new CameraRegistry(source);
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        var path = folder.File("a.png");
+        var (request, expected) = scenario switch
+        {
+            "two-regions" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path, crop: new CropRectangle(0, 0, 8, 8)) with { Cells = "C3" },
+                "Give only one of 'crop', 'region', and 'cells'."),
+            "two-scales" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { MaxSize = 100, Scale = 0.5 },
+                "Give either 'maxSize' or 'scale', not both."),
+            "bad-cells" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Cells = "3C" },
+                WithoutParameter(Record.Exception(() => ImageRegion.FromCells("3C"))!)),
+            "cell-outside-grid" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Cells = "I9" },
+                WithoutParameter(Record.Exception(() => new ImageOutputOptions { Region = ImageRegion.FromCells("I9") }.Validate())!)),
+            "bad-grid-size" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Grid = true, GridSize = "0x6" },
+                WithoutParameter(Record.Exception(() => ImageGrid.Parse("0x6"))!)),
+            "bad-fractions" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Region = new DaemonFractionRegion(0.5, 0, 0.75, 1) },
+                WithoutParameter(Record.Exception(() => ImageRegion.FromFractions(0.5, 0, 0.75, 1))!)),
+            "bad-max-size" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { MaxSize = 0 },
+                WithoutParameter(Record.Exception(() => ImageScale.FromMaxSize(0))!)),
+            _ => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Scale = 2 },
+                WithoutParameter(Record.Exception(() => ImageScale.FromFactor(2))!))
+        };
+
+        // Act: handle it
+        var response = handler.Handle(request);
+
+        // Assert: an invalid request with the library's message, no device, and no file
+        Assert.False(response.Ok);
+        Assert.Equal(DaemonErrorKind.InvalidRequest, response.Error!.ErrorKind);
+        Assert.Equal(expected, response.Error.Message);
+        Assert.Empty(source.Devices);
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that a snap with output options answers with the size of the frame and the region of the frame that
+    ///     the picture shows, and that the picture has the size that the options give.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_CellsAndMaxSize_ReportsSourceSizeAndRegion()
+    {
+        // Arrange: a handler over a 320x240 camera
+        using var registry = new CameraRegistry(TestCameras.GradientStreamingSource());
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        var path = folder.File("focus.png");
+
+        // Act: snap cells C3 to D4 of the default 8x6 grid, scaled to at most 40 pixels
+        var response = handler.Handle(
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: path, warmUpMilliseconds: 0) with { Cells = "d4:c3", MaxSize = 40 });
+
+        // Assert: cells are 40x40 pixels, so the block is 80x80 at 80,80, shown at 40x40 from a 320x240 frame
+        Assert.True(response.Ok, response.Error?.Message);
+        Assert.Equal((40, 40), (response.Snap!.Width, response.Snap.Height));
+        Assert.Equal((320, 240), (response.Snap.SourceWidth, response.Snap.SourceHeight));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), response.Snap.Region);
+        Assert.Equal((40, 40), ImageSize(path));
     }
 
     /// <summary>
@@ -771,6 +862,17 @@ public class DaemonRequestHandlerTests
             WarmUpMilliseconds = warmUpMilliseconds,
             All = all
         };
+
+    /// <summary>
+    ///     Gets the message of an exception without the parameter suffix, the way the daemon reports it.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <returns>The message up to the parameter suffix.</returns>
+    private static string WithoutParameter(Exception exception)
+    {
+        var marker = exception.Message.IndexOf(" (Parameter '", StringComparison.Ordinal);
+        return marker >= 0 ? exception.Message[..marker] : exception.Message;
+    }
 
     /// <summary>
     ///     Reads the size of a picture file.
