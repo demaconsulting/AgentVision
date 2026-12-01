@@ -10,7 +10,8 @@ each scenario:
   output. `Runner.RunSeparate` captures standard output and standard error separately, so the scenarios whose
   requirements name a channel (errors on standard error, nothing on either channel under `--silent`) assert each
   channel on its own; `Runner.Run` merges the two and is used only where the channel does not matter.
-- **In-process scenarios** (the capture-format conflict, the dark picture, and glance-then-focus) call
+- **In-process scenarios** (the capture-format conflict, the dark picture, glance-then-focus, and the one entry for each
+  physical camera, which runs `Program.Run` over fake backend entries) call
   `SnapCommand.Run` in the test process, against a real `DaemonServer` of the library over a fake camera source, through
   the real client and pipe, with the console of the test captured separately for standard output and standard error.
   They are not black-box tests of the executable: they exist because the build machines have no camera, and they
@@ -48,6 +49,8 @@ combinations. Temporary files and directories are created and cleaned up within 
 - Exit code non-zero is returned for all invalid argument combinations.
 - Results files are created at the specified paths when `--results` is used with `--validate`.
 - Silent mode (`--silent`) produces empty standard output and empty standard error.
+- The `cameras` command lists one camera for each physical device that several backends report, and `--all-backends` is
+  accepted and lists the backend entries.
 - Errors are written to standard error and not to standard output.
 - The `help` command lists the topics with exit code 0, and exits with code 2 for an unknown
   topic.
@@ -138,6 +141,17 @@ as the sole argument; the combined output contains either `No cameras found.` or
 and on a machine without any, because the result depends on the machine and finding no camera
 is not an error. This scenario is tested by
 `AgentVisionTool_Cameras_CamerasCommand_ExitsSuccessfully`.
+
+**AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice**: `Program.Run` is called in process with
+the `cameras` command over fake entries of two physical cameras of one model, each reported by DirectShow and Media
+Foundation, and a Video for Windows entry; the output has `Cameras found: 2`, `Camera 0` and `Camera 1`, the line
+`MediaFoundation (preferred), DirectShow` for each, and no legacy entry, and the exit code is 0. This scenario is tested
+by `AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice`.
+
+**AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully**: The built tool is run with `cameras --all-backends`; the
+combined output contains either `No backend entries found.` or `Backend entries found:`, and the tool exits with code 0
+on a machine with or without cameras. This scenario is tested by
+`AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully`.
 
 **AgentVisionTool_Snap_UnknownCamera_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--camera 99`
 and an output file in the temporary folder; no machine has 99 cameras, so no camera is opened. Standard error

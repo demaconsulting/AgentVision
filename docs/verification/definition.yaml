@@ -20,6 +20,7 @@ input-files:
   - docs/verification/agent-vision-core.md
   - docs/verification/agent-vision-core/cameras.md
   - docs/verification/agent-vision-core/cameras/camera-enumerator.md
+  - docs/verification/agent-vision-core/cameras/camera-grouper.md
   - docs/verification/agent-vision-core/cameras/flash-cap-camera-source.md
   - docs/verification/agent-vision-core/cameras/flash-cap-camera-device.md
   - docs/verification/agent-vision-core/capture.md

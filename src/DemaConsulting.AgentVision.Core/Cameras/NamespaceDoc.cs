@@ -27,10 +27,16 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 /// <remarks>
 ///     <para>
 ///         <b>When to use it.</b> Use this namespace to find out which cameras exist and what they can stream, so
-///         that a program or an agent can choose one. <see cref="CameraEnumerator"/> returns every camera in a
-///         deterministic order, each as a <see cref="CameraInfo"/> with its <see cref="CameraFormat"/> list. The
-///         position of a camera in that list is its index, and the index, the <see cref="CameraInfo.Id"/>, or the
-///         <see cref="CameraInfo.Name"/> is what the <c>Capture</c> namespace accepts to open the camera.
+///         that a program or an agent can choose one. <see cref="CameraEnumerator"/> returns one
+///         <see cref="CameraInfo"/> for each physical camera in a deterministic order, each with its
+///         <see cref="CameraFormat"/> list. Windows reports one camera through several backends; they are merged
+///         into one camera that carries the preferred backend (Media Foundation, then DirectShow) and lists the others
+///         in <see cref="CameraInfo.Alternatives"/>, and the legacy Video for Windows entries, which cannot be opened,
+///         are hidden. <see cref="CameraEnumerator.EnumerateBackends"/> shows every raw entry, and
+///         <see cref="CameraEnumerator.Find(string)"/> resolves an index, a name, or the identifier of a backend entry
+///         to a camera. The position of a camera in the list is its index, and the index, the
+///         <see cref="CameraInfo.Name"/>, or the <see cref="CameraInfo.Id"/> of a backend entry is what the
+///         <c>Capture</c> namespace accepts to open the camera.
 ///         Enumerating never opens or holds a camera, so it is cheap and can be repeated whenever cameras may have
 ///         been attached or removed. Opening is a separate step: <see cref="ICameraSource.Open"/> returns a handle
 ///         that streams until it is disposed, which the <c>Capture</c> namespace manages for you.

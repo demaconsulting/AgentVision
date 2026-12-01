@@ -24,9 +24,9 @@ N/A - standard test environment; no camera hardware.
 ### Acceptance Criteria
 
 - All integration tests pass with zero failures, with or without a camera on the machine.
-- The version, help, validate, silent, results, result alias, log, depth, cameras, snap, and daemon command flows
-  listed in the scenarios below give the stated observable behavior when passed through `Context.Create` and
-  `Program.Run`; the other argument cases are verified by the *Context* unit.
+- The version, help, validate, silent, results, result alias, log, depth, cameras, all-backends, snap, and daemon
+  command flows listed in the scenarios below give the stated observable behavior when passed through `Context.Create`
+  and `Program.Run`; the other argument cases are verified by the *Context* unit.
 - Invalid arguments produce exit code 1 and an error message.
 - Log files and results files are created at the specified paths when the corresponding flags
   are used.
@@ -104,6 +104,11 @@ scenario is tested by `CliSubsystem_HelpCommand_TopicRequested_PrintsTopic`.
 through `Context.Create` and `Program.Run` with a fake camera source with one camera; the context records the
 command, standard output contains `Cameras found: 1` and `Camera 0: Desk Camera`, and exit code is 0. This scenario is
 tested by `CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras`.
+
+**CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries**: Arguments `["cameras", "--all-backends"]` are
+passed through `Context.Create` and `Program.Run` with a fake camera source with one camera; the context records the
+option, standard output contains `Backend entries found: 1` and `Backend entry: Desk Camera` and not `Cameras found`,
+and exit code is 0. This scenario is tested by `CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries`.
 
 **CliSubsystem_Snap_ArgumentsAreParsed**: Arguments of the `snap` command with every option and camera 99 are passed
 through `Context.Create` and `Program.Run` with a fake camera source and a unique daemon instance; the context records

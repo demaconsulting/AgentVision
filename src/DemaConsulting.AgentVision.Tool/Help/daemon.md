@@ -124,6 +124,7 @@ is turned off by a privacy switch or a setting of the operating system.
 Every picture then shows the placeholder, with or without the daemon;
 turn the camera on. A very dark picture, from a dark room or a covered lens,
 is saved with a warning; see [[snap]]. On Windows, the `VideoForWindows`
-entry of a camera (usually named `Default`) cannot be opened; use the
-`DirectShow` or `MediaFoundation` entry, and prefer `DirectShow`, which a name
-picks by itself. See [[cameras]].
+entry of a camera (usually named `Default`) cannot be opened and is not
+listed. The daemon keeps one hot camera for each physical camera, so a
+number, a name, and the `Id` of any entry of it reach the same open camera. See
+[[cameras]].

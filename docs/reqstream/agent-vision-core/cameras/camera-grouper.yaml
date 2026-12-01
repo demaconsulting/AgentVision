@@ -1,0 +1,79 @@
+---
+# CameraGrouper Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CameraGrouper unit of the Cameras subsystem
+# - The unit decides which backend entries are one physical camera, which entry is preferred, which entries are hidden,
+#   and in which order the cameras are listed; all of it is a pure function of the entries it is given
+# - Unit requirements are validated by CameraGrouperTests.cs and use plain camera descriptions, so no camera hardware
+#   is needed
+
+sections:
+  - title: AgentVisionCore Requirements
+    sections:
+      - title: Cameras Subsystem Requirements
+        sections:
+          - title: CameraGrouper Unit Requirements
+            requirements:
+              - id: AgentVisionCore-CameraGrouper-GroupByDevice
+                title: >-
+                  The CameraGrouper shall treat backend entries that carry the same device identity, the part of the
+                  device path that does not depend on the backend and on letter case, as one camera, and shall keep two
+                  cameras of one model as two cameras.
+                justification: |
+                  Windows backends put the same device path, with a different interface class, in their identifiers, so
+                  the path identifies the physical device. The per-device instance in the path tells two cameras of one
+                  model apart, which names cannot do.
+                tests:
+                  - CameraGrouper_Group_DirectShowAndMediaFoundationOfOneDevice_FormOneCamera
+                  - CameraGrouper_Group_TwoCamerasOfOneModel_StayTwoCameras
+                  - CameraGrouper_Group_InterfaceGuidAndCase_DoNotChangeTheDeviceKey
+
+              - id: AgentVisionCore-CameraGrouper-PreferBackend
+                title: >-
+                  The CameraGrouper shall list a camera with the entry of its preferred backend (Media Foundation, then
+                  DirectShow, then AVFoundation, then V4L2, then any other backend) and keep the other entries, in that
+                  order, as alternatives that have no alternatives of their own.
+                justification: |
+                  The caller opens the camera through the listed entry, so the order of preference decides which
+                  backend is used. The other entries stay available for a fallback and for an explicit choice, and a
+                  flat list of them is all that is needed.
+                tests:
+                  - CameraGrouper_Group_OneDevice_PrefersMediaFoundationOverDirectShow
+                  - CameraGrouper_Group_BackendRanks_FollowThePreferenceOrder
+                  - CameraGrouper_Group_AlternativesAreNotNested
+
+              - id: AgentVisionCore-CameraGrouper-HideUnusable
+                title: >-
+                  The CameraGrouper shall leave the Video for Windows entries out of the cameras and never merge them
+                  into another camera.
+                justification: |
+                  The capture library cannot open a Video for Windows entry, and its identity, a small number, says
+                  nothing about the device. Listing it would show a camera that fails when it is used, and would shift
+                  the index of every later camera.
+                tests:
+                  - CameraGrouper_Group_VideoForWindowsEntry_IsHidden
+
+              - id: AgentVisionCore-CameraGrouper-NameFallback
+                title: >-
+                  The CameraGrouper shall merge entries that have no device identity into one camera only when they have
+                  the same name, ignoring letter case, and the camera has no entry of that backend yet, and shall keep
+                  entries of one backend as separate cameras.
+                justification: |
+                  A virtual or simulated device, and a backend that identifies a device by a node, offer no device path.
+                  The name is the best remaining evidence, but two cameras of one backend with one name must never be
+                  merged, because that would hide a camera.
+                tests:
+                  - CameraGrouper_Group_NoDeviceIdentity_GroupsByNameAcrossBackends
+                  - CameraGrouper_Group_SameNameSameBackendWithoutIdentity_StaysSeparate
+                  - CameraGrouper_Group_V4l2Entries_AreNotGrouped
+
+              - id: AgentVisionCore-CameraGrouper-StableOrder
+                title: >-
+                  The CameraGrouper shall order the cameras by name, ignoring letter case, and then by a key of the
+                  device, in the same order for any order of the entries and for any preferred backend.
+                justification: |
+                  A person types an index that the list printed. The index must not change because the source reported
+                  its entries in another order or because the preferred backend changed.
+                tests:
+                  - CameraGrouper_Group_Order_NameThenKeyIndependentOfPreference

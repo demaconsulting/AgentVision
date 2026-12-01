@@ -30,6 +30,21 @@ sections:
                   - CameraRegistry_GetOrOpen_OpenFails_LeavesNothingOpenAndCanRetry
                   - CameraRegistry_GetOrOpen_InvalidOptions_ThrowsAndOpensNothing
 
+              - id: AgentVisionCore-CameraRegistry-OneSessionPerPhysicalCamera
+                title: >-
+                  The CameraRegistry shall hold one session for each physical camera, shall find it by the index, the
+                  name, or the identifier of the entry it is open through, and shall fail a request that names the
+                  identifier of another backend entry of an open camera with an open exception that says to close the
+                  camera or to select it by index or name.
+                justification: |
+                  Opening one device through two backends would fail or disturb the first session. Index and name mean
+                  the camera, so they reach the open session whichever backend it runs on; an identifier names a
+                  backend, so it can only be honored when that backend is the one that is open.
+                tests:
+                  - CameraRegistry_GetOrOpen_IndexAndNameOfOneCamera_UseOneSession
+                  - CameraRegistry_GetOrOpen_BackendIdOfCameraHotThroughAnotherBackend_ThrowsOpenException
+                  - CameraRegistry_GetOrOpen_BackendIdFirst_IndexAndNameReuseThatSession
+
               - id: AgentVisionCore-CameraRegistry-MultipleCameras
                 title: >-
                   The CameraRegistry shall open different cameras independently and in parallel, so that a slow camera

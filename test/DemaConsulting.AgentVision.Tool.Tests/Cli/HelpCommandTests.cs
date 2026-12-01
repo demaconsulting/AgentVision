@@ -174,12 +174,12 @@ public class HelpCommandTests
         Assert.Contains("every snap, also a small overview, decodes the **full frame**", snapOutput);
         Assert.Contains("makes every snap, overviews included, faster, at the cost of zoom detail", snapOutput);
 
-        // Assert: a name that several backends share picks the first
-        Assert.Contains("picks the first, `DirectShow`, and opens only it", snap);
+        // Assert: a camera is listed once, whichever backends report it, and a name picks that camera
+        Assert.Contains("a name picks that camera and opens it through its preferred backend", snap);
         Assert.Contains("not an error", cameras);
         Assert.Contains("V4L2", cameras);
-        Assert.Contains("the same name means the same entry in every command and every process", cameras);
-        Assert.Contains("one hot camera per entry", cameras);
+        Assert.Contains("the number, the name, and the `Id` of any entry all reach the same open camera", cameras);
+        Assert.Contains("one hot camera for each physical camera", cameras);
 
         // Assert: dark pictures and placeholder pictures are troubleshot in the cameras topic, which snap points to
         Assert.Contains("Very dark picture", cameras);
@@ -190,21 +190,27 @@ public class HelpCommandTests
     }
 
     /// <summary>
-    ///     Test that the cameras topic recommends the DirectShow entry on Windows and says why.
+    ///     Test that the cameras topic explains the one entry per physical camera, the preferred backend, the hidden
+    ///     legacy entry, the grouping rule, and the all-backends listing.
     /// </summary>
     [Fact]
-    public void HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy()
+    public void HelpCommand_TryRun_Cameras_ExplainsOneEntryPerCameraAndAllBackends()
     {
         // Act: print the topic, with the line wrapping of the output removed
         var cameras = Flatten(PrintCard("cameras"));
 
-        // Assert: the recommendation and its rationale, a plain name picking the same entry everywhere
-        Assert.Contains("On Windows, prefer the `DirectShow` entry:", cameras);
-        Assert.Contains("a plain name already picks it", cameras);
-        Assert.Contains("the same name means the same entry in every command and every process", cameras);
-        Assert.Contains("does not merge entries", cameras);
-        Assert.Contains("name a physical camera the same way in `open`, `snap`, and `close`", cameras);
-        Assert.Contains("the second open usually fails because the device is busy", cameras);
+        // Assert: the camera is listed once with its preferred backend, and the other backends are named
+        Assert.Contains("One entry per camera.", cameras);
+        Assert.Contains("preferred entry: `MediaFoundation`, then `DirectShow`, then `AVFoundation`, then `V4L2`", cameras);
+        Assert.Contains("Backends: MediaFoundation (preferred), DirectShow", cameras);
+
+        // Assert: the grouping rule, the hidden legacy entry, and the way to see every entry
+        Assert.Contains("so two cameras of one model stay two cameras", cameras);
+        Assert.Contains("joins a camera of the same name only when that camera has no entry of the same backend yet", cameras);
+        Assert.Contains("so it is never listed", cameras);
+        Assert.Contains("lists every entry that each backend reports", cameras);
+        Assert.Contains("selects exactly that backend", cameras);
+        Assert.Contains("close it first or to use the number or the name", cameras);
     }
 
     /// <summary>

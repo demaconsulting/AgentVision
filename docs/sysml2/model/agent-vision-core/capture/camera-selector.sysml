@@ -2,7 +2,7 @@ package AgentVisionCore_CameraSelector {
     private import SoftwareItemMetadata::*;
 
     part def CameraSelector {
-        doc /* Decides which camera a selector (index, identifier, or name) means and which of its formats a request for a capture size and frame rate means, with the highest resolution that offers at least 15 frames per second as the default: pure functions that are tested exactly. */
+        doc /* Decides which camera a selector (index, name, or the identifier of a backend entry) means, with a name shared by two cameras refused, and which of its formats a request for a capture size and frame rate means, with the highest resolution that offers at least 15 frames per second as the default: pure functions that are tested exactly. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Core/Capture/CameraSelector.cs");

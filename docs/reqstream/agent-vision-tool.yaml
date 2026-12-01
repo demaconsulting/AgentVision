@@ -203,7 +203,8 @@ sections:
 
       - id: AgentVisionTool-System-Cameras
         title: >-
-          The tool shall list the available cameras, with their identifiers, names, and supported formats,
+          The tool shall list the available cameras, one for each physical camera, with their identifiers, names, and
+          supported formats,
           when run with the `cameras` command, and shall report that no camera was found, and exit with
           code 0, when there is none.
         tags: [system]
@@ -219,6 +220,24 @@ sections:
           - AgentVisionTool-CamerasCommand-Output
         tests:
           - AgentVisionTool_Cameras_CamerasCommand_ExitsSuccessfully
+
+      - id: AgentVisionTool-System-PhysicalCameras
+        title: >-
+          The tool shall list one entry for each physical camera, with the backends that report it, when run with the
+          `cameras` command, and shall list every backend entry that the capture backends report when the
+          `--all-backends` option is added.
+        tags: [system]
+        justification: |
+          Windows reports one webcam through several backends. A list with one entry for each backend shows the same
+          camera several times and shifts the index of every later camera, which a person or an AI agent types back to
+          choose a camera. The raw listing is the evidence that lets a user check why a camera is listed as it is.
+        children:
+          - AgentVisionTool-Cli-AllBackends
+          - AgentVisionTool-CamerasCommand-Grouped
+          - AgentVisionTool-CamerasCommand-AllBackends
+        tests:
+          - AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice
+          - AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully
 
       - id: AgentVisionTool-System-Snap
         title: >-

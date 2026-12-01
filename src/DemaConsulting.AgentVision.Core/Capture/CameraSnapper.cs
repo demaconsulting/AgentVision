@@ -30,11 +30,11 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     The values are checked by <see cref="CameraSnapper.Snap"/> before any camera is touched.
 /// </remarks>
 /// <param name="Camera">
-///     The camera to use: its index in the list that <c>CameraEnumerator.Enumerate</c> returns, its identifier, or
-///     its name. A name that entries of several backends share (Windows lists one physical camera under the same
-///     name for DirectShow, Media Foundation, and Video for Windows) selects the entry of the first backend in that
-///     list, which is DirectShow; use the index or the identifier to choose another entry. See
-///     <see cref="CameraOpener.Open(string, CameraOpenOptions?)"/> for the rule and the recommendation.
+///     The camera to use: its index in the list that <c>CameraEnumerator.Enumerate</c> returns, its name, or the
+///     identifier of one of its backend entries. Windows lists one physical camera once, whichever backends report it,
+///     and the camera opens through the preferred backend (Media Foundation, then DirectShow); the identifier of a
+///     backend entry selects exactly that backend. See
+///     <see cref="CameraOpener.Open(string, CameraOpenOptions?)"/> for the rule.
 /// </param>
 /// <param name="OutputPath">
 ///     The file to write. The extension (<c>.png</c>, <c>.jpg</c>, <c>.jpeg</c>, or <c>.bmp</c>) chooses the format.
@@ -150,7 +150,7 @@ public sealed class CameraSnapper
     /// </exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when the camera or output path is empty, the output extension is not supported (the message lists the
-    ///     supported ones), the camera name is shared by several cameras of one backend, or the output options are
+    ///     supported ones), the camera name is shared by several cameras, or the output options are
     ///     invalid (the grid is the invalid default value with no columns or rows).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">

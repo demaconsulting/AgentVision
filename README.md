@@ -161,28 +161,35 @@ agentvision --silent --log output.log cameras
 
 ## Listing Cameras
 
-`agentvision cameras` lists the video capture devices that the machine reports. It only looks at the devices and does
-not start capturing from any of them. It exits with code 0 also when it finds no camera, which is a normal answer on
-servers and build agents.
+`agentvision cameras` lists the video capture devices that the machine reports, one entry for each physical camera. It
+only looks at the devices and does not start capturing from any of them. It exits with code 0 also when it finds no
+camera, which is a normal answer on servers and build agents.
 
 ```text
 Cameras found: 1
 
 Camera 0: Integrated Webcam
-  Id:          DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#...
-  Backend:     DirectShow
-  Description: Integrated Webcam (DirectShow)
+  Id:          MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#...
+  Backend:     MediaFoundation
+  Backends:    MediaFoundation (preferred), DirectShow
+  Description: Integrated Webcam
   Formats (2):
     1920x1080  JPEG  30 fps
     640x480    YUYV  30 fps
 ```
 
 When no camera is found, the output is `No cameras found.` Windows can report one physical camera through several
-backends (DirectShow, Media Foundation, and Video for Windows), so it may appear more than once, each time with its
-own `Id`. The Video for Windows entry (usually named `Default`) is a legacy backend that often cannot be opened; use
-the DirectShow or Media Foundation entry of the camera instead. On Linux, cameras are reported through V4L2 and your
-account needs access to the `/dev/video*` devices, normally through the `video` group. If every snapshot shows a
-placeholder image, check the camera's privacy shutter/switch and the OS camera privacy settings. Run
+backends (Media Foundation, DirectShow, and Video for Windows). The tool lists the camera once, with its preferred
+backend (`MediaFoundation`, then `DirectShow`, then `AVFoundation`, then `V4L2`) and a `Backends:` line for the others.
+Entries with the same device identity in their `Id` are one camera, so two cameras of one model stay two cameras; an
+entry without such an identity (a virtual device, a V4L2 node) joins a camera of the same name only when that camera has
+no entry of the same backend yet. The Video for Windows entry (usually named `Default`) cannot be opened, so it is never
+listed. `agentvision cameras --all-backends` lists every entry that each backend reports, with the camera that it
+belongs to, and marks the entries that are not listed; use it to check why a camera is listed as it is. The number is
+the index of the camera, the name selects the camera whichever backend reports it (two cameras with one name are an
+error that lists their numbers), and the `Id` of one entry selects exactly that backend. On Linux, cameras are reported
+through V4L2 and your account needs access to the `/dev/video*` devices, normally through the `video` group. If every
+snapshot shows a placeholder image, check the camera's privacy shutter/switch and the OS camera privacy settings. Run
 `agentvision help cameras` for troubleshooting.
 
 ## Saving a Picture
@@ -198,13 +205,13 @@ frames at first), saves the next frame, closes the camera, prints one line such 
 `Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720` (the size of the saved picture,
 the size of the full frame, and the part of the frame that the picture shows), and exits with code 0. When a daemon runs
 (see the Running the Daemon section), the command asks the daemon for the picture instead, and the camera stays open for
-the next one. The camera is the index that `agentvision cameras` prints, its `Id`, or its name; the `Id` is the stable
-choice for scripts. The extension of the output file chooses the format: `.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing
-file is overwritten, and its folder must exist.
+the next one. The camera is the index that `agentvision cameras` prints, its name, or the `Id` of one of its backend
+entries; the name or the `Id` is the stable choice for scripts. The extension of the output file chooses the format:
+`.png`, `.jpg`, `.jpeg`, or `.bmp`. An existing file is overwritten, and its folder must exist.
 
 | Option | Description |
 | --- | --- |
-| `--camera <camera>` | Required. The index, identifier, or name of the camera |
+| `--camera <camera>` | Required. The index, name, or the `Id` of a backend entry of the camera |
 | `--output <file>` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
 | `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels of the frame; quote it |
 | `--region <x,y,w,h>` | Keep only this region, as fractions of the frame from 0 to 1, such as `"0.25,0.25,0.5,0.5"` |
@@ -287,7 +294,10 @@ foreach (var camera in cameras)
 ```
 
 An application or a test can supply its own `ICameraSource` to `new CameraEnumerator(source)` instead, so that
-enumeration runs without camera hardware.
+enumeration runs without camera hardware. Each `CameraInfo` is one physical camera: its `Id` and `Backend` are those of
+the preferred backend, and `Alternatives` holds the other backends that report the same camera. `EnumerateBackends()`
+lists every raw backend entry, and `Find("0")`, `Find("Integrated Webcam")`, or `Find(backendId)` resolves an index, a
+name, or the `Id` of one backend entry to a camera.
 
 ## Running the Daemon
 
@@ -369,9 +379,11 @@ $env:AGENTVISION_INSTANCE = 'lab'
   the first second of streaming and then a "camera off" placeholder picture, such as a dark blue screen with a crossed
   camera icon, when a privacy shutter or switch, or a setting of the operating system, turns the camera off. Every
   picture is then the placeholder, with or without the daemon: turn the camera on, or choose another camera.
-- **The `Default` camera of Video for Windows.** On Windows one physical camera can be listed through several backends.
-  The `VideoForWindows` entry (usually named `Default`) cannot be opened by FlashCap, so
-  `snap` and `open` fail after about 15 seconds. Use the `DirectShow` or `MediaFoundation` entry of the camera instead.
+- **The `Default` camera of Video for Windows.** On Windows one physical camera can be reported through several
+  backends. The `VideoForWindows` entry (usually named `Default`) cannot be opened by FlashCap, so it is not listed;
+  `agentvision cameras --all-backends` still shows it. The daemon keeps one open camera for each physical camera, so the
+  number, the name, and the `Id` of an entry all reach it, and asking for the `Id` of another backend while it is open
+  is an error that says to close it first.
 - **One program per camera.** A camera can be open in one program at a time. While the daemon holds a camera, other
   programs cannot use it; `agentvision close` or `agentvision stop` frees it.
 
@@ -396,7 +408,7 @@ using DemaConsulting.AgentVision.Core.Imaging;
 var opener = new CameraOpener();
 
 // Open by the index in the list that CameraEnumerator.Enumerate returns (the number that `agentvision cameras` prints),
-// by identifier, or by name; open as many cameras as you like.
+// by name, or by the Id of one backend entry; open as many cameras as you like.
 // The capture format is decided here: without Width, Height, and FramesPerSecond the camera opens at its highest
 // resolution that offers at least 15 frames per second
 using var session = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720 });

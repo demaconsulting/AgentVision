@@ -161,6 +161,42 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a camera that two backends report is one hot camera: the index and the name reach it, and a request
+    ///     for the other backend entry is refused without a second open.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera()
+    {
+        // Arrange: a daemon over one camera that Media Foundation and DirectShow both report
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        CameraFormat[] formats = [new(TestCameras.FrameWidth, TestCameras.FrameHeight, "JPEG", 30)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+        await using var daemon = TestDaemon.Start(source);
+
+        // Act: open the camera by index, ask for it by name, and ask for the other backend entry
+        var byIndex = daemon.Client.Open("0", TestCameras.QuickOptions());
+        var byName = daemon.Client.Open("desk webcam", TestCameras.QuickOptions());
+        var refused = Assert.Throws<DaemonRequestException>(
+            () => daemon.Client.Open("DirectShow:desk", TestCameras.QuickOptions()));
+        var status = daemon.Client.GetStatus();
+
+        // Assert: one device runs through the preferred backend, the name reached it, and the other entry was refused
+        Assert.False(byIndex.AlreadyOpen);
+        Assert.True(byName.AlreadyOpen);
+        Assert.Single(source.Devices);
+        Assert.Equal("MediaFoundation:desk", Assert.Single(status.Cameras).Camera.Id);
+        Assert.Contains("MediaFoundation", refused.Message);
+        Assert.Contains("index or name", refused.Message);
+    }
+
+    /// <summary>
     ///     Test that a request is one JSON line and the answer is one JSON line with the version, the success flag, and
     ///     the payload.
     /// </summary>

@@ -2,7 +2,7 @@ package AgentVisionCore_CameraRegistry {
     private import SoftwareItemMetadata::*;
 
     part def CameraRegistry {
-        doc /* Holds the open ("hot") cameras of the daemon: opens each camera once however many requests ask for it, keeps cameras independent, caches the camera list, closes cameras, removes sessions that failed, and describes what is open. */
+        doc /* Holds the open ("hot") cameras of the daemon, one session for each physical camera: opens each camera once however many requests ask for it (by index, name, or backend identifier), keeps cameras independent, caches the camera list, closes cameras, removes sessions that failed, and describes what is open. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Core/Daemon/CameraRegistry.cs");

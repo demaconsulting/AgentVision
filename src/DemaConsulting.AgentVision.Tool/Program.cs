@@ -275,7 +275,7 @@ internal static class Program
         context.WriteLine($"  {tool} snap --camera <n> --output frame.png");
         context.WriteLine("");
         context.WriteLine("Commands:");
-        context.WriteLine("  cameras                    List the available cameras and the formats they support");
+        context.WriteLine("  cameras                    List the cameras and their formats (--all-backends: every backend entry)");
         context.WriteLine("  snap                       Save one picture of a camera to a file");
         context.WriteLine("  start                      Start the background daemon that keeps cameras open");
         context.WriteLine("  stop                       Stop the daemon and close its cameras");
@@ -285,7 +285,7 @@ internal static class Program
         context.WriteLine("");
         context.WriteLine("Snap options (--output is required; without a region or scale option the picture is full resolution):");
         context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (also open and close)");
-        context.WriteLine("                             A name on several backends picks the first (DirectShow); see help cameras");
+        context.WriteLine("                             A camera is listed once, whatever its backends; two cameras with one name need the number");
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
         context.WriteLine("  --crop <x,y,w,h>           Keep this region, in pixels; quote it: --crop \"x,y,w,h\"");
         context.WriteLine("  --region <x,y,w,h>         Keep this region, as fractions of the frame from 0 to 1; quote it too");
@@ -309,7 +309,7 @@ internal static class Program
         context.WriteLine($"More: {tool} help getting-started   the whole workflow, step by step");
         context.WriteLine($"      {tool} help snap-output       regions, cells, scale, grid, and the size you get");
         context.WriteLine($"      {tool} help daemon            sharing a machine: set AGENTVISION_INSTANCE per agent");
-        context.WriteLine($"      {tool} help cameras           which entry a name picks; dark pictures, \"camera off\" placeholders");
+        context.WriteLine($"      {tool} help cameras           one entry per camera and its backends; dark pictures, \"camera off\" placeholders");
         context.WriteLine(HelpCommand.Default.Footer);
     }
 

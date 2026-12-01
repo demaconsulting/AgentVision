@@ -19,6 +19,7 @@ System-level verification combines two kinds of evidence:
 The library has four subsystems, **Cameras**, **Capture**, **Imaging**, and **Daemon**, verified in their own documents
 (see *Cameras Verification*, *Capture Verification*, *Imaging Verification*, and *Daemon Verification*), and the system
 tests in `AgentVisionCoreTests.cs` exercise the public API end to end: they enumerate cameras from a custom source,
+group the backend entries of one physical camera into one camera that an index, a name, and a backend identifier select,
 confirm that no camera gives an empty list, enumerate with the default source (the real FlashCap) on the machine that
 runs the test, open cameras of a hand-written source and take snapshots (by index, identifier, and name, with a
 requested and a default format, with a warm-up, from several threads, with two cameras open, and with every documented
@@ -51,6 +52,8 @@ after another.
 - The library assembly does not reference the tool assembly.
 - A custom source is listed through the public API, an empty list is reported when no camera exists, and enumeration
   with the default source completes with or without a camera.
+- The entries that several backends report for one physical camera are listed once, and the index, the name, and the
+  identifier of a backend entry find it and open it through the intended backend.
 - No FlashCap and no CanvasNet type appears in a public signature of the library.
 - The wire plumbing (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonFractionRegion`) and the
   implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, `ImageGrid.ColumnEdge` and
@@ -103,6 +106,12 @@ assembly. This scenario is tested by `AgentVisionCore_Assembly_Loaded_DoesNotRef
 with one camera of two formats; the enumerator reports the camera with its identifier, name, and both formats in
 order, using only the public API and no camera hardware. This scenario is tested by
 `AgentVisionCore_Cameras_CustomSource_Enumerated_ReportsCameras`.
+
+**AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId**: A source reports one webcam
+through Media Foundation and DirectShow and a legacy Video for Windows entry; one camera is listed, the index, the name,
+and the identifier of the Media Foundation entry find it, the identifier of the DirectShow entry finds that entry
+alone, and opening by index and by name uses the Media Foundation backend. This scenario is tested by
+`AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId`.
 
 **AgentVisionCore_Cameras_NoneAttached_ReturnsEmptyList**: The supplied source reports no camera; the enumerator
 returns an empty list and does not throw. This scenario is tested by

@@ -16,6 +16,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - Every camera of the source is reported with all its details.
 - Cameras and formats are in the documented order, and a duplicate format is reported once.
+- The backend entries of one device are one camera with alternatives, and the raw listing shows every entry.
+- A camera is found by index, name, or backend identifier exactly as the list shows it.
 - The result does not change when the source's own list changes afterward.
 - An empty source gives an empty list.
 - A null source, a source that returns no list, and a failing source are handled as documented.
@@ -30,9 +32,30 @@ an `ArgumentNullException` that names the `source` parameter is thrown. This sce
 formats; the identifier, name, description, backend, and both formats are reported. This scenario is tested by
 `CameraEnumerator_Enumerate_SourceWithCameras_ReportsEveryCameraWithDetails`.
 
-**CameraEnumerator_Enumerate_UnorderedSource_SortsByBackendThenId**: Four cameras of two backends are given in the
-wrong order; the backend decides the order first and the identifier decides within a backend. This scenario is tested
-by `CameraEnumerator_Enumerate_UnorderedSource_SortsByBackendThenId`.
+**CameraEnumerator_Enumerate_UnorderedSource_SortsByNameThenDeviceKey**: Four entries of two backends are given in the
+wrong order; the name (ignoring letter case) decides the order first and the device key decides between two cameras of
+one name. This scenario is tested by `CameraEnumerator_Enumerate_UnorderedSource_SortsByNameThenDeviceKey`.
+
+**CameraEnumerator_Enumerate_BackendEntriesOfOneDevice_ReportsOneCameraWithAlternatives**: The source reports the
+DirectShow and Media Foundation entries of one webcam, a legacy entry, and a second camera; two cameras are listed,
+the webcam as its Media Foundation entry with the DirectShow entry as its alternative, each with its own ordered
+formats, and the legacy entry is not listed. This scenario is tested by
+`CameraEnumerator_Enumerate_BackendEntriesOfOneDevice_ReportsOneCameraWithAlternatives`.
+
+**CameraEnumerator_EnumerateBackends_ReportsEveryEntryIncludingTheHiddenOne**: The same source is listed raw; all four
+entries appear, ordered by backend and then identifier, none with alternatives. This scenario is tested by
+`CameraEnumerator_EnumerateBackends_ReportsEveryEntryIncludingTheHiddenOne`.
+
+**CameraEnumerator_Find_IndexNameAndId_AgreeWithEnumerate**: The camera is found by its index as a number and as text,
+by its name in other letter case, and by the identifier of its preferred entry; all four give the listed camera. This
+scenario is tested by `CameraEnumerator_Find_IndexNameAndId_AgreeWithEnumerate`.
+
+**CameraEnumerator_Find_BackendId_SelectsThatEntryOnly**: The identifier of the alternative selects that entry with no
+alternatives. This scenario is tested by `CameraEnumerator_Find_BackendId_SelectsThatEntryOnly`.
+
+**CameraEnumerator_Find_Unknown_ThrowsNotFound**: An unknown name, an index beyond the list, and the identifier of the
+hidden entry are not found, a negative index throws `ArgumentOutOfRangeException`, and an empty selector throws an
+`ArgumentException`. This scenario is tested by `CameraEnumerator_Find_Unknown_ThrowsNotFound`.
 
 **CameraEnumerator_Enumerate_UnorderedFormats_SortsLargestAndFastestFirst**: Formats are given in the wrong order for
 every sort key; the frame size decides first, then the frame rate, then the pixel format name. This scenario is tested

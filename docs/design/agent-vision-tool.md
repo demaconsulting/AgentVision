@@ -61,14 +61,14 @@ built-in help cards; otherwise it creates a `Context` from the `Cli` subsystem, 
 when the hidden `--daemon` argument is given, dispatches to `Validation` when `--validate` is passed, to
 `CamerasCommand` when the `cameras` command is given, to `SnapCommand` when the `snap` command is given, or to the
 `DaemonCommands` subsystem when `start`, `stop`, `status`, `open`, or `close` is given, and returns the exit code from
-`Context`. `CamerasCommand` prints the cameras that the library's `CameraEnumerator` lists. `SnapCommand` maps the
-options to a request for one picture and takes it through the library's `DaemonClient` when the background daemon runs,
-and otherwise with the library's `CameraSnapper`, which opens the camera, saves one picture, and closes the camera, and
-reports the result or the error. The `DaemonCommands` subsystem starts the daemon as a detached copy of the tool
-(`StartCommand`), makes a process the daemon (`DaemonHostCommand`, over the library's `DaemonServer`), and controls it
-through the library's client (`DaemonControlCommands`); the daemon keeps cameras open between commands. `Validation`
-calls `Program.Run` recursively to exercise the tool during self-testing, and uses `PathHelpers` to construct safe
-temporary file paths.
+`Context`. `CamerasCommand` prints the cameras that the library's `CameraEnumerator` lists, one for each physical camera
+(or every backend entry with `--all-backends`). `SnapCommand` maps the options to a request for one picture and takes it
+through the library's `DaemonClient` when the background daemon runs, and otherwise with the library's `CameraSnapper`,
+which opens the camera, saves one picture, and closes the camera, and reports the result or the error. The
+`DaemonCommands` subsystem starts the daemon as a detached copy of the tool (`StartCommand`), makes a process the daemon
+(`DaemonHostCommand`, over the library's `DaemonServer`), and controls it through the library's client
+(`DaemonControlCommands`); the daemon keeps cameras open between commands. `Validation` calls `Program.Run` recursively
+to exercise the tool during self-testing, and uses `PathHelpers` to construct safe temporary file paths.
 
 ## External Interfaces
 

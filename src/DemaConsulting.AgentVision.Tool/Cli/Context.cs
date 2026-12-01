@@ -105,6 +105,12 @@ internal sealed class Context : IDisposable
     public bool All { get; private init; }
 
     /// <summary>
+    ///     Gets a value indicating whether <c>--all-backends</c> was given, which makes the <c>cameras</c> command list
+    ///     every backend entry that the capture library reports instead of one entry per physical camera.
+    /// </summary>
+    public bool AllBackends { get; private init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the hidden <c>--daemon</c> argument was given, which makes this process
     ///     the background daemon host. It is how the <c>start</c> command launches its own process and is not
     ///     listed in the usage text.
@@ -201,6 +207,7 @@ internal sealed class Context : IDisposable
             Open = parser.Open,
             Close = parser.Close,
             All = parser.All,
+            AllBackends = parser.AllBackends,
             DaemonHost = parser.DaemonHost,
             Camera = parser.Camera,
             OutputFile = parser.OutputFile,
@@ -341,6 +348,11 @@ internal sealed class Context : IDisposable
         ///     Gets a value indicating whether <c>--all</c> was specified.
         /// </summary>
         public bool All { get; private set; }
+
+        /// <summary>
+        ///     Gets a value indicating whether <c>--all-backends</c> was specified.
+        /// </summary>
+        public bool AllBackends { get; private set; }
 
         /// <summary>
         ///     Gets a value indicating whether the hidden <c>--daemon</c> argument was specified.
@@ -577,6 +589,7 @@ internal sealed class Context : IDisposable
             yield return ("--fps", Fps != null, [SnapName, OpenName]);
             yield return ("--warmup", WarmupMilliseconds != null, [SnapName, OpenName]);
             yield return ("--all", All, [CloseName]);
+            yield return ("--all-backends", AllBackends, [CamerasName]);
         }
 
         /// <summary>
@@ -654,6 +667,10 @@ internal sealed class Context : IDisposable
 
                 case "--all":
                     All = true;
+                    return index;
+
+                case "--all-backends":
+                    AllBackends = true;
                     return index;
 
                 case "--daemon":

@@ -79,6 +79,11 @@ tested by `Context_Create_CamerasCommand_SetsCamerasTrue`.
 with `["--silent", "cameras", "--depth", "2"]`; the command and both options are recorded. This
 scenario is tested by `Context_Create_CamerasCommandAmongOptions_SetsCamerasAndOptions`.
 
+**Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException**: `--all-backends` alone, with `status`, and
+with `snap` throws an `ArgumentException` that says the option can be used only with the `cameras` command; with
+`cameras` the option is recorded and it is off by default. This scenario is tested by
+`Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException`.
+
 **Context_Create_RepeatedCamerasCommand_ThrowsArgumentException**: `Context.Create` is called with
 `["cameras", "cameras"]`; an `ArgumentException` that says the command can be given only once is
 thrown. This scenario is tested by `Context_Create_RepeatedCamerasCommand_ThrowsArgumentException`.

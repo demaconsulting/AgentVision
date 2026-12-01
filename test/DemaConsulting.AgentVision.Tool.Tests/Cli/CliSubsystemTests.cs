@@ -602,6 +602,39 @@ public class CliSubsystemTests
     }
 
     /// <summary>
+    ///     Test that Context and Program work together to list every backend entry when <c>--all-backends</c> is given.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries()
+    {
+        // Arrange: the cameras command with the option; capture console output
+        var args = new[] { "cameras", "--all-backends" };
+        var originalOut = Console.Out;
+        using var capturedOut = new StringWriter();
+
+        try
+        {
+            Console.SetOut(capturedOut);
+
+            // Act: create context and run program logic over the fake source
+            using var context = Context.Create(args);
+            Program.Run(context, CreateSource());
+
+            // Assert: the option is parsed, the entries are listed instead of the cameras, and the run succeeds
+            Assert.True(context.AllBackends, "Context should parse the all-backends option");
+            Assert.Equal(0, context.ExitCode);
+            var output = capturedOut.ToString();
+            Assert.Contains("Backend entries found: 1", output);
+            Assert.Contains("Backend entry: Desk Camera", output);
+            Assert.DoesNotContain("Cameras found", output);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
     ///     Test that the daemon commands are parsed by the context and dispatched by the program, with their options
     ///     validated per command and the hidden daemon argument kept out of the usage text.
     /// </summary>

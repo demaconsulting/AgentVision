@@ -44,6 +44,8 @@ test and the manual checks need a machine with a camera that no other program ho
 - All integration tests pass with zero failures, on Windows and on Linux.
 - A camera is opened once and then serves every snap from memory; a snap of a closed camera opens it and keeps it hot;
   closing one camera leaves the other hot.
+- A camera that two backends report is one hot camera: the index and the name reach the open session, and the identifier
+  of the other backend entry is refused without a second open.
 - The pictures are cropped and saved in the format of the extension, with the size of the crop.
 - A picture that is taken through the daemon, with any region, scale, and grid, is the picture of the one-shot snapshot,
   byte for byte, with the same frame size and region.
@@ -81,6 +83,12 @@ scenario is tested by `DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnap
 **DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap**: Two cameras are open; one is
 closed, the other still serves a hot snap, and a snap of the closed one opens it again, so three devices were opened in
 all. This scenario is tested by `DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap`.
+
+**DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera**: A daemon over one camera that Media
+Foundation and DirectShow both report opens it by index; opening it by name finds it already open, opening the
+DirectShow entry by its identifier is refused with a message that names Media Foundation and says to use the index or
+the name, one device was opened, and the status shows one camera. This scenario is tested by
+`DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera`.
 
 **DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine**: A hand-written status line gets one line of JSON that starts
 with the version and the success flag and carries a status payload. This scenario is tested by

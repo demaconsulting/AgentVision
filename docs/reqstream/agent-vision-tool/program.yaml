@@ -52,16 +52,16 @@ sections:
               The Program class shall start its usage text with a quick start of the common workflow, before the
               commands and the options, keep the usage text to at most 50 lines after the banner, state in it that the
               first snap of a camera opens it (taking several seconds) and that `open` pre-warms it, that a region
-              without a scale keeps full-resolution pixels, that a camera name shared by several backends picks the
-              first one (DirectShow), that the default high capture resolution gives full zoom detail but slower
-              overviews, and that comma lists are quoted, and follow the options with one-line pointers to the help
-              topics.
+              without a scale keeps full-resolution pixels, that a camera is listed once however many backends report
+              it and that a name shared by two cameras needs the number, that the default high capture resolution
+              gives full zoom detail but slower overviews, and that comma lists are quoted, and follow the options
+              with one-line pointers to the help topics.
             justification: |
               The most common use must be reachable in the fewest steps. The quick start is what a user or an AI
               agent sees first and may be all that it reads, so it comes first and the whole text stays short enough
               to read at once, and the details are pointers to the topics. The cost of the first snap, the rule for
-              a duplicated camera name, and the resolution trade-off are what a first-time agent otherwise discovers
-              by surprise, so one line each belongs in the first screen.
+              a camera that several backends report, and the resolution trade-off are what a first-time agent
+              otherwise discovers by surprise, so one line each belongs in the first screen.
             tests:
               - Program_Run_Help_QuickStartComesFirstAndFitsOneScreen
 
@@ -92,13 +92,16 @@ sections:
               - Program_Run_WithVersionFlag_DisplaysVersionOnly
 
           - id: AgentVisionTool-Program-Cameras
-            title: The Program class shall run the cameras command when the `cameras` command is given.
+            title: >-
+              The Program class shall run the cameras command when the `cameras` command is given, also with the
+              `--all-backends` option.
             justification: |
               The `cameras` command is how users and AI agents ask which cameras the machine offers. The
               Program class is the dispatcher that routes the parsed command to the code that answers it.
             tests:
               - Program_Run_CamerasCommand_ListsCamerasOfSource
               - Program_Run_CamerasCommandWithoutCameras_ReportsNone
+              - Program_Run_CamerasAllBackends_ListsBackendEntries
 
           - id: AgentVisionTool-Program-Snap
             title: >-

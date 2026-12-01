@@ -34,7 +34,7 @@ sections:
           - id: AgentVisionCore-Capture-Selection
             title: >-
               The Capture subsystem shall open the camera that an index, an identifier, or a name selects, and
-              shall treat a name that is shared by several cameras of one backend as an error.
+              shall treat a name that is shared by several cameras as an error.
             justification: |
               The selector decides which camera the caller means, and the opener opens exactly that camera. The
               three forms match the camera listing, and an ambiguous name is refused instead of guessed, because
@@ -47,6 +47,21 @@ sections:
             tests:
               - CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera
               - CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened
+
+          - id: AgentVisionCore-Capture-PhysicalCameraSelection
+            title: >-
+              The Capture subsystem shall open a camera that several backends report through its preferred backend
+              when an index or a name selects it, and through exactly the named backend when the identifier of one of
+              its backend entries selects it.
+            justification: |
+              The camera list shows a webcam once, so an index or a name means the camera and the preferred backend
+              serves it. A caller that needs one backend, for a format that only it offers, names the entry by its
+              identifier and must get that backend and no other.
+            children:
+              - AgentVisionCore-CameraSelector-GroupedSelection
+              - AgentVisionCore-CameraSelector-ExactBackend
+            tests:
+              - CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry
 
           - id: AgentVisionCore-Capture-FormatSelection
             title: >-

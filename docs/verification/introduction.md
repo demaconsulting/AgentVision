@@ -22,6 +22,7 @@ This document covers the verification design for the following software items:
   **Cameras**, **Capture**, **Imaging**, and **Daemon** subsystems
   - **Cameras** subsystem
     - **CameraEnumerator** — camera list policy and camera types
+    - **CameraGrouper** — one camera for each physical camera
     - **FlashCapCameraSource** — FlashCap adapter
     - **FlashCapCameraDevice** — one streaming FlashCap device
   - **Capture** subsystem

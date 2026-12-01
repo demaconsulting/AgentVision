@@ -33,6 +33,9 @@ argument list. Together with `Cameras` and `Snap` at most one is true.
 
 **All**: `bool` — `true` when `--all` was present, which makes the `close` command close every camera.
 
+**AllBackends**: `bool` — `true` when `--all-backends` was present, which makes the `cameras` command list every backend
+entry instead of one entry for each physical camera.
+
 **DaemonHost**: `bool` — `true` when the hidden `--daemon` argument was present: the process is the daemon host. The
 argument is not listed in the usage text.
 
@@ -79,18 +82,18 @@ supplied via `--depth`.
 Delegates to the private `ArgumentParser` helper to parse flags and the commands `cameras`, `snap`, `start`, `stop`,
 `status`, `open`, and `close` (positional words, recognized by an ordinal comparison, that may stand among the options
 and may be given only once), the options `--camera`, `--output`, `--crop`, `--region`, `--cell`, `--max-size`,
-`--scale`, `--grid-size`, `--capture-width`, `--capture-height`, `--fps`, and `--warmup`, the flags `--grid` and
-`--all`, and the hidden flag `--daemon`. After the last argument the parser checks that the commands and options belong
-together with one table: each option has the commands that accept it (`--camera` the `snap`, `open`, and `close`
-commands; `--output`, `--crop`, `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size` `snap`;
-`--capture-width`, `--capture-height`, `--fps`, and `--warmup` `snap` and `open`; `--all` `close`), at most one command
-is given, an option is not given without a command that accepts it, at most one of `--crop`, `--region`, and `--cell`
-and at most one of `--max-size` and `--scale` is given, `--grid-size` comes with `--grid` or `--cell`, and a command has
-what it requires: `snap` the camera and the output file, `open` the camera, and `close` exactly one of `--camera` and
-`--all` (the requirements are skipped when help or the version was asked for, so that `snap --help` works). The hidden
-`--daemon` argument stands alone: with a command or a command option it is rejected. Then it opens the log file by
-calling `OpenLogFile` if `--log` was present. Throws `ArgumentException` for unknown or malformed arguments; throws
-`InvalidOperationException` if the log file cannot be opened.
+`--scale`, `--grid-size`, `--capture-width`, `--capture-height`, `--fps`, and `--warmup`, the flags `--grid`, `--all`,
+and `--all-backends`, and the hidden flag `--daemon`. After the last argument the parser checks that the commands and
+options belong together with one table: each option has the commands that accept it (`--camera` the `snap`, `open`, and
+`close` commands; `--output`, `--crop`, `--region`, `--cell`, `--max-size`, `--scale`, `--grid`, and `--grid-size`
+`snap`; `--capture-width`, `--capture-height`, `--fps`, and `--warmup` `snap` and `open`; `--all` `close`;
+`--all-backends` `cameras`), at most one command is given, an option is not given without a command that accepts it, at
+most one of `--crop`, `--region`, and `--cell` and at most one of `--max-size` and `--scale` is given, `--grid-size`
+comes with `--grid` or `--cell`, and a command has what it requires: `snap` the camera and the output file, `open` the
+camera, and `close` exactly one of `--camera` and `--all` (the requirements are skipped when help or the version was
+asked for, so that `snap --help` works). The hidden `--daemon` argument stands alone: with a command or a command option
+it is rejected. Then it opens the log file by calling `OpenLogFile` if `--log` was present. Throws `ArgumentException`
+for unknown or malformed arguments; throws `InvalidOperationException` if the log file cannot be opened.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 

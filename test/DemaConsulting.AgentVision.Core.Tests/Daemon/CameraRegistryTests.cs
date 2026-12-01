@@ -495,6 +495,106 @@ public class CameraRegistryTests
     }
 
     /// <summary>
+    ///     The Media Foundation entry of the physical camera that <see cref="BackendsOfOneCameraSource"/> reports.
+    /// </summary>
+    private const string MediaFoundationId = @"MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global";
+
+    /// <summary>
+    ///     The DirectShow entry of the physical camera that <see cref="BackendsOfOneCameraSource"/> reports.
+    /// </summary>
+    private const string DirectShowId = @"DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global";
+
+    /// <summary>
+    ///     Creates a streaming source with one physical camera that two backends report.
+    /// </summary>
+    /// <returns>The source; the camera is listed once, through Media Foundation.</returns>
+    private static FakeCameraSource BackendsOfOneCameraSource()
+    {
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        CameraFormat[] formats = [new(TestCameras.FrameWidth, TestCameras.FrameHeight, "JPEG", 30)];
+        return new FakeCameraSource(
+        [
+            new CameraInfo(DirectShowId, "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo(MediaFoundationId, "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
+    ///     Test that the index, the name, and the identifier of the open entry of one physical camera all reach one
+    ///     session, so the camera is opened once.
+    /// </summary>
+    [Fact]
+    public void CameraRegistry_GetOrOpen_IndexAndNameOfOneCamera_UseOneSession()
+    {
+        // Arrange: a camera that two backends report, which the list shows once
+        var source = BackendsOfOneCameraSource();
+        using var registry = new CameraRegistry(source);
+
+        // Act: open it by index, then ask for it by name and by the identifier of the entry that is open
+        var byIndex = registry.GetOrOpen("0", TestCameras.QuickOptions());
+        var byName = registry.GetOrOpen("desk webcam", TestCameras.QuickOptions());
+        var byId = registry.GetOrOpen(MediaFoundationId, TestCameras.QuickOptions());
+
+        // Assert: one device was opened, through the preferred backend, and every request got that session
+        Assert.Single(source.Devices);
+        Assert.Equal("MediaFoundation", byIndex.Session.Camera.Backend);
+        Assert.Same(byIndex.Session, byName.Session);
+        Assert.Same(byIndex.Session, byId.Session);
+        Assert.True(byName.AlreadyOpen);
+        Assert.True(byId.AlreadyOpen);
+        Assert.Equal(0, byName.Index);
+        Assert.Equal(0, Assert.Single(registry.GetStatus()).Index);
+    }
+
+    /// <summary>
+    ///     Test that a request for the identifier of another backend entry than the one the camera is open through fails
+    ///     and does not open the camera a second time.
+    /// </summary>
+    [Fact]
+    public void CameraRegistry_GetOrOpen_BackendIdOfCameraHotThroughAnotherBackend_ThrowsOpenException()
+    {
+        // Arrange: the camera is open through its preferred backend, Media Foundation
+        var source = BackendsOfOneCameraSource();
+        using var registry = new CameraRegistry(source);
+        var opened = registry.GetOrOpen("0", TestCameras.QuickOptions());
+
+        // Act: ask for the DirectShow entry of the same camera
+        var exception = Assert.Throws<CameraOpenException>(() => registry.GetOrOpen(DirectShowId, TestCameras.QuickOptions()));
+
+        // Assert: the message names the backend that is open and the way out, and nothing else was opened
+        Assert.Contains("MediaFoundation", exception.Message);
+        Assert.Contains("index or name", exception.Message);
+        Assert.Single(source.Devices);
+        Assert.False(opened.Session.IsClosed);
+    }
+
+    /// <summary>
+    ///     Test that a camera opened through the identifier of one backend entry is found again by index and by name.
+    /// </summary>
+    [Fact]
+    public void CameraRegistry_GetOrOpen_BackendIdFirst_IndexAndNameReuseThatSession()
+    {
+        // Arrange: open the camera through its DirectShow entry
+        var source = BackendsOfOneCameraSource();
+        using var registry = new CameraRegistry(source);
+        var opened = registry.GetOrOpen(DirectShowId, TestCameras.QuickOptions());
+
+        // Act: ask for it by index and by name
+        var byIndex = registry.GetOrOpen("0", TestCameras.QuickOptions());
+        var byName = registry.GetOrOpen("Desk Webcam", TestCameras.QuickOptions());
+
+        // Assert: both reuse the DirectShow session, and the camera was opened once
+        Assert.Equal("DirectShow", opened.Session.Camera.Backend);
+        Assert.Same(opened.Session, byIndex.Session);
+        Assert.Same(opened.Session, byName.Session);
+        Assert.Single(source.Devices);
+        Assert.Equal(0, byIndex.Index);
+    }
+
+    /// <summary>
     ///     A source that delegates to a fake one, but lets camera "a" finish opening only after camera "b" has opened,
     ///     which proves that the opens overlap.
     /// </summary>

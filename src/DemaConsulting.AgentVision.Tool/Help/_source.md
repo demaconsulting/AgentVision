@@ -16,11 +16,10 @@ Quick start, glance then focus (`<n>` is the camera number that `cameras` shows)
 {{tool}} stop
 ```
 
-Without the daemon, `{{tool}} snap --camera <n> --output frame.png` opens the camera itself, which takes a few
-seconds. With it, the first snap of a camera opens that camera (also several seconds) and later snaps are instant;
+Without the daemon, `{{tool}} snap --camera <n> --output frame.png` opens the camera itself, which takes a few seconds.
+With it, the first snap of a camera opens that camera (also several seconds) and later snaps are instant;
 `{{tool}} open --camera <n>` after `start` pre-warms it. Start with `{{tool}} help getting-started`, which holds the
-whole workflow. Other topics:
-`snap-output` (regions, cells, scale, grid, and the size you get), `daemon` (sharing a machine with
-`AGENTVISION_INSTANCE`), `command-line` (every option), and `cameras` (which entry a name picks, dark pictures),
-`snap`, `start`, `stop`, `status`, `open`, `close`, and `self-validation`. The `help` command must be the first
-argument.
+whole workflow. Other topics: `snap-output` (regions, cells, scale, grid, and the size you get), `daemon` (sharing a
+machine with `AGENTVISION_INSTANCE`), `command-line` (every option), and `cameras` (one entry per camera and its
+backends, dark pictures), `snap`, `start`, `stop`, `status`, `open`, `close`, and `self-validation`. The `help` command
+must be the first argument.

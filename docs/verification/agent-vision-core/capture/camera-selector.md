@@ -3,9 +3,9 @@
 #### Verification Approach
 
 `CameraSelector` is verified with unit tests defined in `CameraSelectorTests.cs`. The unit is a set of pure functions,
-so the tests give it plain camera descriptions (a list of four cameras that looks like a Windows machine: one camera
-through two backends, a second camera, and a camera whose name is a number) and plain format lists, and nothing is
-mocked. No camera, source, or capture library is involved.
+so the tests give it plain camera descriptions (a list of three cameras that looks like a Windows machine: one camera
+that two backends report, with its alternative, a second camera, and a camera whose name is a number) and plain format
+lists, and nothing is mocked. No camera, source, or capture library is involved.
 
 #### Test Environment
 
@@ -16,7 +16,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - A number selects by position, an identifier selects exactly, and a name selects without regard to letter case.
 - A number that is out of range is never read as a name.
-- A name on two backends gives the first backend; a name twice on one backend is rejected with advice.
+- A name gives the listed camera with its alternatives; the identifier of a backend entry gives exactly that entry; a
+  name that two cameras share is rejected with advice.
 - A selector without a match gives a message that lists every available camera, or says that none is available.
 - The default format, the nearest format for a request, and the rate rules are as designed, and a format that cannot be
   converted is never chosen.
@@ -26,26 +27,31 @@ N/A - standard test environment.
 **CameraSelector_SelectCamera_Index_ReturnsCameraAtIndex**: The selector `1` returns the second camera. This scenario
 is tested by `CameraSelector_SelectCamera_Index_ReturnsCameraAtIndex`.
 
-**CameraSelector_SelectCamera_IndexOutOfRange_ThrowsNotFoundAndIgnoresName**: The selector `7` is out of range of four
+**CameraSelector_SelectCamera_IndexOutOfRange_ThrowsNotFoundAndIgnoresName**: The selector `7` is out of range of three
 cameras, one of which is named "7"; a not-found exception is thrown. This scenario is tested by
 `CameraSelector_SelectCamera_IndexOutOfRange_ThrowsNotFoundAndIgnoresName`.
 
-**CameraSelector_SelectCamera_Id_ReturnsCamera**: An exact identifier returns its camera, not the camera of the same
-name on another backend. This scenario is tested by `CameraSelector_SelectCamera_Id_ReturnsCamera`.
+**CameraSelector_SelectCamera_Id_ReturnsCamera**: An exact identifier returns its camera. This
+scenario is tested by `CameraSelector_SelectCamera_Id_ReturnsCamera`.
+
+**CameraSelector_SelectCamera_BackendEntryId_ReturnsThatEntryWithoutAlternatives**: The identifiers of the preferred
+entry and of the alternative of the desk camera each return that entry alone, with no alternatives and with the key of
+the desk camera. This scenario is tested by
+`CameraSelector_SelectCamera_BackendEntryId_ReturnsThatEntryWithoutAlternatives`.
 
 **CameraSelector_SelectCamera_Name_IsCaseInsensitive**: A name in other letter case with surrounding blanks returns its
 camera. This scenario is tested by `CameraSelector_SelectCamera_Name_IsCaseInsensitive`.
 
-**CameraSelector_SelectCamera_NameOnTwoBackends_PicksFirstBackend**: A name that DirectShow and Media Foundation both
-report returns the DirectShow camera. This scenario is tested by
-`CameraSelector_SelectCamera_NameOnTwoBackends_PicksFirstBackend`.
+**CameraSelector_SelectCamera_NameOfGroupedCamera_ReturnsPreferredEntry**: The name of a camera that Media Foundation
+and DirectShow both report returns the listed camera, the Media Foundation entry with the DirectShow entry as its
+alternative. This scenario is tested by `CameraSelector_SelectCamera_NameOfGroupedCamera_ReturnsPreferredEntry`.
 
-**CameraSelector_SelectCamera_NameTwiceOnSameBackend_ThrowsWithGuidance**: Two cameras of one backend share a name; an
+**CameraSelector_SelectCamera_NameSharedByTwoCameras_ThrowsWithGuidance**: Two different cameras share a name; an
 argument exception whose message gives the index and identifier of each is thrown. This scenario is tested by
-`CameraSelector_SelectCamera_NameTwiceOnSameBackend_ThrowsWithGuidance`.
+`CameraSelector_SelectCamera_NameSharedByTwoCameras_ThrowsWithGuidance`.
 
 **CameraSelector_SelectCamera_Unknown_MessageListsAvailable**: An unknown selector gives a not-found exception whose
-message lists the four cameras with index, name, and backend. This scenario is tested by
+message lists the three cameras with index, name, and backend. This scenario is tested by
 `CameraSelector_SelectCamera_Unknown_MessageListsAvailable`.
 
 **CameraSelector_SelectCamera_NoCameras_MessageSaysNone**: With no camera the message says that none is available. This

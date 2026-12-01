@@ -67,11 +67,12 @@ it, which takes several seconds, and that `open` pre-warms it, an overview `snap
 `snap` with `--cell C3:D4`, `stop`, and a one-line `snap` that needs no daemon); the commands table (`cameras`, `snap`,
 `start`, `stop`, `status`, `open`, and `close`); the snap options, led by the statement that `--output` is required and
 that no region, scale, or grid option gives the whole frame at full resolution, with the quoting of `--crop` and
-`--region`, the rule that a name shared by several backends picks the first (DirectShow), and the full-resolution rule
-of a region without a scale; the capture options, with the trade-off of the default high resolution (full zoom detail,
-slower overviews); the general options; and four one-line pointers to the topics `getting-started`, `snap-output`,
-`daemon`, and `cameras`. It ends with `HelpCommand.Default.Footer`, the pointer to the help command. The hidden
-`--daemon` argument is not listed. The detail lives in the help cards, so this text stays about one screen.
+`--region`, the rule that a camera is listed once however many backends report it and that a name two cameras share
+needs the number, and the full-resolution rule of a region without a scale; the capture options, with the trade-off of
+the default high resolution (full zoom detail, slower overviews); the general options; and four one-line pointers to the
+topics `getting-started`, `snap-output`, `daemon`, and `cameras`. It ends with `HelpCommand.Default.Footer`, the pointer
+to the help command. The hidden `--daemon` argument is not listed. The detail lives in the help cards, so this text
+stays about one screen.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.

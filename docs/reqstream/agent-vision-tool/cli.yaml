@@ -157,6 +157,19 @@ sections:
             tests:
               - CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras
 
+          - id: AgentVisionTool-Cli-AllBackends
+            title: >-
+              The Cli subsystem shall support the `--all-backends` option of the `cameras` command to signal that every
+              backend entry is to be listed, and shall reject it with any other command.
+            justification: |
+              The listing of one entry for each physical camera hides what each capture backend reports. A user who
+              doubts the grouping asks for the raw entries with an option of the command that lists cameras, and an
+              option that does nothing with another command is a mistake that the parser must report.
+            children:
+              - AgentVisionTool-Context-AllBackendsOption
+            tests:
+              - CliSubsystem_AllBackendsFlow_ContextAndProgram_ListsBackendEntries
+
           - id: AgentVisionTool-Cli-Snap
             title: The Cli subsystem shall support the `snap` command and its options.
             justification: |

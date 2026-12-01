@@ -20,22 +20,20 @@ default size limit: the default is the highest resolution.
 
 **SelectCamera**: Finds the camera that a selector names.
 
-- *Parameters*: the cameras in enumeration order (`IReadOnlyList<CameraInfo>`), and the selector text (`string`).
+- *Parameters*: the cameras in enumeration order (`IReadOnlyList<CameraInfo>`, one for each physical camera), and the
+  selector text (`string`).
 - *Preconditions*: neither is null; the selector is not empty or white space.
 - *Returns*: the camera (`CameraInfo`).
 - *Algorithm*: trim the selector; a text of digits only, of any length, is an index into the list (an index that is out
-  of range, including a number too large for a 32-bit integer, is an error and is not retried as a name); otherwise an
-  exact, ordinal identifier match wins; otherwise the cameras whose name equals
-  the text ignoring letter case are collected, the backend of the first of them is taken (the list is ordered by
-  backend, so this is the preferred backend), and more than one match inside that backend is an error that lists the
-  index and identifier of each candidate. A name that matches entries of different backends is therefore not an
-  error: the first entry in list order is selected (on Windows the DirectShow entry, which is also the recommended
-  one, because the same name then always means the same entry in every command and every process), and the other
-  entries are never tried. One physical camera can appear under several backend entries (for example DirectShow and
-  MediaFoundation on Windows): a name always resolves to the first of them, but an index or an identifier can select
-  another entry of the same physical camera, so a program that opens cameras by index or identifier can end up holding
-  one physical camera through two entries. The unit does not remove the duplicate entries; that is left for a later
-  change. No match throws
+  of range, including a number too large for a 32-bit integer, is an error and is not retried as a name); otherwise
+  an exact, ordinal identifier match against the preferred entry or any alternative of each camera wins, and returns
+  exactly that entry (`entry with { Alternatives = [], GroupKey = ... }`), without alternatives, so that a caller that
+  names a backend never falls back to another one, and still known as the entry of its camera (the group key of the
+  camera, or its identifier for a hand-built description); otherwise the cameras whose name equals the text ignoring
+  letter case are collected: one is the answer, as listed (preferred entry and alternatives), and more than one is an
+  error that lists the index and identifier of each candidate, so a name never means "the first one". Because the list
+  shows one physical camera once, a name that two backends of one camera share is not ambiguous. An entry that the list
+  hides (a Video for Windows entry) is not in the list, so it is not found by its identifier either. No match throws
   `CameraNotFoundException`.
 
 **SelectFormat**: Chooses the format to open.
@@ -71,4 +69,4 @@ names the camera and the supported pixel formats.
 
 #### Callers
 
-`CameraOpener` and `CameraSnapper`.
+`CameraOpener`, `CameraSnapper`, the camera registry of the daemon, and `CameraEnumerator.Find`.

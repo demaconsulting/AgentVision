@@ -219,6 +219,61 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the cameras command lists one camera for each physical device when two backends report it, over
+    ///     fake entries, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Cameras_FakeBackendEntries_ListsOneCameraPerPhysicalDevice()
+    {
+        // Arrange: two physical cameras of one model, each reported by two backends, and a legacy entry
+        const string first = @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000";
+        const string second = @"\\?\usb#vid_0c45&pid_674f&mi_00#6&2aa7c1d3&0&0000";
+        CameraFormat[] formats = [new(1280, 720, "JPEG", 30)];
+        CameraInfo[] entries =
+        [
+            new($@"DirectShow:{first}#{{65e8773d}}\global", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new($@"MediaFoundation:{first}#{{e5323777}}\global", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats),
+            new($@"DirectShow:{second}#{{65e8773d}}\global", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new($@"MediaFoundation:{second}#{{e5323777}}\global", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats),
+            new("VideoForWindows:0", "Default", "Default", "VideoForWindows", formats)
+        ];
+
+        // Act: run the tool with the cameras command over those entries
+        var result = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource(entries)), "cameras");
+
+        // Assert: two cameras, each through two backends, and nothing of the legacy entry
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Cameras found: 2", result.Output);
+        Assert.Contains("Camera 0: Desk Webcam", result.Output);
+        Assert.Contains("Camera 1: Desk Webcam", result.Output);
+        Assert.Equal(2, result.Output.Split("MediaFoundation (preferred), DirectShow").Length - 1);
+        Assert.DoesNotContain("VideoForWindows", result.Output);
+    }
+
+    /// <summary>
+    ///     Test that the cameras command accepts <c>--all-backends</c> in the built tool and succeeds on any machine.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Cameras_AllBackendsFlag_ExitsSuccessfully()
+    {
+        // Arrange: (none — constructor initializes _dllPath)
+
+        // Act: run the tool with the cameras command and the option; the result depends on the machine's cameras
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "cameras",
+            "--all-backends");
+
+        // Assert: one of the two results is reported, and finding no entry is not an error
+        Assert.Equal(0, exitCode);
+        Assert.True(
+            output.Contains("No backend entries found.") || output.Contains("Backend entries found:"),
+            $"Neither backend result was reported: {output}");
+    }
+
+    /// <summary>
     ///     Test that the snap command reports an unknown camera on stderr and exits non-zero, on any machine.
     /// </summary>
     [Fact]

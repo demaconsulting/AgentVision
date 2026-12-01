@@ -58,13 +58,14 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     </para>
 ///     <para>
 ///         <b>Choosing the camera.</b> A selector is an index in the list that <c>CameraEnumerator.Enumerate</c>
-///         returns, an identifier, or a name. Windows reports one physical camera through several backends under one
-///         name (for example <c>DirectShow</c> and <c>MediaFoundation</c>), and a name that matches entries of
-///         different backends selects the first one in the order of the list (<c>DirectShow</c>,
-///         <c>MediaFoundation</c>, <c>V4L2</c>, <c>VideoForWindows</c>); it neither fails nor tries the other entries
-///         when that one cannot be opened. Only several entries of one backend with one name are rejected. The index
-///         and the identifier select exactly one entry. On Windows prefer the <c>DirectShow</c> entry, which a name
-///         selects by itself, so the same name always means the same entry.
+///         returns, a name, or the identifier of a backend entry. The list has one camera for each physical camera:
+///         Windows reports one device through several backends (for example <c>MediaFoundation</c> and
+///         <c>DirectShow</c>), and those entries are merged into one camera that opens through the preferred backend
+///         (Media Foundation, then DirectShow). The index and the name select the camera; the identifier of one backend
+///         entry selects exactly that backend, which is how to ask for it explicitly. A name that two different cameras
+///         share is rejected, and the message lists their indexes; the legacy <c>VideoForWindows</c> entry is not listed
+///         because it cannot be opened. The daemon keeps one session for each physical camera, so every selector of a
+///         camera reaches the same session.
 ///     </para>
 ///     <para>
 ///         <b>Troubleshooting pictures.</b> A camera can deliver valid pictures that show nothing useful. Check the

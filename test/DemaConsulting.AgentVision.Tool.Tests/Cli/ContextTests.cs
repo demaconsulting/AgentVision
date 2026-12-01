@@ -1352,6 +1352,31 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that <c>--all-backends</c> is rejected without the <c>cameras</c> command and with every other command,
+    ///     and that the cameras command accepts it.
+    /// </summary>
+    [Fact]
+    public void Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException()
+    {
+        // Arrange: the commands that do not list cameras, and the option alone
+
+        // Act & Assert: every one of them rejects the option and names the command that accepts it
+        foreach (var arguments in new[] { "--all-backends", "status --all-backends", "snap --camera 0 --output f.png --all-backends" })
+        {
+            var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+            Assert.Contains("--all-backends can be used only with the 'cameras' command", exception.Message);
+        }
+
+        // Act: the cameras command with the option
+        using var context = Context.Create(["cameras", "--all-backends"]);
+
+        // Assert: the option is recorded, and it is off by default
+        Assert.True(context.AllBackends);
+        using var plain = Context.Create(["cameras"]);
+        Assert.False(plain.AllBackends);
+    }
+
+    /// <summary>
     ///     Test that two different commands are rejected, and that the message does not depend on their order.
     /// </summary>
     /// <param name="first">The first command word.</param>

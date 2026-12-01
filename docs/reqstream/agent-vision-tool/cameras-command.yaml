@@ -21,6 +21,30 @@ sections:
               - CamerasCommand_Run_WithCameras_ListsCamerasAndFormats
               - CamerasCommand_Run_FractionalFrameRate_FormatsWithoutTrailingZeros
 
+          - id: AgentVisionTool-CamerasCommand-Grouped
+            title: >-
+              The CamerasCommand class shall print a camera that several backends report once, under one index, naming
+              its backends with the preferred one first, and shall not print the entries that the library hides.
+            justification: |
+              A person or an AI agent types the index it reads. Printing a webcam once for each backend would show the
+              same camera several times and shift every later index. The backends line says which backends report the
+              camera, without turning each into a camera.
+            tests:
+              - CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends
+
+          - id: AgentVisionTool-CamerasCommand-AllBackends
+            title: >-
+              The CamerasCommand class shall, when the `--all-backends` option is given, print every backend entry that
+              the library reports with its identifier, backend, description, formats, and the camera it belongs to, or
+              a note that the entry is not listed, and shall print a message and succeed when there is none.
+            justification: |
+              The grouping is a decision of the library, and a user who doubts it needs the evidence: every entry that
+              each backend reports, which camera it was merged into, and the entries that are not listed at all. An
+              empty answer is as ordinary here as in the normal list.
+            tests:
+              - CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne
+              - CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds
+
           - id: AgentVisionTool-CamerasCommand-NoCameras
             title: >-
               The CamerasCommand class shall print a message that no camera was found, and shall not report an

@@ -184,6 +184,54 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a camera that several backends report is one camera that the index, the name, and the identifier of
+    ///     a backend entry all select, and that opens through the preferred backend.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId()
+    {
+        // Arrange: a streaming source that reports one webcam through DirectShow and Media Foundation, and a legacy
+        // Video for Windows entry that cannot be opened
+        const string directShowId = @"DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global";
+        const string mediaFoundationId = @"MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global";
+        var jpeg = SyntheticFrames.SolidJpeg(TestCameras.FrameWidth, TestCameras.FrameHeight, 200);
+        CameraFormat[] formats = [new(TestCameras.FrameWidth, TestCameras.FrameHeight, "JPEG", 30)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("VideoForWindows:0", "Default", "Default", "VideoForWindows", formats),
+            new CameraInfo(directShowId, "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo(mediaFoundationId, "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+        var enumerator = new CameraEnumerator(source);
+        var opener = new CameraOpener(source);
+
+        // Act: list the cameras, find the camera three ways and by the other backend's identifier, and open it by index
+        // and by name
+        var cameras = enumerator.Enumerate();
+        var byIndex = enumerator.Find(0);
+        var byName = enumerator.Find("desk webcam");
+        var byId = enumerator.Find(mediaFoundationId);
+        var byOtherId = enumerator.Find(directShowId);
+        using var openedByIndex = opener.Open("0", TestCameras.QuickOptions());
+        using var openedByName = opener.Open("Desk Webcam", TestCameras.QuickOptions());
+
+        // Assert: one camera is listed, the three selectors find it, the other identifier finds that entry alone, and
+        // both ways of opening use the preferred backend
+        var camera = Assert.Single(cameras);
+        Assert.Equal(mediaFoundationId, camera.Id);
+        Assert.Equal(camera.Id, byIndex.Id);
+        Assert.Equal(camera.Id, byName.Id);
+        Assert.Equal(camera.Id, byId.Id);
+        Assert.Equal(directShowId, byOtherId.Id);
+        Assert.Empty(byOtherId.Alternatives);
+        Assert.Equal(mediaFoundationId, openedByIndex.Camera.Id);
+        Assert.Equal(mediaFoundationId, openedByName.Camera.Id);
+    }
+
+    /// <summary>
     ///     Test that the default enumerator, which asks the real FlashCap of this machine, completes with
     ///     or without a camera.
     /// </summary>

@@ -68,7 +68,8 @@ they do.
 
 | Option | Commands | Meaning |
 | --- | --- | --- |
-| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap` and `open`. The camera: index, `Id`, or name. |
+| `--camera <camera>` | `snap`, `open`, `close` | Required by `snap`, `open`. Index, name, or an entry's `Id`. |
+| `--all-backends` | `cameras` | List every backend entry, not one per camera. |
 | `--all` | `close` | Close every open camera, instead of `--camera`. |
 | `--output <file>` | `snap` | Required. The picture file: `.png`, `.jpg`, `.jpeg`, or `.bmp`. |
 | `--crop <x,y,w,h>` | `snap` | Keep only this region of the picture, in pixels. Quote it: `--crop "x,y,w,h"`. |
@@ -84,7 +85,7 @@ they do.
 when a camera is opened, so the capture options matter for `open` and for a
 `snap` that opens the camera; for a camera that is already open they only
 cause a warning from `snap`. Without `--max-size` and `--scale`, `--crop`, `--region`, and `--cell` return
-full-resolution pixels. PowerShell splits an unquoted comma list, so quote the values of `--crop` and `--region`.
+full-resolution pixels. PowerShell splits an unquoted comma list, so quote them.
 The environment variable
 `AGENTVISION_INSTANCE` selects a separate daemon for all commands that use it, so that agents that share a machine
 do not share a daemon; `status` shows the instance in use. See [[daemon]].

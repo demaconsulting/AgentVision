@@ -130,6 +130,20 @@ reviews:
       - "src/DemaConsulting.AgentVision.Core/Cameras/ICameraSource.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Cameras/CameraEnumeratorTests.cs"
 
+  - id: AgentVisionCore-Cameras-CameraGrouper
+    title: Review that AgentVisionCore Cameras CameraGrouper Implementation is Correct
+    context:
+      - docs/design/agent-vision-core.md
+      - docs/reqstream/agent-vision-core.yaml
+      - docs/design/agent-vision-core/cameras.md
+      - docs/reqstream/agent-vision-core/cameras.yaml
+    paths:
+      - "docs/reqstream/agent-vision-core/cameras/camera-grouper.yaml"
+      - "docs/design/agent-vision-core/cameras/camera-grouper.md"
+      - "docs/verification/agent-vision-core/cameras/camera-grouper.md"
+      - "src/DemaConsulting.AgentVision.Core/Cameras/CameraGrouper.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/Cameras/CameraGrouperTests.cs"
+
   - id: AgentVisionCore-Cameras-FlashCapCameraSource
     title: Review that AgentVisionCore Cameras FlashCapCameraSource Implementation is Correct
     context:

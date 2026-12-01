@@ -39,6 +39,8 @@ frameworks share the cameras one test at a time.
 - All integration tests pass with zero failures.
 - A snapshot returns the newest frame that the camera delivered, and an index, an identifier, and a name reach the
   device of the same camera.
+- A camera that two backends report opens through the preferred backend by index or name, and through exactly the
+  named backend by the identifier of one of its entries.
 - The format request and the default reach the source as the chosen format.
 - A frame that arrives during the warm-up is never served.
 - Two sessions are independent: closing one stops its device only.
@@ -60,7 +62,13 @@ snapshot is the second, and it decodes to a picture of the delivered size. This 
 and by a name in other letter case; all three devices belong to that camera. This scenario is tested by
 `CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera`.
 
-**CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened**: Two cameras of one backend share a
+**CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry**: A camera that Media Foundation and
+DirectShow both report is opened by index, by name, and by the identifier of its DirectShow entry; the first two devices
+belong to the preferred Media Foundation entry, and the third to exactly the DirectShow entry, which carries no
+alternatives. This scenario is tested by
+`CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry`.
+
+**CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened**: Two cameras share a
 name; opening by that name is refused with a message that says to use the index or the identifier, and the source was
 not asked to open anything. This scenario is tested by
 `CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened`.
@@ -146,7 +154,8 @@ user guide):
 
 - **VideoForWindows cameras cannot be opened.** FlashCap's VideoForWindows backend is a legacy backend that needs a
   window message pump, which a console tool and a test host do not have. Opening such a camera (on Windows it is
-  usually the entry named `Default`) fails after the 15-second open timeout with an open exception that says the
+  usually the entry named `Default`; the camera list hides these entries, so only the raw backend listing shows them)
+  fails after the 15-second open timeout with an open exception that says the
   backend did not open the device and recommends the DirectShow or MediaFoundation entry of the same camera. The
   hardware smoke tests therefore skip every camera whose backend is `VideoForWindows`, and checklist item 1 applies to
   the DirectShow, MediaFoundation, and V4L2 entries only.

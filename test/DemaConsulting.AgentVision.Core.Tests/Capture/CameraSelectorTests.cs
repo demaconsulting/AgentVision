@@ -47,14 +47,18 @@ public class CameraSelectorTests
     private static CameraInfo WithFormats(params CameraFormat[] formats) => Camera("V4L2", "V4L2:/dev/video0", "Cam", formats);
 
     /// <summary>
-    ///     The cameras of a Windows machine: one physical camera through two backends, and a second camera.
+    ///     The cameras of a Windows machine as the list shows them: one physical camera that two backends report
+    ///     (the preferred backend with the other as its alternative), a second camera, and a camera named like a number.
     /// </summary>
     private static readonly CameraInfo[] Cameras =
     [
-        Camera("DirectShow", "DirectShow:a", "Desk Camera"),
-        Camera("DirectShow", "DirectShow:b", "Side Camera"),
-        Camera("MediaFoundation", "MediaFoundation:a", "Desk Camera"),
-        Camera("V4L2", "V4L2:/dev/video4", "7")
+        Camera("MediaFoundation", "MediaFoundation:a", "Desk Camera") with
+        {
+            Alternatives = [Camera("DirectShow", "DirectShow:a", "Desk Camera")],
+            GroupKey = "desk"
+        },
+        Camera("DirectShow", "DirectShow:b", "Side Camera") with { GroupKey = "side" },
+        Camera("V4L2", "V4L2:/dev/video4", "7") with { GroupKey = "seven" }
     ];
 
     /// <summary>
@@ -63,7 +67,7 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectCamera_Index_ReturnsCameraAtIndex()
     {
-        // Arrange: four cameras
+        // Arrange: three cameras
 
         // Act: select by index
         var camera = CameraSelector.SelectCamera(Cameras, "1");
@@ -78,7 +82,7 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectCamera_IndexOutOfRange_ThrowsNotFoundAndIgnoresName()
     {
-        // Arrange: four cameras, one of which is named "7"
+        // Arrange: three cameras, one of which is named "7"
 
         // Act / Assert: the index 7 does not exist, so the camera named "7" is not returned
         var exception = Assert.Throws<CameraNotFoundException>(() => CameraSelector.SelectCamera(Cameras, "7"));
@@ -94,7 +98,7 @@ public class CameraSelectorTests
     [InlineData("99999999999999999999999999")]
     public void CameraSelector_SelectCamera_IndexBeyondIntegerRange_ThrowsNotFoundAndIgnoresName(string selector)
     {
-        // Arrange: four cameras, one of which has the huge number as its name
+        // Arrange: three cameras and a fourth that has the huge number as its name
         var cameras = Cameras.Append(Camera("V4L2", "V4L2:/dev/video9", selector)).ToArray();
 
         // Act / Assert: the number is an index that does not exist, so the camera with that name is not returned
@@ -108,14 +112,36 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectCamera_Id_ReturnsCamera()
     {
-        // Arrange: four cameras
+        // Arrange: three cameras
 
         // Act: select by identifier
-        var camera = CameraSelector.SelectCamera(Cameras, "MediaFoundation:a");
+        var camera = CameraSelector.SelectCamera(Cameras, "DirectShow:b");
 
-        // Assert: the camera with that identifier is returned, not the DirectShow camera of the same name
-        Assert.Equal("MediaFoundation", camera.Backend);
-        Assert.Equal("MediaFoundation:a", camera.Id);
+        // Assert: the camera with that identifier is returned
+        Assert.Equal("DirectShow", camera.Backend);
+        Assert.Equal("DirectShow:b", camera.Id);
+    }
+
+    /// <summary>
+    ///     Test that the identifier of a backend entry selects exactly that entry: the entry carries no alternatives, so
+    ///     no other backend is used, and it keeps the key of its camera.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectCamera_BackendEntryId_ReturnsThatEntryWithoutAlternatives()
+    {
+        // Arrange: the desk camera, whose preferred entry is Media Foundation and whose alternative is DirectShow
+
+        // Act: select each entry by its identifier
+        var alternative = CameraSelector.SelectCamera(Cameras, "DirectShow:a");
+        var preferred = CameraSelector.SelectCamera(Cameras, "MediaFoundation:a");
+
+        // Assert: each is that entry alone, still known as the desk camera
+        Assert.Equal("DirectShow", alternative.Backend);
+        Assert.Empty(alternative.Alternatives);
+        Assert.Equal("desk", alternative.GroupKeyOrId);
+        Assert.Equal("MediaFoundation", preferred.Backend);
+        Assert.Empty(preferred.Alternatives);
+        Assert.Equal("desk", preferred.GroupKeyOrId);
     }
 
     /// <summary>
@@ -124,7 +150,7 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectCamera_Name_IsCaseInsensitive()
     {
-        // Arrange: four cameras
+        // Arrange: three cameras
 
         // Act: select by a name in other letter case, with surrounding blanks
         var camera = CameraSelector.SelectCamera(Cameras, "  side CAMERA ");
@@ -134,27 +160,29 @@ public class CameraSelectorTests
     }
 
     /// <summary>
-    ///     Test that a name that several backends report picks the first backend in list order.
+    ///     Test that the name of a camera that two backends report selects the camera as it is listed: the preferred
+    ///     entry, with its alternatives.
     /// </summary>
     [Fact]
-    public void CameraSelector_SelectCamera_NameOnTwoBackends_PicksFirstBackend()
+    public void CameraSelector_SelectCamera_NameOfGroupedCamera_ReturnsPreferredEntry()
     {
-        // Arrange: "Desk Camera" is reported by DirectShow and by Media Foundation
+        // Arrange: "Desk Camera" is one camera with a Media Foundation entry and a DirectShow alternative
 
         // Act: select by the name
         var camera = CameraSelector.SelectCamera(Cameras, "Desk Camera");
 
-        // Assert: the first backend in list order wins
-        Assert.Equal("DirectShow:a", camera.Id);
+        // Assert: the listed camera is returned, preferred entry first, with its alternative kept
+        Assert.Equal("MediaFoundation:a", camera.Id);
+        Assert.Equal("DirectShow:a", Assert.Single(camera.Alternatives).Id);
     }
 
     /// <summary>
-    ///     Test that two cameras of one backend with the same name are ambiguous, with advice on what to use.
+    ///     Test that a name that two different cameras share is ambiguous, with advice on what to use.
     /// </summary>
     [Fact]
-    public void CameraSelector_SelectCamera_NameTwiceOnSameBackend_ThrowsWithGuidance()
+    public void CameraSelector_SelectCamera_NameSharedByTwoCameras_ThrowsWithGuidance()
     {
-        // Arrange: two V4L2 cameras with the same name
+        // Arrange: two different cameras with the same name
         CameraInfo[] cameras =
         [
             Camera("V4L2", "V4L2:/dev/video0", "Twin"),
@@ -174,14 +202,14 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectCamera_Unknown_MessageListsAvailable()
     {
-        // Arrange: four cameras
+        // Arrange: three cameras
 
         // Act / Assert: nothing matches, and the message names the selector and every camera with its index
         var exception = Assert.Throws<CameraNotFoundException>(() => CameraSelector.SelectCamera(Cameras, "Missing"));
         Assert.Contains("'Missing' was not found", exception.Message);
-        Assert.Contains("0: Desk Camera (DirectShow)", exception.Message);
-        Assert.Contains("3: 7 (V4L2)", exception.Message);
-        Assert.Equal(4, exception.Available.Count);
+        Assert.Contains("0: Desk Camera (MediaFoundation)", exception.Message);
+        Assert.Contains("2: 7 (V4L2)", exception.Message);
+        Assert.Equal(3, exception.Available.Count);
     }
 
     /// <summary>
@@ -204,7 +232,7 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectCamera_EmptyOrNull_ThrowsArgumentException()
     {
-        // Arrange: four cameras
+        // Arrange: three cameras
 
         // Act / Assert: an empty selector is an argument error, and so is a null one
         Assert.Throws<ArgumentException>(() => CameraSelector.SelectCamera(Cameras, "  "));

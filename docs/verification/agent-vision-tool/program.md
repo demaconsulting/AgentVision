@@ -51,6 +51,11 @@ argument array; the output contains the tool name, the copyright notice, and the
 command was given, and exit code is 0. This scenario is tested by
 `Program_Run_NoArguments_DisplaysDefaultBehavior`.
 
+**Program_Run_CamerasAllBackends_ListsBackendEntries**: `Program.Run` is called with a context from `["cameras"]` and
+from `["cameras", "--all-backends"]` over a fake source with the DirectShow, Media Foundation, and Video for Windows
+entries of one device; the first output has `Cameras found: 1`, the second `Backend entries found: 3` with the legacy
+entry, and both exit with code 0. This scenario is tested by `Program_Run_CamerasAllBackends_ListsBackendEntries`.
+
 **Program_Run_CamerasCommand_ListsCamerasOfSource** and **Program_Run_CamerasCommandWithoutCameras_ReportsNone**:
 `Program.Run` is called with a context from `["cameras"]` and a fake camera source with one camera, and with a fake
 source without cameras; the output contains either `Cameras found: 1` with `Camera 0: Desk Camera` or
@@ -98,10 +103,11 @@ contains the `snap` command and the options `--camera`, `--output`, `--crop`, `-
 `Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, `open --camera <n>`, the
 overview `snap` with `--max-size 640 --grid`, the detail `snap` with `--cell C3:D4`, `stop`, and the `snap` without a
 daemon follow in that order; the text states that the first snap opens a camera in several seconds and that `open`
-pre-warms it, that a name on several backends picks the first (DirectShow), that the default resolution gives full zoom
-detail but slower overviews, `full resolution`, and `quote it`, names the topics `getting-started`, `snap-output`,
-`daemon`, and `cameras` after the options, ends with the help footer, and has at most 50 lines after the three banner
-lines. This scenario is tested by `Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
+pre-warms it, that a camera is listed once whatever its backends and that two cameras with one name need the number,
+that the default resolution gives full zoom detail but slower overviews, `full resolution`, and `quote it`, names the
+topics `getting-started`, `snap-output`, `daemon`, and `cameras` after the options, ends with the help footer, and has
+at most 50 lines after the three banner lines. This scenario is tested by
+`Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
 
 **Program_Run_NoCommand_DisplaysGuidance**: `Program.Run` is called with an empty argument array;
 the output names the usage text (`agentvision --help`) and the help topics (`agentvision help`),

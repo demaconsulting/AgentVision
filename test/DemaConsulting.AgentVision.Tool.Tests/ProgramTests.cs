@@ -132,7 +132,7 @@ public class ProgramTests
 
         // Assert: the first-snap cost and its remedy, the cross-backend name rule, and the resolution trade-off are stated
         Assert.Contains("the first snap opens a camera (several seconds); open pre-warms it", output);
-        Assert.Contains("A name on several backends picks the first (DirectShow)", output);
+        Assert.Contains("A camera is listed once, whatever its backends; two cameras with one name need the number", output);
         Assert.Contains("full zoom detail, slower overviews", output);
         Assert.Contains($"{HelpCommand.ToolName} help cameras ", output);
 
@@ -246,6 +246,36 @@ public class ProgramTests
         {
             Console.SetOut(originalOut);
         }
+    }
+
+    /// <summary>
+    ///     Test that Run with the cameras command and <c>--all-backends</c> lists the backend entries of the source,
+    ///     where the normal list shows one camera.
+    /// </summary>
+    [Fact]
+    public void Program_Run_CamerasAllBackends_ListsBackendEntries()
+    {
+        // Arrange: one device that two backends report, and a legacy entry
+        CameraInfo[] entries =
+        [
+            new("DirectShow:\\\\?\\usb#vid_1&pid_1#6&aa&0&0000#{65e8773d}\\global", "Webcam", "Webcam", "DirectShow", []),
+            new("MediaFoundation:\\\\?\\usb#vid_1&pid_1#6&aa&0&0000#{e5323777}\\global", "Webcam", "Webcam", "MediaFoundation", []),
+            new("VideoForWindows:0", "Default", "Default", "VideoForWindows", [])
+        ];
+
+        // Act: run the command with and without the option
+        var normal = CommandCapture.Run(context => Program.Run(context, new FakeCameraSource(entries)), "cameras");
+        var all = CommandCapture.Run(
+            context => Program.Run(context, new FakeCameraSource(entries)),
+            "cameras",
+            "--all-backends");
+
+        // Assert: one camera in the normal list, three entries with the option, and both succeed
+        Assert.Contains("Cameras found: 1", normal.Output);
+        Assert.Contains("Backend entries found: 3", all.Output);
+        Assert.Contains("Backend entry: Default (VideoForWindows)", all.Output);
+        Assert.Equal(0, normal.ExitCode);
+        Assert.Equal(0, all.ExitCode);
     }
 
     /// <summary>

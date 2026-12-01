@@ -41,6 +41,17 @@ sections:
                   - Context_Create_CamerasCommand_SetsCamerasTrue
                   - Context_Create_CamerasCommandAmongOptions_SetsCamerasAndOptions
 
+              - id: AgentVisionTool-Context-AllBackendsOption
+                title: >-
+                  The Context class shall expose whether the `--all-backends` option was given, and shall reject the
+                  option with every command other than `cameras`, naming the command that accepts it.
+                justification: |
+                  The option only changes what the `cameras` command lists. The Context class recognizes it and rejects
+                  it elsewhere, so that the rest of the tool reads one flag and a stray option is reported, as every
+                  other command option is.
+                tests:
+                  - Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException
+
               - id: AgentVisionTool-Context-Snap
                 title: >-
                   The Context class shall expose whether the `snap` command was given and the values of its

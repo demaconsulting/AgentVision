@@ -64,13 +64,14 @@ sections:
 
               - id: AgentVisionTool-HelpCommand-CamerasTopic
                 title: >-
-                  The HelpCommand class shall serve a `cameras` topic that states which entry a camera name picks when
-                  several backends share it, why the DirectShow entry is recommended on Windows, and what to do about
-                  very dark and "camera off" pictures.
+                  The HelpCommand class shall serve a `cameras` topic that states that a camera is listed once whichever
+                  backends report it, with the preferred backend and how entries are grouped, how to list every backend
+                  entry, which camera a name or an identifier selects, and what to do about very dark and "camera off"
+                  pictures.
                 justification: |
                   A reader must be able to choose an unambiguous camera and to understand why a picture is dark
                   without following another pointer. Printing the topic and checking the statements keeps these
                   answers from being lost in an edit of the card.
                 tests:
-                  - HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy
+                  - HelpCommand_TryRun_Cameras_ExplainsOneEntryPerCameraAndAllBackends
                   - HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting

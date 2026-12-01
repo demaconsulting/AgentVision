@@ -16,6 +16,8 @@ N/A - standard test environment. No camera is required.
 - All unit tests pass with zero failures.
 - A source without cameras gives the message `No cameras found.` and exit code 0.
 - Each camera is printed with its index, name, identifier, backend, description, and aligned formats.
+- A camera that several backends report is printed once, with its backends, and the hidden entry is not printed.
+- With `--all-backends` every backend entry is printed with the camera it belongs to, also the entry that is not listed.
 - Frame rates are printed with the invariant culture, at most three decimals, and no trailing zeros.
 - The silent option keeps the listing off the console, and the log option keeps it in the log file.
 - Null arguments are rejected.
@@ -30,6 +32,19 @@ N/A - standard test environment. No camera is required.
 the second with none; the summary line, each camera under its index, the identifier, backend, and description, the
 aligned formats, and the statement that the second camera has no format that can be captured are printed. This
 scenario is tested by `CamerasCommand_Run_WithCameras_ListsCamerasAndFormats`.
+
+**CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends**: The source reports the DirectShow and
+Media Foundation entries of one webcam and a Video for Windows entry; one camera is printed with the preferred backend
+and the line `Backends:    MediaFoundation (preferred), DirectShow`, and neither a second camera nor the legacy entry
+appears. This scenario is tested by `CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends`.
+
+**CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne**: With `--all-backends` the three entries are
+printed, the usable ones with `0 (preferred entry)` and `0 (alternative to MediaFoundation)`, and the legacy one as not
+listed. This scenario is tested by `CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne`.
+
+**CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds**: With `--all-backends` and an empty source the
+output is `No backend entries found.` with exit code 0. This scenario is tested by
+`CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds`.
 
 **CamerasCommand_Run_FractionalFrameRate_FormatsWithoutTrailingZeros**: Formats with the frame rates 29.97, 30, and
 29.97002997 are printed as `29.97 fps`, `30 fps`, and `29.97 fps`. This scenario is tested by

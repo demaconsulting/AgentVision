@@ -12,6 +12,7 @@ includes:
   - docs/reqstream/agent-vision-core/platform-requirements.yaml
   - docs/reqstream/agent-vision-core/cameras.yaml
   - docs/reqstream/agent-vision-core/cameras/camera-enumerator.yaml
+  - docs/reqstream/agent-vision-core/cameras/camera-grouper.yaml
   - docs/reqstream/agent-vision-core/cameras/flash-cap-camera-source.yaml
   - docs/reqstream/agent-vision-core/cameras/flash-cap-camera-device.yaml
   - docs/reqstream/agent-vision-core/capture.yaml

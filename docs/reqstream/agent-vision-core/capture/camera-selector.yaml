@@ -30,7 +30,8 @@ sections:
                   - CameraSelector_SelectCamera_IndexBeyondIntegerRange_ThrowsNotFoundAndIgnoresName
 
               - id: AgentVisionCore-CameraSelector-ById
-                title: The CameraSelector shall select the camera whose identifier equals the selector exactly.
+                title: >-
+                  The CameraSelector shall select the listed camera whose identifier equals the selector exactly.
                 justification: |
                   The identifier is the stable name of a camera, so an exact match is unambiguous and survives a
                   change of the order of the list.
@@ -39,26 +40,42 @@ sections:
 
               - id: AgentVisionCore-CameraSelector-ByName
                 title: >-
-                  The CameraSelector shall select a camera by its name without regard to letter case, and when
-                  several backends report the name it shall choose the camera of the first backend of the list.
+                  The CameraSelector shall select a camera by its name without regard to letter case.
                 justification: |
-                  A person remembers the name of a camera, and writes it in any letter case. Windows reports one
-                  physical camera through several backends under one name; they are the same camera, so the
-                  first backend of the list, which is the preferred one, is chosen.
+                  A person remembers the name of a camera, and writes it in any letter case.
                 tests:
                   - CameraSelector_SelectCamera_Name_IsCaseInsensitive
-                  - CameraSelector_SelectCamera_NameOnTwoBackends_PicksFirstBackend
+
+              - id: AgentVisionCore-CameraSelector-GroupedSelection
+                title: >-
+                  The CameraSelector shall select a camera that several backends report as the one listed camera, with
+                  its preferred entry and its alternatives, when its name selects it.
+                justification: |
+                  The list shows a physical camera once, so the name of that camera, which the backends share, means the
+                  camera and not one of its backends. The alternatives travel with it so that a fallback is possible.
+                tests:
+                  - CameraSelector_SelectCamera_NameOfGroupedCamera_ReturnsPreferredEntry
+
+              - id: AgentVisionCore-CameraSelector-ExactBackend
+                title: >-
+                  The CameraSelector shall select exactly one backend entry, without alternatives and still known as the
+                  entry of its camera, when the selector equals the identifier of the preferred entry or of an
+                  alternative.
+                justification: |
+                  A caller that names a backend entry asks for that backend. Giving it alternatives would let a failure
+                  silently switch to another backend, which is what the explicit choice is meant to prevent.
+                tests:
+                  - CameraSelector_SelectCamera_BackendEntryId_ReturnsThatEntryWithoutAlternatives
 
               - id: AgentVisionCore-CameraSelector-AmbiguousName
                 title: >-
-                  The CameraSelector shall reject a name that is shared by several cameras of the same backend and
-                  shall tell the caller to use the index or the identifier.
+                  The CameraSelector shall reject a name that is shared by several cameras and shall tell the caller to
+                  use the index or the identifier, listing the index and the identifier of each camera.
                 justification: |
-                  Two cameras of one backend with one name are two different cameras, and guessing one would show
-                  the wrong scene. The message names the alternatives so that the caller can choose without
-                  another look at the list.
+                  Two different cameras with one name are two cameras, and guessing one would show the wrong scene. The
+                  message names the alternatives so that the caller can choose without another look at the list.
                 tests:
-                  - CameraSelector_SelectCamera_NameTwiceOnSameBackend_ThrowsWithGuidance
+                  - CameraSelector_SelectCamera_NameSharedByTwoCameras_ThrowsWithGuidance
 
               - id: AgentVisionCore-CameraSelector-NotFound
                 title: >-

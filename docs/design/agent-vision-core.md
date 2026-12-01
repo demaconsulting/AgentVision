@@ -11,7 +11,8 @@ the *AgentVisionTool* design) is a thin front-end for it, and any other .NET app
 The library consists of four subsystems:
 
 - **Cameras** enumerates the video capture devices of the host and starts a camera streaming (see *Cameras Design*).
-  **CameraEnumerator** owns the policy of the camera list and the public camera types, **FlashCapCameraSource** is
+  **CameraEnumerator** owns the policy of the camera list and the public camera types, **CameraGrouper** merges the
+  backend entries of one physical camera into one camera, **FlashCapCameraSource** is
   the default source that finds and opens the devices, and **FlashCapCameraDevice** is one streaming FlashCap device.
   The last two are the only units that talk to the FlashCap OTS library.
 - **Capture** keeps cameras open ("hot") so that their newest frame can be read with almost no delay (see *Capture
@@ -112,8 +113,11 @@ N/A - not a safety-classified software item.
 
 *Listing.* A caller creates a `CameraEnumerator`, optionally with its own `ICameraSource`, and calls `Enumerate`. The
 enumerator asks the source for the cameras that are present now. The default source asks FlashCap for its device
-descriptors and translates each into a `CameraInfo` with its `CameraFormat` values. The enumerator copies, orders, and
-de-duplicates what the source returned and hands the list back.
+descriptors and translates each into a `CameraInfo` with its `CameraFormat` values. The enumerator copies and orders the
+formats and de-duplicates what the source returned, the grouper merges the entries of one physical camera (Windows
+reports one webcam once for each backend) into one camera with the preferred backend first and hides the entries that
+cannot be opened, and the enumerator hands the list back; `EnumerateBackends` hands back every raw entry instead, and
+`Find` resolves an index, a name, or the identifier of a backend entry to one camera.
 
 *Capturing.* A caller creates a `CameraOpener` and opens a camera by index, identifier, or name. The opener selects the
 camera and a format, and asks the source to start the camera; FlashCap delivers every frame to the `CameraSession` on

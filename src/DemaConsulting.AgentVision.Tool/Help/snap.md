@@ -80,12 +80,12 @@ the tool prints one line, such as
 | `--fps <n>` | Prefer this capture frame rate, in frames per second. |
 | `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000. The default is 1000. |
 
-**Camera.** A number is the position in the list that `cameras` prints. The
-number can change when cameras are attached or removed, so a script should use
-the `Id`, which is stable, or the name. A name that several cameras of one
-backend share is an error; use the index or the `Id`. A name that entries of
-different backends share (on Windows, `DirectShow` and `MediaFoundation`) picks
-the first, `DirectShow`, and opens only it; see [[cameras]].
+**Camera.** A number is the position in the list that `cameras` prints; it can
+change when cameras are attached or removed, so a script should use the name or an
+entry's `Id`. A camera is listed once, whichever backends report it, so
+a name picks that camera and opens it through its preferred backend. A name that two
+cameras share is an error; use the index or the `Id`. The `Id` of one backend
+entry selects exactly that backend; see [[cameras]].
 
 **Output file.** The extension chooses the format: `.png`, `.jpg` or `.jpeg`,
 and `.bmp`. Any other extension is an error that the command that

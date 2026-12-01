@@ -28,10 +28,11 @@ namespace DemaConsulting.AgentVision.Tool;
 ///     Implements the <c>cameras</c> command: lists the available cameras and the formats they support.
 /// </summary>
 /// <remarks>
-///     The command is a thin front-end. All discovery and ordering belongs to the AgentVision.Core library;
-///     this unit only prints what <see cref="CameraEnumerator"/> returns, through <see cref="Context"/>
-///     so that <c>--silent</c> and <c>--log</c> apply. Finding no camera is a normal result, not an error,
-///     so the exit code stays 0.
+///     The command is a thin front-end. All discovery, grouping, and ordering belongs to the AgentVision.Core
+///     library; this unit only prints what <see cref="CameraEnumerator"/> returns, through <see cref="Context"/>
+///     so that <c>--silent</c> and <c>--log</c> apply. One camera is listed once, however many backends report it;
+///     with <c>--all-backends</c> the command lists every backend entry instead, so that the grouping can be
+///     checked. Finding no camera is a normal result, not an error, so the exit code stays 0.
 /// </remarks>
 internal static class CamerasCommand
 {
@@ -60,6 +61,13 @@ internal static class CamerasCommand
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(enumerator);
 
+        // The diagnostic listing shows the raw backend entries instead of the cameras
+        if (context.AllBackends)
+        {
+            RunAllBackends(context, enumerator);
+            return;
+        }
+
         // Finding no camera is a valid answer: say so plainly and succeed
         var cameras = enumerator.Enumerate();
         if (cameras.Count == 0)
@@ -77,6 +85,65 @@ internal static class CamerasCommand
     }
 
     /// <summary>
+    ///     Lists every backend entry that the capture library reports, with the camera that each one belongs to.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="enumerator">The enumerator that lists the entries and the cameras.</param>
+    /// <remarks>
+    ///     The entries are the evidence for the grouping: a user who sees one camera twice, or an entry that is missing,
+    ///     can compare identifiers here. An entry that the normal list hides is shown, marked as not listed.
+    /// </remarks>
+    private static void RunAllBackends(Context context, CameraEnumerator enumerator)
+    {
+        // Read the entries and the cameras they were grouped into
+        var entries = enumerator.EnumerateBackends();
+        if (entries.Count == 0)
+        {
+            context.WriteLine("No backend entries found.");
+            return;
+        }
+
+        var cameras = enumerator.Enumerate();
+
+        // Describe each entry, with the index of its camera and whether it is the preferred entry of that camera
+        context.WriteLine($"Backend entries found: {entries.Count}");
+        foreach (var entry in entries)
+        {
+            context.WriteLine("");
+            context.WriteLine($"Backend entry: {entry.Name} ({entry.Backend})");
+            context.WriteLine($"  Id:          {entry.Id}");
+            context.WriteLine($"  Description: {entry.Description}");
+            context.WriteLine($"  Camera:      {DescribeMembership(cameras, entry)}");
+            WriteFormats(context, entry);
+        }
+    }
+
+    /// <summary>
+    ///     Says which listed camera a backend entry belongs to.
+    /// </summary>
+    /// <param name="cameras">The listed cameras.</param>
+    /// <param name="entry">The backend entry.</param>
+    /// <returns>For example <c>0 (preferred entry)</c>, <c>0 (alternative to MediaFoundation)</c>, or a note that it is not listed.</returns>
+    private static string DescribeMembership(IReadOnlyList<CameraInfo> cameras, CameraInfo entry)
+    {
+        for (var index = 0; index < cameras.Count; index++)
+        {
+            var camera = cameras[index];
+            if (string.Equals(camera.Id, entry.Id, StringComparison.Ordinal))
+            {
+                return $"{index} (preferred entry)";
+            }
+
+            if (camera.Alternatives.Any(alternative => string.Equals(alternative.Id, entry.Id, StringComparison.Ordinal)))
+            {
+                return $"{index} (alternative to {camera.Backend})";
+            }
+        }
+
+        return "not listed (this backend cannot be opened)";
+    }
+
+    /// <summary>
     ///     Writes the description of one camera.
     /// </summary>
     /// <param name="context">The context that receives the output.</param>
@@ -88,8 +155,25 @@ internal static class CamerasCommand
         context.WriteLine($"Camera {index}: {camera.Name}");
         context.WriteLine($"  Id:          {camera.Id}");
         context.WriteLine($"  Backend:     {camera.Backend}");
-        context.WriteLine($"  Description: {camera.Description}");
 
+        // A camera that other backends report too says so, preferred backend first
+        if (camera.Alternatives.Count > 0)
+        {
+            var backends = camera.Alternatives.Select(alternative => alternative.Backend).Prepend($"{camera.Backend} (preferred)");
+            context.WriteLine($"  Backends:    {string.Join(", ", backends)}");
+        }
+
+        context.WriteLine($"  Description: {camera.Description}");
+        WriteFormats(context, camera);
+    }
+
+    /// <summary>
+    ///     Writes the formats of one camera or backend entry.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="camera">The camera or entry whose formats are written.</param>
+    private static void WriteFormats(Context context, CameraInfo camera)
+    {
         // A camera may offer no format that can be captured; it is still listed
         if (camera.Formats.Count == 0)
         {

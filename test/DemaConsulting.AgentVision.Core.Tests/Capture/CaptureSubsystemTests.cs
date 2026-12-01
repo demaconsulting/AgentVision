@@ -99,6 +99,34 @@ public class CaptureSubsystemTests
     }
 
     /// <summary>
+    ///     Test that an index and a name open the preferred backend of a camera that two backends report, and that the
+    ///     identifier of the other backend entry opens exactly that backend.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry()
+    {
+        // Arrange: one camera that Media Foundation and DirectShow both report, with the same name
+        CameraFormat[] formats = [new(TestCameras.FrameWidth, TestCameras.FrameHeight, "JPEG", 30)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ]);
+        var opener = new CameraOpener(source);
+
+        // Act: open it by index, by name, and by the identifier of the DirectShow entry
+        using var byIndex = opener.Open("0", TestCameras.QuickOptions());
+        using var byName = opener.Open("desk webcam", TestCameras.QuickOptions());
+        using var byDirectShowId = opener.Open("DirectShow:desk", TestCameras.QuickOptions());
+
+        // Assert: the first two use the preferred backend, and the identifier uses exactly the backend it names
+        Assert.Equal(
+            ["MediaFoundation:desk", "MediaFoundation:desk", "DirectShow:desk"],
+            source.Devices.Select(device => device.Camera.Id));
+        Assert.Empty(source.Devices[2].Camera.Alternatives);
+    }
+
+    /// <summary>
     ///     Test that a requested format and the default are passed to the source.
     /// </summary>
     [Fact]

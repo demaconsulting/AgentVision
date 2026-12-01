@@ -47,6 +47,21 @@ sections:
               - DaemonSubsystem_Snap_OutputOptions_IdenticalToOneShotSnapshot
               - DaemonSubsystem_HostHotCameras_CloseOne_OtherStaysHotAndClosedOneReopensOnSnap
 
+          - id: AgentVisionCore-Daemon-OnePhysicalCamera
+            title: >-
+              The Daemon subsystem shall keep one open camera for each physical camera, so that the index, the name, and
+              the identifier of any backend entry of a camera reach the same open camera, and shall refuse a request for
+              another backend entry of a camera that is open instead of opening the device a second time.
+            justification: |
+              A webcam that two backends report is one device, and a device cannot be opened twice. A client that opens
+              a camera by its index and snaps it by its name must reach the camera that is already hot, and a request
+              that names the other backend explicitly cannot be served without closing the first one, so it is told
+              how to proceed.
+            children:
+              - AgentVisionCore-CameraRegistry-OneSessionPerPhysicalCamera
+            tests:
+              - DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera
+
           - id: AgentVisionCore-Daemon-Protocol
             title: >-
               The Daemon subsystem shall carry every request and every response as one line of JSON that names its

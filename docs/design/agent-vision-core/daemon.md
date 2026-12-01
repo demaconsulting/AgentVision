@@ -23,7 +23,8 @@ It separates six responsibilities so that each can be tested without a camera, a
   records, the size limit, and the part of the format that every version shares. It also owns the public answer
   records and error kinds (child namespace `Daemon.Protocol`) and the exception types of the daemon (`DaemonException`
   and its three derived types).
-- `CameraRegistry` holds the open cameras: one session per camera, opened once, with the camera list cached.
+- `CameraRegistry` holds the open cameras: one session per physical camera (the index, the name, and the identifier of
+  any backend entry of a camera reach the same session), opened once, with the camera list cached.
 - `DaemonRequestHandler` turns one request into one response with no input or output of its own, and maps every failure
   to an error response.
 - `DaemonServer` is the transport and the lifetime: the lock, the pipe, the concurrent connections, and the stop.

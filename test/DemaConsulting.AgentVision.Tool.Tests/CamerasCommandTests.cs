@@ -186,6 +186,89 @@ public class CamerasCommandTests
     }
 
     /// <summary>
+    ///     The entries that a Windows machine reports for one integrated webcam, plus the legacy entry.
+    /// </summary>
+    private static readonly CameraInfo[] WindowsEntries =
+    [
+        new(
+            @"DirectShow:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global",
+            "Integrated Webcam",
+            "Integrated Webcam (DirectShow)",
+            "DirectShow",
+            [new CameraFormat(1920, 1080, "JPEG", 30)]),
+        new(
+            @"MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global",
+            "Integrated Webcam",
+            "Integrated Webcam (MediaFoundation)",
+            "MediaFoundation",
+            [new CameraFormat(1920, 1080, "JPEG", 30), new CameraFormat(1920, 1080, "NV12", 30)]),
+        new("VideoForWindows:0", "Default", "Default", "VideoForWindows", [new CameraFormat(640, 480, "RGB24", 30)])
+    ];
+
+    /// <summary>
+    ///     Test that the backend entries of one device are listed as one camera that names its backends, with the
+    ///     preferred entry first and the legacy entry left out.
+    /// </summary>
+    [Fact]
+    public void CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends()
+    {
+        // Arrange: the entries of one webcam through two backends and the legacy one
+
+        // Act: run the command
+        var output = RunCommand(WindowsEntries, ["cameras"], out var exitCode);
+
+        // Assert: one camera, the preferred entry's details, the backends line, and no legacy entry
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Cameras found: 1", output);
+        Assert.Contains("Camera 0: Integrated Webcam", output);
+        Assert.Contains("  Backend:     MediaFoundation", output);
+        Assert.Contains("  Backends:    MediaFoundation (preferred), DirectShow", output);
+        Assert.Contains("  Formats (2):", output);
+        Assert.DoesNotContain("Camera 1", output);
+        Assert.DoesNotContain("VideoForWindows", output);
+    }
+
+    /// <summary>
+    ///     Test that <c>--all-backends</c> lists every entry, says which camera each belongs to, and marks the entry that
+    ///     the normal list hides.
+    /// </summary>
+    [Fact]
+    public void CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne()
+    {
+        // Arrange: the same entries
+
+        // Act: run the command with the option
+        var output = RunCommand(WindowsEntries, ["cameras", "--all-backends"], out var exitCode);
+
+        // Assert: three entries; the two usable ones name their camera, and the legacy one says it is not listed
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Backend entries found: 3", output);
+        Assert.Contains("Backend entry: Integrated Webcam (DirectShow)", output);
+        Assert.Contains("Backend entry: Integrated Webcam (MediaFoundation)", output);
+        Assert.Contains("Backend entry: Default (VideoForWindows)", output);
+        Assert.Contains("  Camera:      0 (preferred entry)", output);
+        Assert.Contains("  Camera:      0 (alternative to MediaFoundation)", output);
+        Assert.Contains("  Camera:      not listed (this backend cannot be opened)", output);
+        Assert.Contains("  Id:          VideoForWindows:0", output);
+    }
+
+    /// <summary>
+    ///     Test that <c>--all-backends</c> over a source without entries says so and still succeeds.
+    /// </summary>
+    [Fact]
+    public void CamerasCommand_Run_AllBackendsWithoutEntries_SaysNoneAndSucceeds()
+    {
+        // Arrange: a source without entries
+
+        // Act: run the command with the option
+        var output = RunCommand([], ["cameras", "--all-backends"], out var exitCode);
+
+        // Assert: the plain message, and exit code 0
+        Assert.Equal("No backend entries found.", output.TrimEnd());
+        Assert.Equal(0, exitCode);
+    }
+
+    /// <summary>
     ///     Test that a null context is rejected.
     /// </summary>
     [Fact]
