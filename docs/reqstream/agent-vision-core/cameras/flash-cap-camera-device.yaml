@@ -20,12 +20,13 @@ sections:
             requirements:
               - id: AgentVisionCore-FlashCapCameraDevice-Stream
                 title: >-
-                  The FlashCapCameraDevice shall start a FlashCap device streaming and deliver each frame it
-                  captures exactly once, as an encoded frame that holds the bytes of a complete image file, with at
-                  most one frame waiting.
+                  The FlashCapCameraDevice shall start a FlashCap device streaming and deliver the frames it captures
+                  as encoded frames that each hold the bytes of a complete image file, keeping at most one frame
+                  waiting and dropping an intermediate frame rather than delay a newer one.
                 justification: |
-                  The session wants the newest frame and nothing else; a backlog would make pictures late. Raw frames
-                  are converted by FlashCap, so every frame can be decoded without knowing the camera.
+                  The session wants the newest frame and nothing else; a backlog would make pictures late, so a frame
+                  that arrives while the consumer is still busy with the previous one may be dropped. Raw frames are
+                  converted by FlashCap, so every frame can be decoded without knowing the camera.
                 children:
                   - AgentVision-OTS-FlashCap-OpenDevice
                   - AgentVision-OTS-FlashCap-DeliverFrames
@@ -37,27 +38,36 @@ sections:
 
               - id: AgentVisionCore-FlashCapCameraDevice-Stop
                 title: >-
-                  The FlashCapCameraDevice shall stop and release the FlashCap device when it is disposed, in a
-                  bounded time, exactly once however often it is disposed, so that no frame is delivered afterwards.
+                  The FlashCapCameraDevice shall stop and release the FlashCap device when it is disposed, exactly once
+                  however often it is disposed, so that no callback runs after the disposal has returned.
                 justification: |
-                  Releasing the camera must be deterministic and must not hang on a camera that was unplugged, and a
-                  second disposal during cleanup must not fail.
+                  Releasing the camera must be deterministic, and a second disposal during cleanup must not fail or stop
+                  the device again.
                 children:
                   - AgentVision-OTS-FlashCap-OpenDevice
                 tests:
                   - FlashCapCameraDevice_Dispose_RealFlashCapLifecycle_StopsAndDisposes
+                  - FlashCapCameraDevice_Dispose_CallbackRunning_StopsOnlyAfterCallbackReturned
+
+              - id: AgentVisionCore-FlashCapCameraDevice-StopBounded
+                title: >-
+                  The FlashCapCameraDevice shall return from its disposal after a bounded time even when FlashCap does
+                  not finish stopping the device.
+                justification: |
+                  A camera that was unplugged can make FlashCap's stop hang. The cleanup paths of the library must not
+                  hang with it, so the wait is bounded and the stuck device is left to FlashCap.
+                tests:
+                  - FlashCapCameraDevice_Dispose_StopNeverFinishes_ReturnsAfterBoundedWait
 
               - id: AgentVisionCore-FlashCapCameraDevice-Failure
                 title: >-
                   The FlashCapCameraDevice shall report a device that cannot be opened or started with an open
                   exception that names the camera and carries the FlashCap failure (a canceled or timed-out open
-                  says that the backend did not open the device), shall release a device that
-                  opened but did not start, and shall report a failure while delivering a frame through the fault
-                  callback.
+                  says that the backend did not open the device), and shall release a device that opened but did not
+                  start.
                 justification: |
-                  A busy or unplugged camera is an everyday failure that the caller must be able to read; a half-open
-                  device must not stay blocked, and a failure on the capture thread must reach the session instead of
-                  being lost in FlashCap.
+                  A busy or unplugged camera is an everyday failure that the caller must be able to read, and a
+                  half-open device must not stay blocked.
                 children:
                   - AgentVision-OTS-FlashCap-OpenFailure
                 tests:
@@ -65,4 +75,14 @@ sections:
                   - FlashCapCameraDevice_Open_RealFlashCapVideoForWindowsCanceled_ThrowsCameraOpenWithBackendHint
                   - FlashCapCameraDevice_Open_RealFlashCapOtherBackendCanceled_ThrowsCameraOpenWithoutHint
                   - FlashCapCameraDevice_Open_RealFlashCapStartFails_ThrowsCameraOpenAndDisposesDevice
+
+              - id: AgentVisionCore-FlashCapCameraDevice-FaultReport
+                title: >-
+                  The FlashCapCameraDevice shall report a failure while it delivers a frame through the fault callback,
+                  and shall never let a failure of the frame callback or of the fault callback reach FlashCap.
+                justification: |
+                  A failure on the capture thread must reach the session instead of being lost in FlashCap, and an
+                  exception that escapes into FlashCap would stop the stream of every later frame.
+                tests:
                   - FlashCapCameraDevice_FrameArrived_CallbackThrows_ReportsFault
+                  - FlashCapCameraDevice_FrameArrived_FaultReceiverThrows_DoesNotEscapeAndKeepsDelivering

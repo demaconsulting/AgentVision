@@ -15,7 +15,9 @@ that is skipped on machines without a camera cannot be evidence:
   environment variable `AGENTVISION_HARDWARE_TESTS` is `1`, which `build.ps1 -All -Hardware` sets, and otherwise they
   report that they are skipped. They open the first camera with the defaults and decode a snapshot, open every camera
   at the same time, open a camera by identifier and by name, open two cameras and close them in either order, check
-  that a snapshot of a streaming camera returns in under 50 milliseconds, and save a cropped PNG and a cropped JPEG.
+  that a snapshot of a streaming camera returns in under 50 milliseconds (an opt-in benchmark whose wall-clock budget is
+  deliberately not requirement evidence and is not asserted by any camera-less test), and save a cropped PNG and a
+  cropped JPEG.
   Cameras of the legacy VideoForWindows backend are left out of these tests (see *Known Limitations* below). A camera
   can be open in one process only, and the test hosts of the two target frameworks run at the same time, so every
   hardware test holds an exclusive lock file (`agentvision-hardware-tests.lock` in the temporary folder, taken by the
@@ -58,6 +60,15 @@ snapshot is the second, and it decodes to a picture of the delivered size. This 
 and by a name in other letter case; all three devices belong to that camera. This scenario is tested by
 `CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera`.
 
+**CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened**: Two cameras of one backend share a
+name; opening by that name is refused with a message that says to use the index or the identifier, and the source was
+not asked to open anything. This scenario is tested by
+`CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened`.
+
+**CaptureSubsystem_FormatSelection_InvalidOptions_RefusedBeforeAnyCameraIsOpened**: A zero width, a negative frame rate,
+and a negative warm-up are each refused with an out-of-range exception, and no device was opened. This scenario is
+tested by `CaptureSubsystem_FormatSelection_InvalidOptions_RefusedBeforeAnyCameraIsOpened`.
+
 **CaptureSubsystem_FormatSelection_RequestAndDefault_PassChosenFormatToSource**: A camera with three sizes is opened
 once with a request for 1280x720 and once without a request; the source receives 1280x720 and 1920x1080 (the highest
 resolution of the camera). This scenario
@@ -95,6 +106,15 @@ of a 320x240 camera, scaled to 40 pixels, with the grid; the file is 40x40, the 
 **CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth**: A camera that sees almost nothing and a
 lit camera are snapped in one call; only the first result is very dark, and both files exist. This scenario is tested by
 `CaptureSubsystem_OneShot_Snap_DarkAndLitCamera_ReportBrightnessAndSaveBoth`.
+
+**CaptureSubsystem_OneShot_Snap_StepFails_ClosesCameraAndSavesNothing**: A camera delivers frames that cannot be
+decoded; the snap fails with an invalid-data exception, the camera that it opened is disposed, and no file exists. This
+scenario is tested by `CaptureSubsystem_OneShot_Snap_StepFails_ClosesCameraAndSavesNothing`.
+
+**CaptureSubsystem_OneShot_Snap_Grid_IsDrawnOnTheSavedPicture**: A gray 64x48 camera is snapped with and without a 2x2
+grid; the pictures have the same size, the grid changes pixels along the cell boundaries (x=32 and y=24), and the border
+is unchanged. The picture files are read back with the Imaging subsystem and not with the codec of the imaging library.
+This scenario is tested by `CaptureSubsystem_OneShot_Snap_Grid_IsDrawnOnTheSavedPicture`.
 
 **CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported**: A camera delivers three frames on a manual
 clock; after the first snapshot the three frames have been counted, the age of the latest frame is exactly the time that

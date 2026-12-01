@@ -18,29 +18,67 @@ sections:
               - id: AgentVisionCore-CameraEnumerator-Report
                 title: >-
                   The CameraEnumerator shall report every camera of its source with its identifier, name,
-                  description, backend, and formats, in a list that is independent of the source's own list.
+                  description, backend, and formats.
                 justification: |
-                  A caller must see everything the source knows about a camera and must be able to keep the
-                  list, because cameras can be attached and removed while the list is in use. A private copy
-                  means a later change by the source cannot alter a list the caller already holds.
+                  A caller must see everything the source knows about a camera, and a fresh query on every call, because
+                  cameras can be attached and removed while the list is in use.
                 tests:
                   - CameraEnumerator_Enumerate_SourceWithCameras_ReportsEveryCameraWithDetails
-                  - CameraEnumerator_Enumerate_ResultIsIndependentOfSourceList_KeepsReportedCameras
                   - CameraEnumerator_Enumerate_CalledTwice_ReturnsEqualResultsFromFreshQueries
+
+              - id: AgentVisionCore-CameraEnumerator-Independent
+                title: >-
+                  The CameraEnumerator shall return a list, with the lists of formats of its cameras, that a later
+                  change
+                  by the source does not alter.
+                justification: |
+                  The caller keeps the list while cameras come and go. A change that the source makes to the lists that
+                  it reported must not alter a list the caller already holds.
+                tests:
+                  - CameraEnumerator_Enumerate_ResultIsIndependentOfSourceList_KeepsReportedCameras
+                  - CameraEnumerator_Enumerate_FormatListOfSourceChangedLater_ResultKeepsItsFormats
+
+              - id: AgentVisionCore-CameraInfo-Invariants
+                title: >-
+                  The camera and format descriptions shall refuse values that no camera can have: a format with a size
+                  that is not positive, an empty pixel format name, or a frame rate that is negative or not a finite
+                  number, and a camera with an empty identifier or backend or without a name, description, or format
+                  list.
+                justification: |
+                  The descriptions are plain values that every other unit and every application relies on. Documented
+                  invariants that are not enforced would let a value that is wrong in one place fail somewhere far away.
+                tests:
+                  - CameraFormat_InvalidValues_Throw
+                  - CameraInfo_InvalidValues_Throw
 
               - id: AgentVisionCore-CameraEnumerator-Order
                 title: >-
-                  The CameraEnumerator shall order the cameras by backend and then identifier, and each
-                  camera's formats from the largest frame size and then the highest frame rate, without
-                  duplicates.
+                  The CameraEnumerator shall order the cameras by backend and then identifier, comparing both as
+                  ordinal text.
                 justification: |
-                  The same cameras must give the same list on every machine, so that a position in the list
-                  or a log of it means the same thing each time. The largest and fastest formats are the ones
-                  a caller most often wants, so they come first, and a format reported twice would only
-                  confuse a choice between formats.
+                  The same cameras must give the same list on every machine and in every culture, so that a position in
+                  the list or a log of it means the same thing each time.
                 tests:
                   - CameraEnumerator_Enumerate_UnorderedSource_SortsByBackendThenId
+
+              - id: AgentVisionCore-CameraEnumerator-FormatOrder
+                title: >-
+                  The CameraEnumerator shall order the formats of each camera from the largest frame area down, then
+                  the highest frame rate, then the pixel format name as ordinal text, then the wider frame, so that two
+                  different formats always have one fixed order.
+                justification: |
+                  The largest and fastest formats are the ones a caller most often wants, so they come first. The last
+                  two keys leave no pair of different formats tied, so the order does not depend on how the source
+                  happened to report them.
+                tests:
                   - CameraEnumerator_Enumerate_UnorderedFormats_SortsLargestAndFastestFirst
+                  - CameraEnumerator_Enumerate_FormatsTieOnAreaAndRate_OrdersWiderFirstForAnySourceOrder
+
+              - id: AgentVisionCore-CameraEnumerator-FormatUnique
+                title: The CameraEnumerator shall list a format that its source reports more than once only once.
+                justification: |
+                  A format reported twice would only confuse a choice between formats.
+                tests:
                   - CameraEnumerator_Enumerate_DuplicateFormats_ReportsOnce
 
               - id: AgentVisionCore-CameraEnumerator-EmptyIsValid

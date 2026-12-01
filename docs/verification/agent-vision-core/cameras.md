@@ -23,6 +23,8 @@ N/A - standard test environment. No camera is required.
 - A custom source replaces FlashCap completely.
 - A camera of the FlashCap source can be opened, delivers a frame as a picture of the right size, is stopped when its
   handle is disposed, and the device is started once, stopped once, and disposed once.
+- A camera that cannot be opened is reported with an open exception that names the camera.
+- The names, descriptions, and backends of the cameras are listed with their identifiers.
 
 ### Test Scenarios
 
@@ -44,3 +46,8 @@ once. This scenario is tested by `CamerasSubsystem_Enumeration_CustomSource_IsUs
 test device is enumerated, the camera is opened, a JPEG frame is injected, and the handle is disposed; the frame arrives
 and decodes to its size, and the device was started, stopped, and disposed once each. This scenario is tested by
 `CamerasSubsystem_Streaming_FlashCapFakeDescriptor_DeliversStartAndStop`.
+
+**CamerasSubsystem_Streaming_FlashCapDeviceFailsToOpen_ThrowsCameraOpenException**: A FlashCap source whose device is
+held by another application (opening it fails) is asked to open the camera; the failure is a camera-open exception whose
+message names the camera and carries the cause. This scenario is tested by
+`CamerasSubsystem_Streaming_FlashCapDeviceFailsToOpen_ThrowsCameraOpenException`.

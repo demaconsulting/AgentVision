@@ -17,14 +17,17 @@ sections:
           - id: AgentVisionCore-Capture-HotFrame
             title: >-
               The Capture subsystem shall hold the newest frame of an open camera and return it to a snapshot
-              without waiting, except that the first snapshot waits for the first frame.
+              without waiting for the camera, except that a snapshot taken before any frame has arrived waits for
+              the first one.
             justification: |
               Low latency means that the work of getting a frame is done in the background, before the caller asks.
-              The session keeps the newest frame, and the snapshot only reads it; only the very first snapshot of a
-              session can have to wait, because no frame exists yet.
+              The session keeps the newest frame, and the snapshot only reads it; only a snapshot that is taken
+              before the
+              first frame has arrived can have to wait, because no frame exists yet.
             children:
               - AgentVisionCore-CameraSession-HoldLatest
               - AgentVisionCore-CameraSession-FirstFrame
+              - AgentVisionCore-CameraSession-NewestOnly
             tests:
               - CaptureSubsystem_HotFrame_SnapshotAfterEmit_ReturnsNewestFrame
 
@@ -43,6 +46,7 @@ sections:
               - AgentVisionCore-CameraSelector-AmbiguousName
             tests:
               - CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera
+              - CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened
 
           - id: AgentVisionCore-Capture-FormatSelection
             title: >-
@@ -56,11 +60,14 @@ sections:
               the default is the sharpest fast picture.
             children:
               - AgentVisionCore-CameraSelector-FormatDefault
+              - AgentVisionCore-CameraSelector-FormatSlowFallback
               - AgentVisionCore-CameraSelector-FormatBestMatch
+              - AgentVisionCore-CameraSelector-FormatRateFallback
               - AgentVisionCore-CameraSelector-FormatUsable
               - AgentVisionCore-CameraOpener-Options
             tests:
               - CaptureSubsystem_FormatSelection_RequestAndDefault_PassChosenFormatToSource
+              - CaptureSubsystem_FormatSelection_InvalidOptions_RefusedBeforeAnyCameraIsOpened
 
           - id: AgentVisionCore-Capture-WarmUp
             title: >-
@@ -123,6 +130,7 @@ sections:
               - AgentVisionCore-CameraSelector-NotFound
               - AgentVisionCore-CameraOpener-OpenFailure
               - AgentVisionCore-CameraSession-Disconnect
+              - AgentVisionCore-CameraSession-StaleFrame
               - AgentVisionCore-CameraSession-FirstFrame
             tests:
               - CaptureSubsystem_Errors_EachFailure_ThrowsDocumentedException
@@ -138,11 +146,16 @@ sections:
               the camera so that a failure never leaves one open.
             children:
               - AgentVisionCore-CameraSnapper-Snap
+              - AgentVisionCore-CameraSnapper-SnapReport
               - AgentVisionCore-CameraSnapper-EarlyValidation
+              - AgentVisionCore-CameraSnapper-EarlyOutputValidation
               - AgentVisionCore-CameraSnapper-AlwaysCloses
+              - AgentVisionCore-CameraSnapper-RealFrameSize
             tests:
               - CaptureSubsystem_OneShot_Snap_OpensSavesAndCloses
               - CaptureSubsystem_OneShot_Snap_OutputOptions_ReportsFrameAndRegion
+              - CaptureSubsystem_OneShot_Snap_StepFails_ClosesCameraAndSavesNothing
+              - CaptureSubsystem_OneShot_Snap_Grid_IsDrawnOnTheSavedPicture
 
           - id: AgentVisionCore-Capture-SnapBrightness
             title: >-

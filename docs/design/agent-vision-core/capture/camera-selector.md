@@ -20,24 +20,28 @@ default size limit: the default is the highest resolution.
 
 **SelectCamera**: Finds the camera that a selector names.
 
-- *Parameters*: the cameras in enumeration order, and the selector text.
+- *Parameters*: the cameras in enumeration order (`IReadOnlyList<CameraInfo>`), and the selector text (`string`).
 - *Preconditions*: neither is null; the selector is not empty or white space.
-- *Returns*: the camera.
-- *Algorithm*: trim the selector; a non-negative integer is an index into the list (out of range is an error and is
-  not retried as a name); otherwise an exact, ordinal identifier match wins; otherwise the cameras whose name equals
+- *Returns*: the camera (`CameraInfo`).
+- *Algorithm*: trim the selector; a text of digits only, of any length, is an index into the list (an index that is out
+  of range, including a number too large for a 32-bit integer, is an error and is not retried as a name); otherwise an
+  exact, ordinal identifier match wins; otherwise the cameras whose name equals
   the text ignoring letter case are collected, the backend of the first of them is taken (the list is ordered by
   backend, so this is the preferred backend), and more than one match inside that backend is an error that lists the
   index and identifier of each candidate. A name that matches entries of different backends is therefore not an
   error: the first entry in list order is selected (on Windows the DirectShow entry, which is also the recommended
-  one, because the same name then always means the same entry in every command and every process, and a program that
-  keeps one hot camera per entry does not hold one physical camera through two entries), and the other entries are
-  never tried. The unit does not remove the duplicate entries; that is left for a later change. No match throws
+  one, because the same name then always means the same entry in every command and every process), and the other
+  entries are never tried. One physical camera can appear under several backend entries (for example DirectShow and
+  MediaFoundation on Windows): a name always resolves to the first of them, but an index or an identifier can select
+  another entry of the same physical camera, so a program that opens cameras by index or identifier can end up holding
+  one physical camera through two entries. The unit does not remove the duplicate entries; that is left for a later
+  change. No match throws
   `CameraNotFoundException`.
 
 **SelectFormat**: Chooses the format to open.
 
-- *Parameters*: the camera, and the options (only the size and frame rate are used).
-- *Returns*: one of the formats of the camera.
+- *Parameters*: the camera (`CameraInfo`), and the options (`CameraOpenOptions`; only the size and frame rate are used).
+- *Returns*: one of the formats of the camera (`CameraFormat`).
 - *Algorithm*: keep the formats whose pixel format is in the preference list; if none remain throw
   `CameraOpenException`. Compute for each remaining format a key of numbers (smaller is better) and take the first
   format with the smallest key, comparing the numbers one after the other:
@@ -49,7 +53,8 @@ default size limit: the default is the highest resolution.
     before the keys are built.
   - *Size requested*: the sum of the absolute differences of the requested dimensions (an unspecified dimension counts
     zero), then the rate gate and distance when a rate was requested, then the frame rate, then the pixel-format
-    preference.
+    preference. A requested rate that no format reaches is not an error: every format fails the gate equally, so the
+    distance decides and the format with the highest rate below the request (the closest one) wins.
 
 #### Error Handling
 

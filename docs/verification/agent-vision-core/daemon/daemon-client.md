@@ -3,7 +3,8 @@
 #### Verification Approach
 
 `DaemonClient` is verified with unit tests defined in `DaemonClientTests.cs`. Two kinds of daemon are used. A real
-`DaemonServer` over a hand-written camera source (on a unique endpoint with a temporary state folder) answers the typed
+`DaemonServer` (a dependency of the test only, run in the same process as the counterpart of the client) over a
+hand-written camera source (on a unique endpoint with a temporary state folder) answers the typed
 commands and the failures that a real daemon reports. A scripted daemon (a test helper that holds the lock of an
 endpoint, listens on its pipe, and answers each line by script) gives the answers that no real daemon gives: another
 protocol version, answers whose payload has another shape, garbage, an empty line, and silence. A lock holder that does
@@ -21,11 +22,12 @@ names.
 - No lock holder (also with a stale lock file or socket file) is `DaemonNotRunningException`, with the advice to start
   the daemon.
 - A lock holder that does not accept the connection and a daemon that does not answer each end in a `DaemonException`
-  with its own message; the commands that can open cameras use the long limit.
-- A daemon of another version is a `DaemonProtocolException` that names both versions and the remedy; ping and shutdown
-  still work with it.
+  with its own message; the commands that can open cameras use the long limit. A time limit that would make the client
+  wait without a bound (zero, negative, infinite, or too long) is refused when the client is created.
+- A daemon of another version is a `DaemonProtocolException` that names both versions and the remedy, also when its
+  payload cannot be read; ping and shutdown still work with it.
 - A failed request is a `DaemonRequestException` with the kind and message of the daemon, and the daemon answers
-  afterwards; an unreadable answer is a protocol failure.
+  afterwards; an unreadable answer, and an answer without the members of the envelope, are protocol failures.
 - Every command returns its typed result; the options, including the output options of a snap, reach the daemon as the
   members of the protocol; a relative output path and null values are refused.
 - The public `ProtocolVersion` of the client equals the version of the protocol and of a running daemon.
@@ -79,3 +81,17 @@ the region. This scenario is tested by the test of the same name.
 that format. **DaemonClient_Snap_RelativeOutputPath_ThrowsArgumentException** and
 **DaemonClient_Commands_NullArguments_ThrowsArgumentNullException**: a relative or empty path and null values are
 refused before anything is sent. Each scenario is tested by the test of the same name.
+
+**DaemonClient_GetStatus_OtherVersionWithUnreadablePayload_ReportsVersionMismatch**: A scripted daemon of version 1
+whose status payload is a string, whose open payload is a number, or whose error is a string is still reported as a
+version mismatch that names both versions and the remedy, because the version is read from the envelope first. This
+scenario is tested by the test of the same name.
+
+**DaemonClient_Ping_AnswerWithoutEnvelope_ThrowsProtocolException**: Answers `{}`, `{"ok":true}`, `{"v":2}`, and
+`{"v":2,"ok":false}` (a failure without an error) are refused as protocol failures and never taken for a success. This
+scenario is tested by the test of the same name.
+
+**DaemonClient_Constructor_UnboundedOrNonPositiveTimeout_ThrowsArgumentOutOfRangeException** and
+**DaemonClient_Constructor_HugeTimeout_ThrowsArgumentOutOfRangeException**: A connect, response, or long response limit
+of zero, a negative number (including the infinite value), or sixty days is refused when the client is created. Each
+scenario is tested by the test of the same name.

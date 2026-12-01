@@ -17,15 +17,17 @@ sections:
             requirements:
               - id: AgentVisionCore-CameraSelector-ByIndex
                 title: >-
-                  The CameraSelector shall treat a selector that is a non-negative number as the position of the
-                  camera in the camera list, and shall not use a number that is out of range as a name.
+                  The CameraSelector shall treat a selector that consists only of digits, however many, as the position
+                  of the camera in the camera list, and shall not use a number that is out of range as a name.
                 justification: |
                   The command that lists the cameras prints a position for each camera, and a person types that
-                  number back. A number that is out of range is a mistake in the index; reading it as the name of
-                  some camera would silently open a different camera than the one the user meant.
+                  number back. A number that is out of range, including one too large for a 32-bit integer, is a mistake
+                  in the index; reading it as the name of some camera would silently open a different camera than the
+                  one the user meant.
                 tests:
                   - CameraSelector_SelectCamera_Index_ReturnsCameraAtIndex
                   - CameraSelector_SelectCamera_IndexOutOfRange_ThrowsNotFoundAndIgnoresName
+                  - CameraSelector_SelectCamera_IndexBeyondIntegerRange_ThrowsNotFoundAndIgnoresName
 
               - id: AgentVisionCore-CameraSelector-ById
                 title: The CameraSelector shall select the camera whose identifier equals the selector exactly.
@@ -75,25 +77,31 @@ sections:
                   When no size or frame rate is requested, the CameraSelector shall choose the format with the highest
                   resolution that offers at least 15 frames per second (a camera that reports no rate counts as fast
                   enough), then the highest frame rate, then the preferred pixel format (JPEG first), without an upper
-                  limit on the size, and shall fall back to the highest frame rate, then the highest resolution, when
-                  no format reaches 15 frames per second.
+                  limit on the size.
                 justification: |
                   The capture format is decided once, when a camera is opened, and a later crop or scale can only
                   discard detail, so the default is the sharpest picture that is still fast. A rate below 15 frames per
-                  second
-                  leaves the camera's exposure slow to settle, and JPEG needs the least USB bandwidth and the cheapest
-                  conversion. A camera that is too slow everywhere must still open, in its fastest mode. Several
-                  high-resolution cameras on one USB hub may not open together, which is why a smaller size can be
-                  requested.
+                  second leaves the camera's exposure slow to settle, and JPEG needs the least USB bandwidth and the
+                  cheapest conversion. Several high-resolution cameras on one USB hub may not open together, which is
+                  why a smaller size can be requested.
                 tests:
                   - CameraSelector_SelectFormat_NoRequest_PrefersHighestResolutionJpeg
                   - CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate
                   - CameraSelector_SelectFormat_NoRequest_ResolutionBeatsHigherRate
                   - CameraSelector_SelectFormat_NoRequest_FifteenFpsIsEnoughAndJustBelowIsNot
                   - CameraSelector_SelectFormat_NoRequest_SameResolutionPrefersHigherRateThenJpeg
-                  - CameraSelector_SelectFormat_NoRequest_OnlySlowFormats_HighestRateWins
                   - CameraSelector_SelectFormat_NoRequest_UnknownRate_CountsAsFastEnough
                   - CameraSelector_SelectFormat_Only4kFormats_ChoosesHighestAtLeast15Fps
+
+              - id: AgentVisionCore-CameraSelector-FormatSlowFallback
+                title: >-
+                  When no size or frame rate is requested and no format reaches 15 frames per second, the
+                  CameraSelector shall choose the format with the highest frame rate, then the highest resolution.
+                justification: |
+                  A camera that is too slow everywhere must still open, and it is better served by its fastest mode
+                  than by its largest picture.
+                tests:
+                  - CameraSelector_SelectFormat_NoRequest_OnlySlowFormats_HighestRateWins
 
               - id: AgentVisionCore-CameraSelector-FormatBestMatch
                 title: >-
@@ -110,6 +118,17 @@ sections:
                   - CameraSelector_SelectFormat_OnlyWidth_IgnoresHeight
                   - CameraSelector_SelectFormat_Fps_PrefersNotBelowThenClosest
                   - CameraSelector_SelectFormat_OnlyFps_KeepsDefaultSizePolicy
+
+              - id: AgentVisionCore-CameraSelector-FormatRateFallback
+                title: >-
+                  When a frame rate is requested that no format of the camera reaches, the CameraSelector shall choose
+                  the format with the highest rate that is below the request (the closest to it), and shall not fail.
+                justification: |
+                  A request for 60 frames per second on a camera that offers at most 30 still wants the fastest picture
+                  that the camera can give. Failing would make the request useless, and ignoring it would pick an
+                  arbitrary rate.
+                tests:
+                  - CameraSelector_SelectFormat_AllRatesBelowRequest_ChoosesClosestBelow
 
               - id: AgentVisionCore-CameraSelector-FormatUsable
                 title: >-

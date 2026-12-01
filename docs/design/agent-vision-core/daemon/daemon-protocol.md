@@ -26,8 +26,9 @@ request, response, error, and fraction-region records are `internal`, and the ve
 - **DaemonFractionRegion** (record): `X`, `Y`, `Width`, and `Height` as fractions of the frame.
 - **DaemonResponse** (record): `Version` (`v`), `Ok`, `Error`, and at most one payload: `Ping`, `Status`, `Open`,
   `Close`, or `Snap`. Null members are not written.
-- **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind` and
-  maps an unknown text to `Internal`.
+- **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind`
+  by comparing it with the camel-case name of each kind (ignoring letter case), so a text that is not a name, such as a
+  number, is `Internal` like any other unknown text.
 - **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
   `Io`, `Image`, `ProtocolVersion`, `Internal`. It lives in `DaemonResults.cs` in the child namespace
   `DemaConsulting.AgentVision.Core.Daemon.Protocol`.
@@ -52,10 +53,14 @@ text `cmd`. When the version is not 2 and the command is not `ping` or `shutdown
 envelope filled, because the other members may mean something else in that version. Otherwise it reads the whole
 request; unknown members are ignored.
 
-**ParseResponse**: Reads a response; a line that is empty or not a valid response gives `DaemonProtocolException`.
+**ParseResponse**: Reads a response. The line must be a JSON object with a numeric `v` and a boolean `ok`, and a failure
+(`ok` false) must carry an `error`; a line that is empty, is not a valid response, lacks one of these members, has a
+member of the wrong type, or describes a camera that no camera can be (a format without a size, for example) gives
+`DaemonProtocolException`. A response is therefore never accepted because it happens to deserialize.
 
-**TryReadEnvelope**: Reads only `v` and `ok` of a response, which every version shares, so a client can accept the
-answer of a daemon of another version to `ping` or `shutdown`.
+**TryReadEnvelope**: Reads only `v` and `ok` of a response (`v` must be a number and `ok` a boolean, otherwise it
+returns false), which every version shares, so a client can recognize the version of any daemon and accept its answer to
+`ping` or `shutdown`.
 
 **IsVersionExempt**: True for `ping` and `shutdown`.
 

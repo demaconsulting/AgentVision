@@ -66,8 +66,17 @@ and names the camera or the selector.
   read the latest frame; if there is none, wait (see below); throw `CameraDisconnectedException` when the frame is
   older than the stale-frame timeout; return the frame.
 - *Waiting*: loop until the deadline (warm-up plus first-frame timeout after the start of streaming): wait on the event
-  for the time that remains; after every wake-up check closed, failed, and a published frame in that order; when
-  the deadline has passed without a frame throw `CameraTimeoutException`.
+  for the time that remains, so that no processor time is spent polling; after every wake-up check closed, failed, and
+  a published frame in that order; when the deadline has passed without a frame throw `CameraTimeoutException`. Only a
+  snapshot that is taken before the first frame after the warm-up has arrived waits; every later snapshot is a read.
+- *Concurrency*: the newest frame is handed from the device thread to the snapshots with one interlocked exchange and
+  volatile reads, without a lock, so a snapshot never blocks the device thread (which would make the camera drop
+  frames) and the snapshots never block each other.
+
+**States**: a session is *Created* (the constructor; frames are ignored), *Streaming* (after `Start`; frames inside the
+warm-up are dropped and later ones are published), *Faulted* (the device reported a failure; snapshots throw
+`CameraDisconnectedException`, and a further failure is ignored), or *Disposed* (after `Dispose`; snapshots throw
+`ObjectDisposedException`). Disposal ends every state, and a failed or stale session stays failed until it is disposed.
 
 **Dispose**: Idempotent; the first call sets the disposed flag, signals the event, disposes the device handle, and
 clears the held frame. It returns after the device has stopped.

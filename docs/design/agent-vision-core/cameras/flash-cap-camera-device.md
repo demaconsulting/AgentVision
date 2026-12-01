@@ -37,11 +37,19 @@ the bytes of a complete JPEG, PNG, or BMP file, the time the camera reports for 
 **OnPixelBufferArrived** (private): The FlashCap callback. Under the gate: return if disposed; copy the image of the
 pixel buffer (FlashCap returns JPEG and PNG as they are, raw 24-bit and 32-bit frames as a bitmap file with a file
 header, and YUV frames converted to a 24-bit bitmap file) and pass an `EncodedFrame` to the receiver. A failure of the
-copy or of the receiver is passed to the fault receiver and never thrown into FlashCap.
+copy or of the receiver is passed to the fault receiver, and a failure of the fault receiver itself is swallowed (there
+is nothing left to report it to); neither is ever thrown into FlashCap, because an exception that reaches FlashCap's
+processing thread would end the stream of frames. The queue of one frame means that frames that arrive while the
+callback is busy are dropped (the newest frame waits and the older ones are lost), so the unit delivers the newest
+frames and not every frame.
 
 **Dispose**: Idempotent and never throws. Under the gate set the disposed flag (this waits for a callback that is
 running and shuts off later ones), then stop the device and dispose it, each step with a bounded wait whose failure is
-ignored. It must not be called from inside a callback.
+ignored; a device whose stop never finishes is left to FlashCap after the bound. It must not be called from inside a
+callback.
+
+**States**: a device is *Streaming* from the moment `Open` returns until `Dispose` sets the disposed flag; after that
+it is *Disposed*, and a frame that FlashCap still delivers is ignored by the flag.
 
 #### Error Handling
 

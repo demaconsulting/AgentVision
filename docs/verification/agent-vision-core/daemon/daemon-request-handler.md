@@ -107,3 +107,8 @@ by the test of the same name.
 
 **DaemonRequestHandler_Handle_Shutdown_ClosesCamerasAndRefusesNewWork**: Shutdown closes and stops both cameras, notes
 the request, and a later snap fails with a disconnected error. This scenario is tested by the test of the same name.
+
+**DaemonRequestHandler_Handle_UnexpectedFailureAndLogThrows_ReturnsInternalErrorAndKeepsWorking**: The camera source
+fails with an exception that is not documented and the diagnostic log throws as well; the answer is still the internal
+error that names the original failure, and the next request is handled. This scenario is tested by the test of the same
+name.

@@ -35,35 +35,56 @@ sections:
                   The DaemonProtocol shall carry the requests of every command (ping, status, open, close, snap, and
                   shutdown) with their options, including the capture width and capture height as captureWidth and
                   captureHeight and the output options of a snap (crop, region, cells, maxSize, scale, grid, and
-                  gridSize), and every kind of response payload, including the size of the frame, the region, the mean
-                  brightness, and the
-                  requested format of a snap, unchanged through a JSON line, and shall ignore members that it does not
-                  know.
+                  gridSize), unchanged through a JSON line.
                 justification: |
-                  The commands are the whole interface of the daemon. Ignoring unknown members lets a newer client
-                  add an option without breaking an older daemon. The options carry the names of the command-line
-                  options, so that a request reads like the command that caused it, and the answer carries what the
-                  command-line tool needs to describe the picture.
+                  The commands are the whole interface of the daemon. The options carry the names of the command-line
+                  options, so that a request reads like the command that caused it.
                 tests:
                   - DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips
-                  - DaemonProtocol_ParseResponse_EveryPayload_RoundTrips
                   - DaemonProtocol_Serialize_SnapOutputMembers_UseDocumentedNames
+
+              - id: AgentVisionCore-DaemonProtocol-ResponsePayloads
+                title: >-
+                  The DaemonProtocol shall carry every kind of response payload, including the size of the frame, the
+                  region, the mean brightness, and the requested format of a snap, unchanged through a JSON line.
+                justification: |
+                  The answer carries what the command-line tool needs to describe the picture, so no member of a payload
+                  may be lost or changed on the way.
+                tests:
+                  - DaemonProtocol_ParseResponse_EveryPayload_RoundTrips
+
+              - id: AgentVisionCore-DaemonProtocol-UnknownMembers
+                title: The DaemonProtocol shall ignore request members that it does not know.
+                justification: |
+                  Ignoring unknown members lets a newer client add an option without breaking an older daemon.
+                tests:
                   - DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored
 
               - id: AgentVisionCore-DaemonProtocol-ErrorKinds
                 title: >-
                   The DaemonProtocol shall carry a failure as a kind and a message, with a kind for every documented
-                  failure, shall treat a kind that it does not know as an internal error, and shall report a line
-                  that is empty, is not JSON, or lacks the envelope or has members of the wrong type with a protocol
-                  exception.
+                  failure written as its name, and shall treat a kind that it does not know, including a number, as an
+                  internal error.
                 justification: |
                   A program reacts to the kind and a person reads the message. A client of an older version must still
-                  understand an error of a newer daemon, and a malformed line must produce a clear error instead of a
-                  crash or silence.
+                  understand an error of a newer daemon, and a number must not be mistaken for the name of a kind.
                 tests:
                   - DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal
+
+              - id: AgentVisionCore-DaemonProtocol-MalformedLines
+                title: >-
+                  The DaemonProtocol shall report a line that is empty, is not JSON, lacks the members of the envelope
+                  (the
+                  version and the command of a request, the version and the success flag of a response, and the error of
+                  a failure), or has members of the wrong type with a protocol exception.
+                justification: |
+                  A malformed line must produce a clear error instead of a crash or silence, and a response that is not
+                  complete must never be taken for a success.
+                tests:
                   - DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException
                   - DaemonProtocol_ParseResponse_Malformed_ThrowsProtocolException
+                  - DaemonProtocol_ParseResponse_IncompleteEnvelope_ThrowsProtocolException
+                  - DaemonProtocol_ParseResponse_MinimalEnvelope_IsAccepted
                   - DaemonProtocol_Serialize_NullArguments_ThrowsArgumentNullException
 
               - id: AgentVisionCore-DaemonProtocol-SizeLimit

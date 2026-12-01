@@ -57,7 +57,8 @@ to carry camera logic of its own.
   in all (Cameras 5, Capture 12, Imaging 10, Daemon 10, and Daemon.Protocol 8), and `Capture` declares the most of them,
   so that the generated API reference, which starts at the namespace with the most types, starts at the natural entry
   point. Each namespace is documented by an internal `NamespaceDoc` carrier class with a summary, remarks (when to use
-  it, thread safety, disposal), and a getting-started example that the test suite compiles and runs.
+  it, thread safety, disposal), and a getting-started example that the test suite compiles (and runs, except the example
+  that hosts the daemon, which would start a daemon of the user).
   `DemaConsulting.AgentVision.Core.Cameras`: `CameraEnumerator` lists the cameras, `CameraInfo` and `CameraFormat` are
   the plain values it returns, `ICameraSource` is the seam through which an application supplies its own cameras (and
   through which tests, including those of the tool, run without hardware, which is why it stays public), and
@@ -98,7 +99,9 @@ to carry camera logic of its own.
   runtime OTS item that decodes, crops, resizes, draws on, and saves pictures (see *CanvasNet Integration Design*); only
   the *FrameDecoder*, *CameraImage*, and *GridOverlay* units reference it.
 - **Build time**: SourceLink and the SBOM targets package (both private to the build), and the .NET and Sonar
-  analyzers (private to the build). None of these flows to consumers of the package.
+  analyzers (private to the build). None of these flows to consumers of the package. They are repository build
+  infrastructure and not OTS items with their own integration records; *OTS Software Integration Design* explains the
+  classification.
 - **Test time**: xUnit for the test project (see *OTS Software Integration Design*).
 
 ## Risk Control Measures

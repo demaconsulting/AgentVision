@@ -27,7 +27,9 @@ drawn on the border of the picture. The boundary at full-frame position `g` is d
 `(g - region.X) * pictureWidth / region.Width` (the same for y), in floating point, so that a scaled picture keeps every
 line on the boundary that it belongs to. All lines are one path that is stroked twice: the wide dark line first, then
 the thin white line on top, so that the lines are visible on light and on dark scenes while the scene stays visible
-through the dark line.
+through the dark line. The strokes are wider than a pixel, so a boundary that lies only one pixel inside the picture
+would paint the border; the outermost ring of pixels is therefore saved before the strokes and put back afterwards, and
+the line next to the border is still drawn.
 
 *Labels.* Each cell that is at least partly visible gets its full-frame name (such as `C3`) at the top-left of its
 visible part, inset by a padding of a quarter of the text size. The outline of the glyph path is stroked first (black,

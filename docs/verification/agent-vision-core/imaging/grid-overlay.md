@@ -67,3 +67,22 @@ are unchanged. This scenario is tested by `GridOverlay_Draw_SingleCellGrid_HasNo
 
 **GridOverlay_Draw_SmallFrame_DoesNotCoverThePicture**: On a 320x240 picture with cells of 40 pixels fewer than half of
 the pixels change. This scenario is tested by `GridOverlay_Draw_SmallFrame_DoesNotCoverThePicture`.
+
+**GridOverlay_Draw_BoundaryOnePixelFromEdge_LeavesTheBorderUntouched**: A strip of the frame that starts one pixel
+before a cell boundary (vertical and horizontal) is drawn on; the pixel next to the border has the line, and no pixel of
+the outermost ring changed. This scenario is tested by
+`GridOverlay_Draw_BoundaryOnePixelFromEdge_LeavesTheBorderUntouched`.
+
+**GridOverlay_Draw_WholeFrame_ChangesOnlyPixelsNearTheBoundariesAndLabels**: On a 640x480 picture every pixel along the
+whole length of every boundary changed (the lines are complete), and every changed pixel lies within two pixels of a
+boundary or in the label corner of a cell. This scenario is tested by
+`GridOverlay_Draw_WholeFrame_ChangesOnlyPixelsNearTheBoundariesAndLabels`.
+
+**GridOverlay_Draw_LargeFrame_RealCanvasNet_ChangesOnlyWideLineAndLabelPixels**: The same check on a 1280x960 picture,
+where the strokes are 2.4 times as wide. This scenario is tested by
+`GridOverlay_Draw_LargeFrame_RealCanvasNet_ChangesOnlyWideLineAndLabelPixels`.
+
+**GridOverlay_Draw_RegionOfOneCell_LabelIsIdenticalToTheFullFrameLabel**: The close-up of the cells C3, D4, and H6 of a
+320x240 frame has, in the corner of the cell where the label sits, exactly the pixels that the whole picture has for
+that cell, so the text is the full-frame name and not the name in the region. This scenario is tested by
+`GridOverlay_Draw_RegionOfOneCell_LabelIsIdenticalToTheFullFrameLabel`.

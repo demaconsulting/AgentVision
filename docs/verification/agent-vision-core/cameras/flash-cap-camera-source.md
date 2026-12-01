@@ -23,10 +23,11 @@ them as well. The Windows and Linux runs differ only in the backends that may be
 
 - All unit tests pass with zero failures on every supported platform and runtime.
 - The identifier, name, description, and backend of each descriptor are reported, in FlashCap's order.
-- Size, pixel format, and frame rate of each usable characteristic are reported; unknown formats are left out and the
-  device is still reported.
+- Size, pixel format, and frame rate of each usable characteristic are reported; unknown formats and characteristics
+  without a size are left out and the device is still reported, with an empty format list when none remains.
 - A fractional frame rate is reported as an exact number and a zero fraction as zero.
-- No descriptor gives an empty list.
+- The list of cameras is empty only when FlashCap reports no device; a device without a usable format is reported with
+  an empty format list.
 - Opening a camera opens the descriptor with the characteristics of the chosen format and starts it; disposing the
   handle stops and disposes the device; a camera or format that FlashCap no longer offers is reported with an open
   exception.
@@ -54,6 +55,11 @@ is tested by `FlashCapCameraSource_GetCameras_Characteristics_MapSizePixelFormat
 **FlashCapCameraSource_GetCameras_UnknownPixelFormat_IsExcluded**: A characteristic with an unknown pixel format is
 left out of its device, and a device with only unknown characteristics is still reported with an empty format list.
 This scenario is tested by `FlashCapCameraSource_GetCameras_UnknownPixelFormat_IsExcluded`.
+
+**FlashCapCameraSource_GetCameras_CharacteristicWithoutSize_IsExcludedAndDeviceStillListed**: A characteristic with a
+width of zero is left out, and a usable one with a zero frame rate is reported with rate zero, so no invalid format is
+ever produced. This scenario is tested by
+`FlashCapCameraSource_GetCameras_CharacteristicWithoutSize_IsExcludedAndDeviceStillListed`.
 
 **FlashCapCameraSource_GetCameras_FractionalFrameRate_IsReportedAsDouble**: A frame rate of 30000 over 1001 is reported
 as the quotient. This scenario is tested by `FlashCapCameraSource_GetCameras_FractionalFrameRate_IsReportedAsDouble`.

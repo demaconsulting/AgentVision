@@ -108,3 +108,8 @@ the same name.
 cells (typed `d4:c3`) reports exactly that representation, with the values it was made from (cells normalized to
 `C3:D4`), and refuses the other two; a maximum-size scale and a factor scale do the same. The daemon client relies on
 this to send a region and a scale the way they were named. Each scenario is tested by the test of the same name.
+
+**ImageOutputOptions_Apply_GridWithRegionAndScale_DrawsGridOnTheScaledPicture**: The cells `C3:F5` of a 640x480 frame
+whose colors differ by position, scaled to 160x120, with the grid, are pixel for pixel the picture that cropping,
+scaling, and then drawing the grid by hand gives, and differ from the scaled picture without a grid; this fixes the
+order of the pipeline. This scenario is tested by the test of the same name.

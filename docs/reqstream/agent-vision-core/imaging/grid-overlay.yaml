@@ -21,38 +21,69 @@ sections:
               - id: AgentVisionCore-GridOverlay-Lines
                 title: >-
                   The GridOverlay shall draw a line at every cell boundary of the full-frame grid that lies strictly
-                  inside the visible region, at the position that the boundary has in the scaled picture, in a form
-                  that is visible on light and on dark pictures, shall draw no line on the border of the picture, and
-                  shall leave the pixels inside the cells unchanged and the size of the picture as it was.
+                  inside the visible region, at the position that the boundary has in the scaled picture, in a form that
+                  is visible on light and on dark pictures.
                 justification: |
                   The lines are what lets an agent read cell boundaries off the picture. They must be where the cell
                   edges really are, whatever the region and the scale, or the cell names would select the wrong
-                  pixels; they must be visible on any scene; and they must not hide the picture, so only the lines
-                  and the labels may change it.
+                  pixels, and they must be visible on any scene.
                 children:
-                  - AgentVision-OTS-CanvasNet-Draw
+                  - AgentVision-OTS-CanvasNet-DrawLines
                 tests:
-                  - GridOverlay_Draw_WholeFrame_KeepsDimensions
                   - GridOverlay_Draw_GridLines_ChangePixelsOnTheLinesOnly
-                  - GridOverlay_Draw_PictureBorder_HasNoLine
+                  - GridOverlay_Draw_WholeFrame_ChangesOnlyPixelsNearTheBoundariesAndLabels
                   - GridOverlay_Draw_Region_DrawsOnlyInnerLinesAtMappedPositions
                   - GridOverlay_Draw_ScaledRegion_MapsLinesToTheScaledPicture
                   - GridOverlay_Draw_SingleCellGrid_HasNoLines
+
+              - id: AgentVisionCore-GridOverlay-NoBorderLine
+                title: >-
+                  The GridOverlay shall draw no line on the border of the picture, also for a cell boundary that lies
+                  only one pixel inside it.
+                justification: |
+                  A line on the border would look like an edge of the scene. The strokes are wider than a pixel, so a
+                  boundary close to the edge must not spill onto the border.
+                children:
+                  - AgentVision-OTS-CanvasNet-DrawLines
+                tests:
+                  - GridOverlay_Draw_PictureBorder_HasNoLine
+                  - GridOverlay_Draw_BoundaryOnePixelFromEdge_LeavesTheBorderUntouched
+
+              - id: AgentVisionCore-GridOverlay-PictureKept
+                title: >-
+                  The GridOverlay shall leave the size of the picture as it was and shall not cover it: the pixels
+                  inside
+                  the cells away from the lines and the labels are unchanged.
+                justification: |
+                  They must not hide the picture, so only the lines and the labels may change it.
+                tests:
+                  - GridOverlay_Draw_WholeFrame_KeepsDimensions
+                  - GridOverlay_Draw_GridLines_ChangePixelsOnTheLinesOnly
                   - GridOverlay_Draw_SmallFrame_DoesNotCoverThePicture
 
               - id: AgentVisionCore-GridOverlay-Labels
                 title: >-
                   The GridOverlay shall write the full-frame name of each visible cell at the top-left of the visible
-                  part of the cell, in a light fill with a dark outline so that it can be read on any background, and
-                  shall leave out a label that does not fit the visible part of its cell while keeping the lines.
+                  part of the cell, in a light fill with a dark outline so that it can be read on any background.
                 justification: |
                   A line without a name is not useful to an agent that has to say which cell it wants. The name must
-                  be the cell's name in the full frame, so that a close-up of one cell still says which cell it is,
-                  and it must be legible whatever the scene is. A label that would overflow a tiny cell hides more of
-                  the picture than it helps.
+                  be the cell's name in the full frame, so that a close-up of one cell still says which cell it is, and
+                  it must be legible whatever the scene is.
                 children:
-                  - AgentVision-OTS-CanvasNet-Draw
+                  - AgentVision-OTS-CanvasNet-DrawText
                 tests:
                   - GridOverlay_Draw_CellLabel_IsOutlinedText
                   - GridOverlay_Draw_RegionOfOneCell_LabelsWithTheFullFrameName
+                  - GridOverlay_Draw_RegionOfOneCell_LabelIsIdenticalToTheFullFrameLabel
+
+              - id: AgentVisionCore-GridOverlay-LabelsFit
+                title: >-
+                  The GridOverlay shall leave out the label of a cell whose visible part is too small for it, and keep
+                  the
+                  lines.
+                justification: |
+                  A label that would overflow a tiny cell hides more of the picture than it helps.
+                children:
+                  - AgentVision-OTS-CanvasNet-DrawText
+                tests:
                   - GridOverlay_Draw_TinyCells_OmitLabelsButKeepLines

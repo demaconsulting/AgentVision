@@ -17,30 +17,39 @@ sections:
             requirements:
               - id: AgentVisionCore-CameraSnapper-Snap
                 title: >-
-                  The CameraSnapper shall save one frame of the requested camera to the requested file, apply the
-                  requested output options (select the region, scale it, draw the grid, in that order), and report the
-                  saved file, its size, the size of the full frame, the region of the frame that the picture shows
-                  in full-frame pixels, the camera, and the format that was used.
+                  The CameraSnapper shall save one frame of the requested camera to the requested file and apply the
+                  requested output options (select the region, scale it, draw the grid, in that order).
                 justification: |
-                  This is the whole job of a one-shot snapshot, and the caller (the command-line tool) needs the size,
-                  the frame, the region, and the camera to tell the user what happened without any camera logic of
-                  its own. Reporting the region in full-frame pixels lets an agent reproduce or refine a picture.
+                  This is the whole job of a one-shot snapshot: the caller (the command-line tool) needs the picture
+                  with the options applied and no camera logic of its own.
                 tests:
                   - CameraSnapper_Snap_Valid_WritesImageAndReturnsResult
                   - CameraSnapper_Snap_WithCrop_SavesCroppedSize
-                  - CameraSnapper_Snap_OutputOptions_ReportsSizeSourceAndRegion
+                  - CameraSnapper_Snap_PixelCrop_TakesThePixelsOfItsPosition
                   - CameraSnapper_Snap_MaxSizeAboveFrameAndFactorOne_NeverEnlarges
                   - CameraSnapper_Snap_Grid_ChangesPixelsButNotSize
+                  - CameraSnapper_Snap_RegionScaleGrid_DrawsGridOverTheScaledRegion
                   - CameraSnapper_Snap_RegionScaleGrid_CellNamesStableAcrossWaysToNameTheRegion
                   - CameraSnapper_Snap_UnknownCamera_ThrowsNotFoundAndWritesNothing
                   - CameraSnapper_Constructor_Default_CreatesSnapper
                   - CameraSnapper_Snap_NullArguments_ThrowsArgumentNullException
 
+              - id: AgentVisionCore-CameraSnapper-SnapReport
+                title: >-
+                  The CameraSnapper shall report the saved file, its size, the size of the full frame, the region of the
+                  frame that the picture shows in full-frame pixels, the camera, and the format that was used.
+                justification: |
+                  The caller needs the size, the frame, the region, and the camera to tell the user what happened
+                  without any camera logic of its own. Reporting the region in full-frame pixels lets an agent reproduce
+                  or refine a picture.
+                tests:
+                  - CameraSnapper_Snap_Valid_WritesImageAndReturnsResult
+                  - CameraSnapper_Snap_OutputOptions_ReportsSizeSourceAndRegion
+
               - id: AgentVisionCore-CameraSnapper-EarlyValidation
                 title: >-
                   The CameraSnapper shall reject an empty output path, an unsupported file extension, a missing output
-                  folder, invalid options, output options that need no frame to be seen invalid (a cell outside the
-                  grid), and a pixel crop that does not fit the chosen format, before it opens the camera.
+                  folder, and invalid capture options before it opens the camera.
                 justification: |
                   Opening a camera and waiting for the warm-up takes seconds. A request that can be seen to fail
                   without the camera must fail at once, with the reason, not after the camera was started.
@@ -48,9 +57,20 @@ sections:
                   - CameraSnapper_Snap_UnsupportedExtension_ThrowsBeforeOpen
                   - CameraSnapper_Snap_EmptyOutputPath_ThrowsBeforeOpen
                   - CameraSnapper_Snap_MissingFolder_ThrowsBeforeOpen
+                  - CameraSnapper_Snap_InvalidOptions_ThrowsBeforeOpen
+
+              - id: AgentVisionCore-CameraSnapper-EarlyOutputValidation
+                title: >-
+                  The CameraSnapper shall reject a cell that lies outside the grid and a pixel crop that does not fit
+                  the
+                  chosen format before it opens the camera.
+                justification: |
+                  These output options can be seen to be wrong from the grid and from the format that is chosen
+                  before the
+                  camera starts, so they fail at once and not after the warm-up.
+                tests:
                   - CameraSnapper_Snap_CropOutsideFormat_ThrowsBeforeOpen
                   - CameraSnapper_Snap_CellOutsideGrid_ThrowsBeforeOpen
-                  - CameraSnapper_Snap_InvalidOptions_ThrowsBeforeOpen
 
               - id: AgentVisionCore-CameraSnapper-Brightness
                 title: >-
@@ -67,18 +87,25 @@ sections:
 
               - id: AgentVisionCore-CameraSnapper-AlwaysCloses
                 title: >-
-                  The CameraSnapper shall close the camera before it returns or throws, whatever step fails, and shall
-                  resolve the region of the output options against the size of the frame that was actually delivered.
+                  The CameraSnapper shall close the camera before it returns or throws, whatever step fails.
                 justification: |
-                  A snapshot that fails must not leave the camera open and blocked. The size announced by a camera
-                  can differ from the size it delivers, so the region is resolved against the real picture before it
-                  is applied.
+                  A snapshot that fails must not leave the camera open and blocked.
                 tests:
                   - CameraSnapper_Snap_CropOutsideDecodedFrame_ThrowsAndDisposesDevice
-                  - CameraSnapper_Snap_FrameLargerThanAnnounced_RegionResolvedAgainstRealFrame
                   - CameraSnapper_Snap_SaveFails_StillDisposesDevice
                   - CameraSnapper_Snap_Timeout_StillDisposesDevice
                   - CameraSnapper_Snap_DamagedFrame_ThrowsInvalidDataAndDisposesDevice
+
+              - id: AgentVisionCore-CameraSnapper-RealFrameSize
+                title: >-
+                  The CameraSnapper shall resolve the region of the output options against the size of the frame that
+                  was actually delivered.
+                justification: |
+                  The size announced by a camera can differ from the size it delivers, so the region is resolved against
+                  the real picture before it is applied.
+                tests:
+                  - CameraSnapper_Snap_CropOutsideDecodedFrame_ThrowsAndDisposesDevice
+                  - CameraSnapper_Snap_FrameLargerThanAnnounced_RegionResolvedAgainstRealFrame
 
               - id: AgentVisionCore-CameraSnapper-SharedSteps
                 title: >-

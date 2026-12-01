@@ -122,7 +122,8 @@ sections:
                   region is what maps the full-frame cell boundaries to the picture, so a region that does not fit the
                   frame would put lines in the wrong place and must fail instead.
                 children:
-                  - AgentVision-OTS-CanvasNet-Draw
+                  - AgentVision-OTS-CanvasNet-DrawLines
+                  - AgentVision-OTS-CanvasNet-DrawText
                 tests:
                   - CameraImage_DrawGrid_ReturnsIndependentCopy
                   - CameraImage_DrawGrid_RegionOutsideFrame_ThrowsWithMessage

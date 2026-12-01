@@ -21,19 +21,26 @@ sections:
           - id: AgentVision-OTS-CanvasNet-DecodeFrames
             title: >-
               CanvasNet shall decode JPEG, PNG, and uncompressed 24-bit and 32-bit BMP images from bytes to a pixel
-              surface of the size of the image, and shall report data that is empty, unrecognized, or damaged with an
-              invalid-data exception.
+              surface of the size of the image.
             justification: |
               Every frame that a camera delivers is one of these formats, and the library must turn it into pixels.
-              Damaged frames happen, so the failure has to be an exception that can be handled and not a crash or a
-              wrong picture.
             tags: [ots]
             tests:
               - FrameDecoder_Decode_Jpeg_RealCanvasNet_ReturnsSurfaceOfFrameSize
               - FrameDecoder_Decode_Png_RealCanvasNet_ReturnsExactPixels
               - FrameDecoder_Decode_Bmp_RealCanvasNet_ReturnsPixelsInPlace
               - FrameDecoder_Decode_Bmp32ZeroFourthByte_RealCanvasNet_ReturnsOpaquePixels
+
+          - id: AgentVision-OTS-CanvasNet-DecodeInvalid
+            title: >-
+              CanvasNet shall report data that is unrecognized or damaged (cut short) with an invalid-data exception.
+            justification: |
+              Damaged frames happen, so the failure has to be an exception that can be handled and not a crash or a
+              wrong picture. (An empty frame is refused by the library before CanvasNet is asked.)
+            tags: [ots]
+            tests:
               - FrameDecoder_Decode_Garbage_RealCanvasNet_ThrowsInvalidData
+              - FrameDecoder_Decode_Truncated_ThrowsInvalidData
 
           - id: AgentVision-OTS-CanvasNet-Crop
             title: >-
@@ -75,17 +82,27 @@ sections:
               - CameraImage_Scale_RealCanvasNet_DownscalesToRequestedSize
               - CameraImage_Scale_RealCanvasNet_KeepsSizeWhenUnchanged
 
-          - id: AgentVision-OTS-CanvasNet-Draw
+          - id: AgentVision-OTS-CanvasNet-DrawLines
             title: >-
-              CanvasNet shall stroke straight lines with a given width and color, and shall fill and stroke the
-              outline of text set in a bundled font, onto a surface, changing the pixels along the lines and the
-              letters and no pixel elsewhere.
+              CanvasNet shall stroke straight lines with a given width and color onto a surface, changing the pixels
+              along the lines and no pixel elsewhere.
             justification: |
-              The grid overlay is drawn with these functions: lines at the cell boundaries, and cell names whose
-              white fill and black outline keep them readable on any scene. The bundled font removes the dependence
-              on the fonts of the machine, and the guarantee that nothing else changes is what keeps the picture
-              itself intact.
+              The grid overlay draws lines at the cell boundaries, in a wide dark stroke under a thin light one so that
+              they are visible on any scene. The guarantee that no other pixel changes is what keeps the picture itself
+              intact, and the width of the stroke grows with the picture, so the evidence covers more than one width.
             tags: [ots]
             tests:
               - CameraImage_DrawGrid_RealCanvasNet_ChangesOnlyLinePixels
+              - GridOverlay_Draw_LargeFrame_RealCanvasNet_ChangesOnlyWideLineAndLabelPixels
+
+          - id: AgentVision-OTS-CanvasNet-DrawText
+            title: >-
+              CanvasNet shall fill and stroke the outline of text set in a bundled font onto a surface, changing the
+              pixels at the letters and their outline and no pixel elsewhere.
+            justification: |
+              The cell names of the grid overlay are drawn with a white fill and a black outline, which keep them
+              readable on any scene. The bundled font removes the dependence on the fonts of the machine.
+            tags: [ots]
+            tests:
               - CameraImage_DrawGrid_RealCanvasNet_DrawsOutlinedLabel
+              - GridOverlay_Draw_RegionOfOneCell_LabelIsIdenticalToTheFullFrameLabel

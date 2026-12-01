@@ -101,3 +101,11 @@ format, gives an open exception that names the camera. This scenario is tested b
 
 **CameraSelector_SelectFormat_NullArguments_ThrowsArgumentNullException**: Null arguments are rejected. This scenario is
 tested by `CameraSelector_SelectFormat_NullArguments_ThrowsArgumentNullException`.
+
+**CameraSelector_SelectCamera_IndexBeyondIntegerRange_ThrowsNotFoundAndIgnoresName**: A selector of digits that does not
+fit a 32-bit integer is an index that is out of range, also when a camera has exactly that name. This scenario is tested
+by `CameraSelector_SelectCamera_IndexBeyondIntegerRange_ThrowsNotFoundAndIgnoresName`.
+
+**CameraSelector_SelectFormat_AllRatesBelowRequest_ChoosesClosestBelow**: A request for 60 frames per second on a camera
+whose fastest format is 30 gives that format, with and without a requested size, and does not fail. This scenario is
+tested by `CameraSelector_SelectFormat_AllRatesBelowRequest_ChoosesClosestBelow`.

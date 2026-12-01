@@ -24,7 +24,11 @@ sections:
               lets two runs be compared.
             children:
               - AgentVisionCore-CameraEnumerator-Report
+              - AgentVisionCore-CameraEnumerator-Independent
               - AgentVisionCore-CameraEnumerator-Order
+              - AgentVisionCore-CameraEnumerator-FormatOrder
+              - AgentVisionCore-CameraEnumerator-FormatUnique
+              - AgentVisionCore-CameraInfo-Invariants
               - AgentVisionCore-FlashCapCameraSource-ReportDevices
               - AgentVisionCore-FlashCapCameraSource-ReportFormats
             tests:
@@ -57,17 +61,39 @@ sections:
 
           - id: AgentVisionCore-Cameras-Streaming
             title: >-
-              The Cameras subsystem shall open a camera of its source with a chosen format, deliver its frames as
-              encoded image files while it streams, and stop the camera when it is closed, and shall report a camera
-              that cannot be opened with an open exception.
+              The Cameras subsystem shall open a camera of its source with a chosen format and deliver its frames as
+              encoded image files while it streams, reporting a failure of the capture path to the caller.
             justification: |
-              Hot capture needs a source that can keep a camera streaming and release it on request. The source finds
-              the device and the format, and the device unit owns the stream, so the pair must work together from
-              the open call to the stop.
+              Hot capture needs a source that can keep a camera streaming. The source finds the device and the format,
+              and the device unit owns the stream, so the pair must work together from the open call to the frames.
             children:
               - AgentVisionCore-FlashCapCameraSource-OpenDevice
               - AgentVisionCore-FlashCapCameraDevice-Stream
-              - AgentVisionCore-FlashCapCameraDevice-Stop
-              - AgentVisionCore-FlashCapCameraDevice-Failure
+              - AgentVisionCore-FlashCapCameraDevice-FaultReport
             tests:
               - CamerasSubsystem_Streaming_FlashCapFakeDescriptor_DeliversStartAndStop
+
+          - id: AgentVisionCore-Cameras-StreamStop
+            title: >-
+              The Cameras subsystem shall stop and release a camera that it opened when its handle is disposed, within
+              a bounded time.
+            justification: |
+              Releasing the camera must be deterministic and must not hang on a camera that was unplugged, so that the
+              camera is free for other applications as soon as the caller closes it.
+            children:
+              - AgentVisionCore-FlashCapCameraDevice-Stop
+              - AgentVisionCore-FlashCapCameraDevice-StopBounded
+            tests:
+              - CamerasSubsystem_Streaming_FlashCapFakeDescriptor_DeliversStartAndStop
+
+          - id: AgentVisionCore-Cameras-OpenFailure
+            title: >-
+              The Cameras subsystem shall report a camera that cannot be opened with an open exception that names the
+              camera.
+            justification: |
+              A busy or unplugged camera is an everyday failure, and the caller, often an unattended program, must be
+              able to tell it from other failures and read which camera it is about.
+            children:
+              - AgentVisionCore-FlashCapCameraDevice-Failure
+            tests:
+              - CamerasSubsystem_Streaming_FlashCapDeviceFailsToOpen_ThrowsCameraOpenException

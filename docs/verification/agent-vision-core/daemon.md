@@ -47,10 +47,12 @@ test and the manual checks need a machine with a camera that no other program ho
 - The pictures are cropped and saved in the format of the extension, with the size of the crop.
 - A picture that is taken through the daemon, with any region, scale, and grid, is the picture of the one-shot snapshot,
   byte for byte, with the same frame size and region.
-- A request and its answer are single JSON lines with the version and the success flag.
+- A request and its answer are single JSON lines with the version and the success flag, and a line that is malformed or
+  too long is answered with an invalid-request error.
 - A second server of a live endpoint steps aside and the first daemon keeps its cameras.
-- Users and instances are separate daemons with separate pipes.
-- Many clients are served at the same time, and each camera is opened once.
+- Users and instances are separate daemons with separate pipes. That a second operating-system user is refused is not
+  tested automatically (see the manual checklist).
+- Many clients are served at the same time, the opens of different cameras overlap, and each camera is opened once.
 - Every kind of bad request is answered with an error of its kind, and the daemon keeps running and keeps its cameras.
 - A shutdown request is answered, closes every camera, stops the server, and frees the endpoint.
 - Leftover lock and socket files do not stop a new daemon, and a client reports that no daemon runs.
@@ -84,6 +86,11 @@ all. This scenario is tested by `DaemonSubsystem_HostHotCameras_CloseOne_OtherSt
 with the version and the success flag and carries a status payload. This scenario is tested by
 `DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine`.
 
+**DaemonSubsystem_Protocol_MalformedAndOversizeLines_AnsweredWithErrorLines**: Text that is not JSON, JSON that is not
+an object, an object without a command, and a line one byte over the limit of 65536 bytes are each answered with one
+line that has the envelope and an invalid-request error, and the daemon still answers ping. This scenario is tested by
+`DaemonSubsystem_Protocol_MalformedAndOversizeLines_AnsweredWithErrorLines`.
+
 **DaemonSubsystem_SingleInstance_SecondServer_StepsAside**: A second server for the endpoint of a running daemon
 returns that a daemon already runs, and the first daemon still holds its camera and its lock. This scenario is tested by
 `DaemonSubsystem_SingleInstance_SecondServer_StepsAside`.
@@ -94,8 +101,10 @@ not visible in the others. This scenario is tested by
 `DaemonSubsystem_UserIsolation_DifferentUsersAndInstances_RunSeparateDaemons`.
 
 **DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed**: Twenty-four snaps of two cameras start at the
-same moment from threads of their own; every snap produces a picture of the crop size, and each camera was opened once.
-This scenario is tested by `DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed`.
+same moment from threads of their own, and the opens of the two cameras each wait (with a limit) for the other's open,
+so they can only finish when the daemon runs them at the same time; every snap produces a picture of the crop size, each
+camera was opened once, and both waits succeeded. This scenario is tested by
+`DaemonSubsystem_ConcurrentClients_ManySnapsAcrossCameras_AllSucceed`.
 
 **DaemonSubsystem_ErrorsKeepDaemonAlive_BadRequests_DaemonKeepsRunning**: An unknown camera, a folder that does not
 exist, an unsupported extension, a crop outside the picture, a close of a camera that is not open, and an unknown

@@ -18,7 +18,12 @@ camera logic.
   diagnostics sink.
 - **DaemonServerOptions** (record): `RequestTimeout` (10 s: how long a client may take to send its line), `DrainTimeout`
   (5 s: how long the stop waits for running requests), and `LockPatience` (250 ms: how long to keep trying for a lock
-  that a liveness probe holds for an instant).
+  that a liveness probe holds for an instant). The constructor of the server validates them (internal `Validate`): the
+  request and drain timeouts must be greater than zero and the lock patience not negative, and none may be infinite or
+  longer than `int.MaxValue` milliseconds, which is the longest wait that the operating system takes; otherwise it
+  throws `ArgumentOutOfRangeException`, because an unbounded wait would remove the protection that the timeouts give.
+  Two internal members, the pipe factory and the connection waiter (the wait of a pipe instance for its client), let a
+  test provoke failures of the operating system.
 - **DaemonRunOutcome** (enum): `Stopped` and `AlreadyRunning`.
 - **ServerPipeOptions** (internal const): asynchronous I/O and current-user-only. The tests check that the client's
   matching constant also has the current-user-only flag.
@@ -40,8 +45,9 @@ camera logic.
 
 **Accept loop**: Creates a new pipe instance for every client (so clients never queue behind each other), waits for a
 connection, and serves it on a task of its own that removes itself from the set of running connections when it ends. A
-failure to create the next pipe (`IOException`, `UnauthorizedAccessException`) or to accept a client (a client that
-vanishes while connecting) is logged and retried after a pause that starts at 50 ms and doubles up to 2 s; the count
+failure to create the next pipe or to accept a client (`IOException`, which includes a client that vanishes while
+connecting, or `UnauthorizedAccessException`) is logged, the pipe instance is disposed, and the attempt is retried after
+a pause that starts at 50 ms and doubles up to 2 s; the count
 of failures in a row restarts with every client that connects. After 20 failures in a row the failure is not transient:
 the loop gives up, the registry is shut down as in every case, and `RunAsync` throws an `IOException`, so the process
 ends with the reason in its log instead of holding cameras for nobody.
@@ -56,7 +62,8 @@ Exceptions of a connection are logged and end that connection only.
 #### Error Handling
 
 A state folder or lock file that cannot be used propagates as `IOException` or `UnauthorizedAccessException` before any
-pipe exists. A second call of `RunAsync` gives `InvalidOperationException`. Failures of the accept loop that repeat 20
+pipe exists. A timing option that is infinite, not positive, or too long gives `ArgumentOutOfRangeException` from the
+constructor. A second call of `RunAsync` gives `InvalidOperationException`. Failures of the accept loop that repeat 20
 times in a row end the run with an `IOException`. Every other failure belongs to one connection and is logged, never
 propagated.
 

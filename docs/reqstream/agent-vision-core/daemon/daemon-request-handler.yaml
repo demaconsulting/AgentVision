@@ -90,18 +90,25 @@ sections:
 
               - id: AgentVisionCore-DaemonRequestHandler-SnapOutputOptions
                 title: >-
-                  The DaemonRequestHandler shall build the output options of a snap from the region, scale, and grid
-                  members of the request with the factories of the library, shall report the size of the frame and the
-                  region of the frame that the picture shows in the answer, and shall reject two ways to name the
-                  region, two scales, and every value that the library refuses as an invalid request that carries the
-                  message of the library, before any camera is opened.
+                  The DaemonRequestHandler shall apply the region, scale, and grid members of a snap request as the
+                  output
+                  options of the picture, with the same meaning and the same refusals as the in-process snapshot, and
+                  shall refuse two ways to name the region, two scales, and every value that the snapshot refuses as an
+                  invalid request, before any camera is opened.
                 justification: |
-                  Building the options with the very factories of the in-process caller means that a bad value is
-                  refused in the same words on both routes, and that no second set of rules can drift. The answer
-                  carries what the tool needs to describe the picture, so the daemon route prints what the in-process
-                  route prints.
+                  A bad value must be refused in the same words on the daemon route and on the in-process route, so that
+                  no second set of rules can drift apart from the first.
                 tests:
                   - DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage
+
+              - id: AgentVisionCore-DaemonRequestHandler-SnapReport
+                title: >-
+                  The DaemonRequestHandler shall report in the answer to a snap the size of the frame and the region of
+                  the frame that the picture shows.
+                justification: |
+                  The answer carries what the tool needs to describe the picture, so the daemon route prints what the
+                  in-process route prints.
+                tests:
                   - DaemonRequestHandler_Handle_Snap_CellsAndMaxSize_ReportsSourceSizeAndRegion
 
               - id: AgentVisionCore-DaemonRequestHandler-Brightness
@@ -138,20 +145,39 @@ sections:
                 title: >-
                   The DaemonRequestHandler shall answer a request that fails with an error whose kind is that of the
                   documented failure (camera not found, camera open, timeout, disconnected, invalid request, I/O,
-                  image), shall reject an invalid snap request before any camera is opened, including a relative
-                  output path, and shall report an unexpected failure as an internal error and go on working.
+                  image).
                 justification: |
                   The client reacts to the kind and the user reads the message, so each cause needs its own kind.
-                  Anything that was not foreseen must still end as an answer, because a daemon that dies on one bad
-                  request is useless to every other client.
                 tests:
-                  - DaemonRequestHandler_Handle_Snap_InvalidRequest_IsRejectedBeforeAnyCameraOpens
                   - DaemonRequestHandler_Handle_Snap_CropOutsidePicture_InvalidRequestAndCameraStaysHot
                   - DaemonRequestHandler_Handle_Snap_MissingFolder_IsIoError
                   - DaemonRequestHandler_Handle_Snap_DamagedFrame_IsImageErrorAndCameraStaysHot
                   - DaemonRequestHandler_Handle_Snap_OpenFailsOrUnknownCamera_MappedAndHandlerKeepsWorking
                   - DaemonRequestHandler_Handle_SourceFailure_MappedToKindAndHandlerKeepsWorking
                   - DaemonRequestHandler_Handle_UnknownCommand_IsInvalidRequest
+
+              - id: AgentVisionCore-DaemonRequestHandler-PreOpenValidation
+                title: >-
+                  The DaemonRequestHandler shall reject an invalid snap request, including a relative output path, as an
+                  invalid request before any camera is opened.
+                justification: |
+                  Opening a camera takes seconds and may disturb other users of the daemon, so a request that can be
+                  seen
+                  to be wrong must be refused first.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_InvalidRequest_IsRejectedBeforeAnyCameraOpens
+
+              - id: AgentVisionCore-DaemonRequestHandler-Survives
+                title: >-
+                  The DaemonRequestHandler shall report an unexpected failure as an internal error, also when the
+                  diagnostic log itself fails, and shall go on handling requests.
+                justification: |
+                  Anything that was not foreseen must still end as an answer, because a daemon that dies on one bad
+                  request is useless to every other client, and a log that cannot be written must not turn a handled
+                  failure into an unhandled one.
+                tests:
+                  - DaemonRequestHandler_Handle_SourceFailure_MappedToKindAndHandlerKeepsWorking
+                  - DaemonRequestHandler_Handle_UnexpectedFailureAndLogThrows_ReturnsInternalErrorAndKeepsWorking
 
               - id: AgentVisionCore-DaemonRequestHandler-VersionRefusal
                 title: >-

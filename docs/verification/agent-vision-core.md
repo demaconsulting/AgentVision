@@ -49,24 +49,31 @@ after another.
   files under `lib/`, and the package declares FlashCap as a dependency.
 - The assembly identity and publisher metadata match the package metadata.
 - The library assembly does not reference the tool assembly.
-- A custom source is listed through the public API, no camera gives an empty list, and enumeration with the default
-  source completes with or without a camera.
+- A custom source is listed through the public API, an empty list is reported when no camera exists, and enumeration
+  with the default source completes with or without a camera.
 - No FlashCap and no CanvasNet type appears in a public signature of the library.
 - The wire plumbing (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonFractionRegion`) and the
   implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, `ImageGrid.ColumnEdge` and
   `RowEdge`) are not public, and `Capture` declares more public types than any other namespace.
 - Every namespace has a documented summary, remarks, and example, every constructible public type documents its
-  constructor, no documentation refers to the command line, and every example runs.
+  constructor, no documentation refers to the command line, and every example is compiled and, except the example that
+  hosts the daemon (which would start a daemon of the user and is only compiled), run.
 - A hot camera serves its newest frame to repeated snapshots, opens by index, identifier, and name, opens the requested
   or the default format, discards the warm-up frames, keeps two cameras independent, serves concurrent snapshots, and
   stops its device when it is closed.
 - Each failure (unknown camera, open failure, camera that stops, camera without frames) gives its documented exception.
-- A captured frame can be cropped, scaled, given a grid, and saved as PNG and JPEG, and one call takes a picture with
+- A captured frame can be cropped (in pixels, in fractions, or as cells), scaled, given a grid, and saved as PNG, JPEG,
+  and BMP (another extension is refused), and one call takes a picture with
   the requested region, scale, and grid, reports the frame and the region, and closes the camera; the same options give
   the same picture through the daemon.
-- A daemon keeps a camera open so that snaps do not open it again, speaks the versioned JSON-line protocol, is reachable
-  only through per-user pipes that only the current user may use, serves many clients, survives bad requests, and allows
-  one daemon per endpoint despite stale leftovers.
+- A daemon keeps a camera open so that snaps do not open it again, opens, lists, snaps, and closes cameras for its
+  clients, speaks the versioned JSON-line protocol (a daemon of another version is recognized by ping and stopped by
+  shutdown, which closes its cameras and frees the endpoint), creates a per-user pipe whose server and client ends both
+  ask for the current-user-only restriction, serves many clients, survives bad requests, and allows one daemon per
+  endpoint despite stale leftovers.
+- Not covered by an automated test, and verified by hand (see the manual checklist of *Daemon Verification*): that a
+  second operating-system user is really refused by the pipe. It needs a second account on the machine, so the tests
+  show the endpoints and the pipe options and the operating system enforces the restriction.
 
 ## Test Scenarios
 
@@ -205,6 +212,12 @@ as a PNG and a JPEG file. This scenario is tested by
 region and frame size are the full-frame rectangle `160,160,160,160` and 640x480. This scenario is tested by
 `AgentVisionCore_Imaging_CapturedFrame_RegionScaleAndGrid_WritesPicture`.
 
+**AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension**: A captured 64x48
+frame is cut to a region given in fractions (the full-frame rectangle `16,24,32,24`) and saved as a BMP, which decodes
+with the size of the region; saving under `.tiff` is refused with a message that names the extension, and no file is
+written. This scenario is tested by
+`AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension`.
+
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested
 by `AgentVisionCore_Snap_FakeCamera_SavesCroppedPng`.
@@ -238,9 +251,21 @@ a version 2 ping gets one JSON line that starts with the version and the success
 status gets a protocol-version error in the same form. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion`.
 
+**AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork**: A daemon over two cameras opens one, lists
+it, snaps it (the snap does not open it again), closes it, then opens both and closes all; each answer reports what it
+did, the list is empty afterwards, and every device is disposed. This scenario is tested by
+`AgentVisionCore_Daemon_FakeCamera_OpenStatusSnapCloseOperations_AllWork`.
+
+**AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon**: A daemon with an open camera
+is sent lines of version 7: ping is answered as the daemon with its own version 2, status is refused with a
+protocol-version error, and shutdown is answered, after which the daemon stops with its camera disposed and the endpoint
+free. This scenario is tested by
+`AgentVisionCore_DaemonProtocol_OtherVersionLines_PingRecognizesAndShutdownStopsDaemon`.
+
 **AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly**: Two users and one instance of a
-user get three different pipe names, and both ends of the pipe ask for the current-user-only option (the cross-user
-denial itself is checked by the manual checklist of *Daemon Verification*). This scenario is tested by
+user get three different pipe names, and both ends of the pipe ask for the current-user-only option. The cross-user
+denial itself needs a second operating-system account and is not automated: it is checked by the manual checklist of
+*Daemon Verification*, so this scenario shows the configuration and not the refusal. This scenario is tested by
 `AgentVisionCore_DaemonSecurity_EndpointsAndPipeOptions_ArePerUserAndCurrentUserOnly`.
 
 **AgentVisionCore_DaemonConcurrency_ManyClientsAndBadRequest_AllServedAndDaemonSurvives**: Sixteen snaps of two cameras

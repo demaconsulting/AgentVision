@@ -78,3 +78,17 @@ feed is written. Each scenario is tested by the test of the same name.
 
 **DaemonProtocol_Serialize_NullArguments_ThrowsArgumentNullException**: Null requests, responses, and lines are
 rejected. This scenario is tested by the test of the same name.
+
+**DaemonProtocol_ParseResponse_IncompleteEnvelope_ThrowsProtocolException** and
+**DaemonProtocol_ParseResponse_MinimalEnvelope_IsAccepted**: A response without `v`, without `ok`, with either of the
+wrong type, a failure without an error, an array, `null`, and a response that describes a format with no size are
+refused with a protocol exception; a bare success and a failure with its error are accepted. Each scenario is tested by
+the test of the same name.
+
+**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Every payload kind is serialized and read again; the full
+payload records are compared, including every camera of a status and every closed camera, and the serialization of the
+read response is identical to the line that was read. This scenario is tested by the test of the same name.
+
+**DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind round-trips by its name; an unknown
+name, the number of every defined kind, a list of names, and an empty text are internal errors. This scenario is tested
+by the test of the same name.

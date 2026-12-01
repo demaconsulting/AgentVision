@@ -75,3 +75,7 @@ direction, and a frame of exactly 8x6 gives one pixel per cell. This scenario is
 
 **ImageGrid_GetCellBounds_DefaultStruct_ThrowsInvalidOperation**: The default value of the struct is refused instead of
 dividing by zero. This scenario is tested by `ImageGrid_GetCellBounds_DefaultStruct_ThrowsInvalidOperation`.
+
+**ImageGrid_GetRange_ReversedCorners_IsTheSameBlockAsNormalized**: The block `C3:D4` built with each combination of
+swapped corners gives the rectangle of the parsed text, with a positive size. This scenario is tested by
+`ImageGrid_GetRange_ReversedCorners_IsTheSameBlockAsNormalized`.

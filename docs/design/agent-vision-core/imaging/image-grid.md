@@ -49,7 +49,10 @@ top edge of the first cell to the right and bottom edge of the last).
 
 - *Preconditions*: the cells exist in the grid, and the frame has at least one pixel for every cell (width at least the
   number of columns and height at least the number of rows).
-- *Postconditions*: the rectangle lies inside the frame; the bounds of a block are the union of the bounds of its cells.
+- *Postconditions*: the rectangle lies inside the frame, and its width and height are positive; the bounds of a block
+  are the union of the bounds of its cells. A range whose corners are the other way round (a `GridCellRange` can be
+  built directly) is read as the same block, like the text `D4:C3` that the parser normalizes, so the result never has a
+  negative size.
 
 #### Error Handling
 
@@ -61,7 +64,8 @@ with an example of the accepted form from the `Parse` methods. The invalid defau
 
 #### Dependencies
 
-None. The unit uses `CropRectangle` (owned by `CameraImage`) as the type of a rectangle, and no imaging library.
+- **CropRectangle** (a plain value type of the Imaging subsystem, declared next to `CameraImage`): the type of the
+  rectangle that `GetCellBounds` and `GetRange` return. The unit uses no imaging library.
 
 #### Callers
 

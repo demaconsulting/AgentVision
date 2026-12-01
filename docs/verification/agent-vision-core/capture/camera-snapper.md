@@ -108,3 +108,13 @@ scenario is tested by `CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_Ac
 cropped as a JPEG; the reported sizes, frame sizes, and regions and the files agree, and a crop that does not fit the
 decoded frame is rejected. This scenario is tested by
 `CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize`.
+
+**CameraSnapper_Snap_PixelCrop_TakesThePixelsOfItsPosition**: A 320x240 camera whose red grows from left to right and
+green from top to bottom (the colors never repeat) is cropped at (200,100); the four corners of the picture have the
+colors of their full-frame positions within what the JPEG of the frame loses. This scenario is tested by
+`CameraSnapper_Snap_PixelCrop_TakesThePixelsOfItsPosition`.
+
+**CameraSnapper_Snap_RegionScaleGrid_DrawsGridOverTheScaledRegion**: The cells `C3:D4` scaled to 60 pixels are snapped
+with and without the grid; the changed pixels along a row and a column away from the labels are only around the one cell
+boundary at 30, and the border is unchanged. This scenario is tested by
+`CameraSnapper_Snap_RegionScaleGrid_DrawsGridOverTheScaledRegion`.
