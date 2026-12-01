@@ -36,7 +36,9 @@ format, frame rate), `Open for` (hours, minutes, seconds), `Frames`, `Last frame
 the options that `SnapCommand.BuildOpenOptions` builds from the context, so that `open` and `snap` open a camera the
 same way. Prints `Opened camera N: <name> (<format>)`, or `Already open: ...` when the daemon reports it, with a note
 that the capture options and the warm-up apply only when a camera is opened, and the commands that change them
-(`close --camera`, then `open`), when any were given. A failure to open a camera when no capture option was given has
+(`close --camera`, then `open`), when any were given. The camera in that suggested command is the text the user typed,
+quoted by `SnapCommand.QuoteArgument` when it is empty or contains white space or a double quote, so that the command
+can be copied and run. A failure to open a camera when no capture option was given has
 the hint of `SnapCommand.WithOpenHint` appended (a smaller capture format, because the default is the highest
 resolution). The daemon is never started by this
 command; the error of a missing daemon says how to start it.

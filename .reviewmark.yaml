@@ -756,6 +756,13 @@ reviews:
       - "docs/design/ots/sysml2tools.md"
       - "docs/verification/ots/sysml2tools.md"
 
+  - id: OTS-TestResults
+    title: Review that TestResults Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/test-results.yaml"
+      - "docs/design/ots/test-results.md"
+      - "docs/verification/ots/test-results.md"
+
   - id: OTS-VersionMark
     title: Review that VersionMark Provides Required Functionality
     paths:

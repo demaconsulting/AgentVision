@@ -17,8 +17,9 @@ N/A - standard test environment.
 - The help verb prints the topic index.
 - The shipped catalog passes validation with warnings treated as errors.
 - Every card prints in lines of at most 120 characters.
-- The `getting-started`, `snap-output`, and `daemon` topics hold the workflow, the size rules, and the instance sharing
-  for bash and PowerShell.
+- The `getting-started`, `snap-output`, and `daemon` topics hold the workflow, the size rules (and that `--output` is
+  required), and the instance sharing for bash and PowerShell; the `cameras` topic recommends the DirectShow entry on
+  Windows and says why.
 
 #### Test Scenarios
 
@@ -47,11 +48,23 @@ quoted `--crop "100,50,400,300"`, so that nothing else must be read. This scenar
 frame (3840x2160), full-resolution pixels, and the cell sizes (480x360 per cell and 1440x1080 for 3x3 cells), and it
 does so before the option table. This scenario is tested by `HelpCommand_TryRun_SnapOutput_StatesSizeSemantics`.
 
+**HelpCommand_TryRun_SizeTopics_StateThatOutputIsRequired**: The `getting-started`, `snap`, and `snap-output` topics are
+printed with their line wrapping removed; each says that `--output` is always required and ties the whole-frame size to
+having no region, scale, or grid option, and none says `no output option`. This scenario is tested by
+`HelpCommand_TryRun_SizeTopics_StateThatOutputIsRequired`, once for each topic.
+
+**HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy**: The `cameras` topic is printed with its line
+wrapping removed; it recommends the `DirectShow` entry on Windows, says that a plain name already picks it so that the
+same name means the same entry in every command and every process, says that the daemon does not merge the entries of
+one physical camera and that mixing a name and the index of another entry opens both and the second open usually fails,
+and says to name a camera the same way in `open`, `snap`, and `close`. This scenario is tested by
+`HelpCommand_TryRun_Cameras_RecommendsDirectShowOnWindowsAndWhy`.
+
 **HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting**: The `getting-started`, `snap-output`, `snap`,
 `cameras`, and `open` topics are printed with their line wrapping removed; they state that the first `snap` of a camera
 opens it in several seconds and that `open --camera <n>` pre-warms it, that a high capture resolution gives zoom detail
 but makes every snap decode the full frame while a lower one is faster at the cost of detail, that a name shared by
-backends picks the first (`DirectShow`) and opens only it, why DirectShow is recommended on Windows, and that a very
+backends picks the first (`DirectShow`) and opens only it, and that a very
 dark picture is saved with the warning that names the lighting, a privacy shutter, and the lens cover, and that a
 "camera off" placeholder comes from a privacy shutter or the privacy setting of the operating system. This scenario is
 tested by `HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting`.

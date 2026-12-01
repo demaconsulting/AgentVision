@@ -1,0 +1,34 @@
+---
+# TestResults OTS Software Requirements
+#
+# Requirements for the DemaConsulting.TestResults library, which the self-validation of the tool uses to collect its
+# test results and to write them as TRX and JUnit XML files.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: TestResults Requirements
+        requirements:
+          - id: AgentVision-OTS-TestResults-Trx
+            title: >-
+              TestResults shall serialize the collected test results as a TRX document that holds a `TestRun` element.
+            justification: |
+              Continuous integration systems that process MSTest output read the results file of the self-validation.
+              The tool collects its results with the `TestResults` types and writes the file with `TrxSerializer`,
+              so the format is the one the package produces.
+            tags: [ots]
+            tests:
+              - Validation_Run_WithTrxResultsFile_WritesTrxFile
+              - AgentVisionTool_ValidateWithTrxResults_Requested_GeneratesTrxFile
+
+          - id: AgentVision-OTS-TestResults-JUnit
+            title: >-
+              TestResults shall serialize the collected test results as a JUnit XML document that holds a `testsuites`
+              element.
+            justification: |
+              Many continuous integration systems (Jenkins, GitHub Actions, and GitLab CI) read JUnit XML. The tool
+              writes the file with `JUnitSerializer`, so the format is the one the package produces.
+            tags: [ots]
+            tests:
+              - Validation_Run_WithXmlResultsFile_WritesXmlFile
+              - AgentVisionTool_ValidateWithXmlResults_Requested_GeneratesJUnitFile

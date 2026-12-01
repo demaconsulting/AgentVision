@@ -174,10 +174,9 @@ temporary file paths.
   subsystem uses its `DaemonServer`, `DaemonClient`, and `DaemonEndpoint` to host, reach, and find the daemon. The tool
   package bundles the library, and through it FlashCap (see
   *FlashCap Integration Design*) and CanvasNet (see *CanvasNet Integration Design*), which only the library uses.
-- **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
-  accumulating self-validation results.
-- **DemaConsulting.TestResults.IO**: provides `TrxSerializer` and `JUnitSerializer` for writing
-  results files.
+- **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, `TestOutcome`, `TrxSerializer`, and
+  `JUnitSerializer` for accumulating the self-validation results and writing the results files (see *TestResults*, the
+  OTS integration design).
 - **DemaConsulting.HelpCards**: loads, validates, and serves the built-in help cards for the
   `help` command (see *HelpCards*, the OTS integration design).
 

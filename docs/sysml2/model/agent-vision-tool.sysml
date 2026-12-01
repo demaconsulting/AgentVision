@@ -39,6 +39,9 @@ package AgentVisionTool {
 
         // Runtime OTS dependency: HelpCards ships as a package dependency of the tool and serves the built-in help.
         part helpCards : HelpCards;
+
+        // Runtime OTS dependency: TestResults ships as a package dependency of the tool and carries the self-validation results.
+        part testResults : TestResults;
     }
 
     // The tool is a thin front-end for the AgentVisionCore library, which never depends on the tool.

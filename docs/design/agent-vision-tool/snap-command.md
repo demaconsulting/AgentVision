@@ -62,7 +62,9 @@ answer carries a `RequestedFormat` (the camera was already open in another forma
 was taken anyway and the command writes the usual line first and then a warning through `Context.WriteWarning`. The
 warning names the camera as the user typed it, the open format, the format the options would have selected, and the
 two commands that change the format: `agentvision close --camera <camera>`, then `agentvision open --camera <camera>`
-followed by the capture options the user gave (`DescribeConflict`, `DescribeCaptureOptions`). The exit code stays 0.
+followed by the capture options the user gave (`DescribeConflict`, `DescribeCaptureOptions`). The camera in those
+commands is quoted by `QuoteArgument` when it is empty or contains white space or a double quote, so that a name such
+as `Desk Camera` is written `"Desk Camera"` and the command can be copied and run. The exit code stays 0.
 
 After the result line (and a conflict warning), both routes call `WarnWhenDark` with the mean brightness of the saved
 picture, which the library measured (`SnapResult.MeanBrightness` and `DaemonSnapResult.MeanBrightness`). The library

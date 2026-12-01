@@ -4,22 +4,29 @@
 
 The `Cli` subsystem is verified by integration tests defined in `CliSubsystemTests.cs`. Each
 test exercises `Context.Create` and `Program.Run` together, treating the pair as the observable
-subsystem interface. Tests pass controlled argument arrays and assert on captured console output,
-file-system side-effects, and exit codes. `Validation` (part of the `SelfTest` subsystem)
-executes its real logic in scenarios that exercise the `--validate` path; no mocking is applied
-at any level.
+subsystem interface; `Program` is the host that drives the `Context`, and the command units that it dispatches to
+(`Validation`, `CamerasCommand`, `SnapCommand`, and the daemon commands) are not under test here: they run only far
+enough to show that the dispatch happened, and their behavior is verified by their own units and subsystems. Every
+camera that a test reaches is a fake source (the overload of `Program.Run` that takes a camera source), and the
+daemon commands run under a unique `AGENTVISION_INSTANCE`, so the tests need no camera hardware and give the same
+result on every machine. The real cameras are covered only by the opt-in hardware tests. The `Cli` subsystem has no
+dependency on another subsystem of the tool beyond this host.
+
+Each malformed, duplicate, missing, and invalid-value argument case is verified at the unit level by `ContextTests.cs`
+(see the *Context* verification design); this subsystem verifies the representative flows through the entry point.
 
 The help command is verified through `HelpCommand.Create`, which writes to in-memory writers.
 
 ### Test Environment
 
-N/A - standard test environment.
+N/A - standard test environment; no camera hardware.
 
 ### Acceptance Criteria
 
-- All integration tests pass with zero failures.
-- All supported flags produce the correct observable behavior when passed through `Context.Create`
-  and `Program.Run`.
+- All integration tests pass with zero failures, with or without a camera on the machine.
+- The version, help, validate, silent, results, result alias, log, depth, cameras, snap, and daemon command flows
+  listed in the scenarios below give the stated observable behavior when passed through `Context.Create` and
+  `Program.Run`; the other argument cases are verified by the *Context* unit.
 - Invalid arguments produce exit code 1 and an error message.
 - Log files and results files are created at the specified paths when the corresponding flags
   are used.
@@ -52,11 +59,11 @@ tested by
 tested by `CliSubsystem_HelpFlow_ContextAndProgram_DisplaysHelpAndExits_WithShortHFlag`.
 
 **CliSubsystem_ValidateFlow_ContextAndProgram_RunsValidationAndExits**: Arguments `["--validate"]`
-are passed; standard output contains `"Total Tests:"` and exit code is 0. This scenario is
+are passed with a fake camera source; standard output contains `"Total Tests:"` and exit code is 0. This scenario is
 tested by `CliSubsystem_ValidateFlow_ContextAndProgram_RunsValidationAndExits`.
 
 **CliSubsystem_SilentFlow_ContextAndProgram_SuppressesOutput**: Arguments `["--version", "--silent"]`
-are passed; standard output is empty and exit code is 0, confirming `--silent` suppresses all
+are passed; standard output and standard error are empty and exit code is 0, confirming `--silent` suppresses all
 console output. This scenario is tested by
 `CliSubsystem_SilentFlow_ContextAndProgram_SuppressesOutput`.
 
@@ -94,14 +101,13 @@ offered to `HelpCommand.TryRun`, which answers with the command-line topic and e
 scenario is tested by `CliSubsystem_HelpCommand_TopicRequested_PrintsTopic`.
 
 **CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras**: Arguments `["cameras"]` are passed
-through `Context.Create` and `Program.Run` with the real camera source; the context records the
-command, standard output contains either `No cameras found.` or `Cameras found:` depending on
-the machine, and exit code is 0. This scenario is tested by
-`CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras`.
+through `Context.Create` and `Program.Run` with a fake camera source with one camera; the context records the
+command, standard output contains `Cameras found: 1` and `Camera 0: Desk Camera`, and exit code is 0. This scenario is
+tested by `CliSubsystem_CamerasFlow_ContextAndProgram_ListsCameras`.
 
 **CliSubsystem_Snap_ArgumentsAreParsed**: Arguments of the `snap` command with every option and camera 99 are passed
-through `Context.Create` and `Program.Run` with the real camera source; the context records the command and each
-option, the error output contains `not found`, and exit code is 1. This scenario is tested by
+through `Context.Create` and `Program.Run` with a fake camera source and a unique daemon instance; the context records
+the command and each option, the error output contains `not found`, and exit code is 1. This scenario is tested by
 `CliSubsystem_Snap_ArgumentsAreParsed`.
 
 **CliSubsystem_Snap_MissingRequiredOption_IsRejected**: Arguments `["snap", "--camera", "0"]` are passed directly to

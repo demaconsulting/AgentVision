@@ -111,9 +111,9 @@ sections:
           - id: AgentVisionTool-SnapCommand-Errors
             title: >-
               The SnapCommand class shall report an unknown camera, a camera that cannot be opened or fails, an
-              unsupported file type, a missing output folder, and a crop outside the picture with a clear message
-              on the error channel and exit code 1, shall leave no camera open, and shall not show the parameter
-              names of the library.
+              unsupported file type, a missing output folder, and a crop outside the picture with a message that
+              starts with `Error:` on the error channel and exit code 1, shall leave no camera open, and shall not show
+              the parameter names of the library.
             justification: |
               A missing picture must never be mistaken for a good one. The message tells the user what to change,
               the exit code lets a script stop, and a camera that stayed open would block every other program that

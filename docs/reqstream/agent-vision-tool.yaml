@@ -223,8 +223,8 @@ sections:
       - id: AgentVisionTool-System-Snap
         title: >-
           The tool shall save one picture of the chosen camera, with the requested region, scale, and grid, to the
-          output file and report it, with exit code 0, when run with the `snap` command, and shall write a clear
-          message to the error channel and exit with a non-zero code when the camera cannot be used.
+          output file and report it, with exit code 0, when run with the `snap` command, and shall write a message
+          that starts with `Error:` to the error channel and exit with a non-zero code when the camera cannot be used.
         tags: [system]
         justification: |
           An AI agent or a script needs one command that takes a picture: it opens the camera, waits for the
@@ -509,9 +509,9 @@ sections:
 
       - id: AgentVisionTool-System-DaemonErrors
         title: >-
-          The tool shall report a request that the daemon refuses, or a daemon that cannot be reached, as a clear
-          message on the error channel with exit code 1, shall leave the daemon running after a refused request, and
-          shall not fall back to opening the camera itself when the daemon is the problem.
+          The tool shall report a request that the daemon refuses, or a daemon that cannot be reached, as a message
+          that starts with `Error:` on the error channel with exit code 1, shall leave the daemon running after a
+          refused request, and shall not fall back to opening the camera itself when the daemon is the problem.
         tags: [system]
         justification: |
           A daemon is a long-lived process that many commands share, so one bad request, such as a camera that does

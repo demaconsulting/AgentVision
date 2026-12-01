@@ -28,7 +28,8 @@ contains two units: `Context` and `HelpCommand`.
 - *Role*: Provider.
 - *Contract*: Writes `message` to `Console.Out` and to the log file if one is open. Stdout
   output is suppressed when `Silent` is true; the log file always receives the message.
-- *Constraints*: None.
+- *Constraints*: An `IOException` of the console or the log file is not caught and propagates to `Program.Main`
+  (see the *Context* design).
 
 **Context.WriteError**: Writes an error message and sets the error exit code.
 
@@ -83,7 +84,9 @@ owning all output, because the `help` command is answered before a `Context` exi
 
 The subsystem has no dependencies on other tool subsystems. `Context` uses .NET BCL types (`Console`, `StreamWriter`)
 and the library's `ImageOutputOptions` and related value types; `HelpCommand` uses the HelpCards OTS library and reads
-the tool version from `Program.Version`.
+the tool version from `Program.Version`. `Program`, which is the entry point and not a subsystem of its own, hosts the
+subsystem: it creates the `Context` and hands it to the units that produce the output, which is how the subsystem tests
+drive it.
 
 Error handling flows from `Context.Create` to `Program.Main`: argument parsing errors propagate
 as `ArgumentException`; log-file errors propagate as `InvalidOperationException`. Both are
