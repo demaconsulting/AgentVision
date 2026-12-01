@@ -240,7 +240,8 @@ internal static class Program
         context.WriteLine("");
         context.WriteLine("Quick start (glance, then focus):");
         context.WriteLine($"  {tool} cameras                   List the cameras; <n> below is the number it shows");
-        context.WriteLine($"  {tool} start                     Keep the cameras open, so that every snap is instant");
+        context.WriteLine($"  {tool} start                     Keep the cameras open, so that later snaps are instant");
+        context.WriteLine($"  {tool} open --camera <n>         Optional: the first snap opens a camera (several seconds); open pre-warms it");
         context.WriteLine($"  {tool} snap --camera <n> --output overview.png --max-size 640 --grid");
         context.WriteLine($"  {tool} snap --camera <n> --output detail.png --cell C3:D4");
         context.WriteLine($"  {tool} stop                      Close the cameras and end the daemon");
@@ -258,6 +259,7 @@ internal static class Program
         context.WriteLine("");
         context.WriteLine("Snap options (with no output option, the picture is the whole frame at full resolution):");
         context.WriteLine("  --camera <camera>          The camera: its index, identifier, or name (also open and close)");
+        context.WriteLine("                             A name on several backends picks the first (DirectShow); see help cameras");
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
         context.WriteLine("  --crop <x,y,w,h>           Keep this region, in pixels; quote it: --crop \"x,y,w,h\"");
         context.WriteLine("  --region <x,y,w,h>         Keep this region, as fractions of the frame from 0 to 1; quote it too");
@@ -269,6 +271,7 @@ internal static class Program
         context.WriteLine("Capture options of snap and open (the capture format is decided when a camera is opened):");
         context.WriteLine("  --capture-width <px>       Capture at this width (default: the highest resolution with 15+ fps)");
         context.WriteLine("  --capture-height <px>      Capture at this height");
+        context.WriteLine("                             High (the default, e.g. 4K): full zoom detail, slower overviews; lower: faster");
         context.WriteLine("  --fps <n>, --warmup <ms>   Prefer this frame rate; discard frames after start (default: 1000 ms)");
         context.WriteLine("");
         context.WriteLine("Options:");
@@ -280,6 +283,7 @@ internal static class Program
         context.WriteLine($"More: {tool} help getting-started   the whole workflow, step by step");
         context.WriteLine($"      {tool} help snap-output       regions, cells, scale, grid, and the size you get");
         context.WriteLine($"      {tool} help daemon            sharing a machine: set AGENTVISION_INSTANCE per agent");
+        context.WriteLine($"      {tool} help cameras           which entry a name picks; dark pictures, \"camera off\" placeholders");
         context.WriteLine(HelpCommand.Default.Footer);
     }
 

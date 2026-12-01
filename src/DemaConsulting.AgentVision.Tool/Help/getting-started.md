@@ -75,8 +75,12 @@ that matters. Below, `<n>` is the camera number.
    `<n>`. It is the position in the list, so it can change when cameras
    are attached or removed; the `Id` or the name also select a camera.
 2. **Start the daemon.** Opening a camera takes several seconds, so keep
-   the cameras open with `{{tool}} start`. Every `snap` after that is
-   almost instant. The daemon stays until you `stop` it.
+   the cameras open with `{{tool}} start`. The daemon opens no camera by
+   itself: the **first `snap` of a camera opens it**, which takes several
+   seconds, and every `snap` after that is almost instant. To pay the
+   start-up now instead, run `{{tool}} open --camera <n>` after `start`;
+   it waits until the camera delivers. The daemon stays until you `stop`
+   it.
 3. **Glance.** Save the whole frame, small, with the labeled grid on it:
 
    ```text
@@ -118,6 +122,13 @@ every cell is 480x360 pixels, so `C3:E5`, three by three cells, is
 1440x1080. Add `--max-size <px>` (the longer side) or `--scale <f>` to
 shrink a picture; a picture is never enlarged. See [[snap-output]] for
 regions, cells, the grid size, and the other options.
+
+**Slow overviews?** The default capture is the highest resolution (such as
+4K): full detail for `--cell` zooms, but every snap decodes the full
+frame. Open the camera smaller, such as
+`{{tool}} open --camera <n> --capture-width 1920 --capture-height 1080`,
+for faster overviews and less zoom detail; see [[snap-output]]. A very dark
+picture gets a warning; see [[snap]].
 
 **Sharing a machine.** The daemon is per user, so every agent that runs as
 the same user shares one daemon and its cameras. Agents that share a

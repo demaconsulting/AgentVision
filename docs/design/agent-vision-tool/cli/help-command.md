@@ -32,10 +32,14 @@ the HelpCards build targets. The rules for writing them are in the *Help Cards* 
 `CONTRIBUTING.md`. Each topic puts the most common usage first and the rare or edge cases last. The
 `getting-started` card is self-contained: it holds the basic workflow (list the cameras, start the daemon, glance with
 `--max-size 640 --grid`, focus with `--cell C3:D4`, stop), the one-line snap without a daemon, the sizes that `snap`
-returns, how agents that share a machine set `AGENTVISION_INSTANCE` (bash and PowerShell), and the quoting of comma
-lists, and ends with the installation. The `snap-output` card opens with the size rules: no output option gives the
+returns, how agents that share a machine set `AGENTVISION_INSTANCE` (bash and PowerShell), the cost of the first snap of
+a camera (several seconds, pre-warmed by `open`), and the quoting of comma lists, and ends with the installation. The
+`snap-output` card opens with the size rules: no output option gives the
 whole capture frame, a region without a scale gives full-resolution pixels, and cells follow the full-frame grid
-(8x6 on 3840x2160 is 480x360 per cell, so `C3:E5` is 1440x1080). A card renders to at most 6000 characters, so the
+(8x6 on 3840x2160 is 480x360 per cell, so `C3:E5` is 1440x1080), and it states the trade-off of the high default capture
+resolution (full zoom detail, slower overviews). The `cameras` card also holds the rule for a camera name that several
+backends share (the first, DirectShow, is picked and is the recommended entry on Windows) and the troubleshooting of
+very dark and "camera off" pictures. A card renders to at most 6000 characters, so the
 cards stay short and refer to each other for detail. The tests print these topics and check the statements.
 
 #### Key Methods

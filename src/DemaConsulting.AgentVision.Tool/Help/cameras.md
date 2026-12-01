@@ -76,9 +76,23 @@ time with its own `Backend` and `Id`. The Video for Windows entry
 library of the tool, cannot open; use the DirectShow or Media Foundation
 entry of the camera. Some integrated webcams send real frames for about the
 first second and then a "camera off" placeholder picture when the camera is
-turned off by a privacy switch or setting; see [[daemon]].
+turned off by a privacy switch or setting; see [[snap]].
 Linux reports cameras
 through V4L2, which lists each video device node.
+
+**Which entry does a name pick?** A number is an index and an `Id` names
+exactly one entry. A name that entries of *different* backends share, such as
+`Example Webcam` on both `DirectShow` and `MediaFoundation`, is not an
+error: it selects the first entry in list order (backends are listed
+`DirectShow`, `MediaFoundation`, `V4L2`, then `VideoForWindows`), and opens only
+that entry, without trying the others if it fails. Only several entries of the
+*same* backend with one name are an error, which asks for the index or the
+`Id`. **On Windows, prefer the `DirectShow` entry:** a plain name already picks
+it, so the same name means the same entry in every command and every process,
+and the daemon, which keeps one hot camera per entry, never holds one physical
+camera through two entries. The `MediaFoundation` entry also opens; pick it by
+index or `Id` only when you need a format that it alone lists. Use one way of
+naming a camera for `open`, `snap`, and `close`.
 
 **No camera found.** Check these in order:
 
@@ -91,6 +105,24 @@ through V4L2, which lists each video device node.
    `video` group and sign in again.
 4. A virtual machine or container needs the camera passed
    through to it before the tool can see it.
+
+**Troubleshooting pictures.** A camera that is listed can still deliver a
+picture that shows nothing useful.
+
+- *Very dark picture.* When the mean brightness of the saved picture is below
+  8% of full scale, `snap` saves it, exits 0, and warns on the error channel,
+  for example `Warning: The saved picture is very dark (mean brightness 2% of
+  full scale). Check the lighting, a privacy shutter, or the lens cover, then
+  snap again.` The result line is unchanged, and the warning is the same with
+  and without the daemon. Light the room, open the shutter or lens cover, and
+  raise `--warmup` for a camera that settles slowly. A `--cell` of a dark part
+  of a lit scene can warn too.
+- *"Camera off" placeholder.* A privacy shutter or switch, or the camera
+  privacy setting of the operating system, can make a camera send a placeholder
+  picture (for example a dark blue screen with a crossed camera icon) after the
+  first second. It is not dark, so there is no warning, and the tool does not
+  try to recognize it. Open the shutter, allow the camera in the privacy
+  settings, or use another camera.
 
 The listing follows `--silent` and `--log`; the command that
 [[#log]] prints keeps it in a file. Giving the command twice is

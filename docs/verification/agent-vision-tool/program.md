@@ -64,11 +64,13 @@ contains the `snap` command and the options `--camera`, `--output`, `--crop`, `-
 `Program_Run_Help_ListsSnapAndOptions`.
 
 **Program_Run_Help_QuickStartComesFirstAndFitsOneScreen**: `Program.Run` is called with `["--help"]`; the word
-`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, the overview `snap` with
-`--max-size 640 --grid`, the detail `snap` with `--cell C3:D4`, `stop`, and the `snap` without a daemon follow in that
-order; the text states `full resolution` and `quote it`, names the topics `getting-started`, `snap-output`, and
-`daemon` after the options, ends with the help footer, and has at most 50 lines after the three banner lines. This
-scenario is tested by `Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
+`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, `open --camera <n>`, the
+overview `snap` with `--max-size 640 --grid`, the detail `snap` with `--cell C3:D4`, `stop`, and the `snap` without a
+daemon follow in that order; the text states that the first snap opens a camera in several seconds and that `open`
+pre-warms it, that a name on several backends picks the first (DirectShow), that the default resolution gives full zoom
+detail but slower overviews, `full resolution`, and `quote it`, names the topics `getting-started`, `snap-output`,
+`daemon`, and `cameras` after the options, ends with the help footer, and has at most 50 lines after the three banner
+lines. This scenario is tested by `Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
 
 **Program_Run_NoCommand_DisplaysGuidance**: `Program.Run` is called with an empty argument array;
 the output names the usage text (`agentvision --help`) and the help topics (`agentvision help`),

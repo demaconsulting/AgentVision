@@ -150,6 +150,53 @@ public class HelpCommandTests
     }
 
     /// <summary>
+    ///     Test that the help topics state the first-snap cost and the pre-warm, the resolution trade-off, the rule for a
+    ///     camera name that several backends share and the recommended entry, and the troubleshooting of dark and
+    ///     placeholder pictures.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting()
+    {
+        // Act: print the topics, with the line wrapping of the output removed
+        var gettingStarted = Flatten(PrintCard("getting-started"));
+        var snapOutput = Flatten(PrintCard("snap-output"));
+        var snap = Flatten(PrintCard("snap"));
+        var cameras = Flatten(PrintCard("cameras"));
+        var open = Flatten(PrintCard("open"));
+
+        // Assert: the first snap opens the camera, which takes seconds, and open after start pre-warms it
+        Assert.Contains("first `snap` of a camera opens it", gettingStarted);
+        Assert.Contains("agentvision open --camera <n>", gettingStarted);
+        Assert.Contains("several seconds", gettingStarted);
+        Assert.Contains("the first `snap` of a camera opens it (several seconds)", open);
+
+        // Assert: a high capture resolution gives zoom detail but slower overviews, and a lower one the reverse
+        Assert.Contains("every snap, also a small overview, decodes the **full frame**", snapOutput);
+        Assert.Contains("makes every snap, overviews included, faster, at the cost of zoom detail", snapOutput);
+
+        // Assert: a name that several backends share picks the first, DirectShow is recommended on Windows and why
+        Assert.Contains("picks the first, `DirectShow`, and opens only it", snap);
+        Assert.Contains("not an error", cameras);
+        Assert.Contains("V4L2", cameras);
+        Assert.Contains("the same name means the same entry in every command and every process", cameras);
+        Assert.Contains("one hot camera per entry", cameras);
+
+        // Assert: dark pictures and placeholder pictures are troubleshot in the cameras topic, which snap points to
+        Assert.Contains("Very dark picture", cameras);
+        Assert.Contains("Check the lighting, a privacy shutter, or the lens cover", cameras);
+        Assert.Contains("Camera off\" placeholder", cameras);
+        Assert.Contains("privacy setting of the operating system", cameras);
+        Assert.Contains("for dark pictures", snap);
+    }
+
+    /// <summary>
+    ///     Collapses every run of white space to one space, so that a phrase can be found however the output wraps it.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text on one line.</returns>
+    private static string Flatten(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+
+    /// <summary>
     ///     Test that the shipped catalog passes validation with warnings treated as errors; the
     ///     validation covers the expected topics, the purpose tags, and the command examples.
     /// </summary>

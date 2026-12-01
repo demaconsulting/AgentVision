@@ -130,8 +130,21 @@ Each camera shows:
 Windows can report one physical camera through several backends, so the same camera can appear more than once,
 each time with its own `Backend` and `Id`; the Video for Windows entry named `Default` is not a real device and, being a
 legacy backend that needs a message pump, often cannot be opened (use the DirectShow or Media Foundation entry of the
-camera instead). The
-tool does not merge these entries.
+camera instead). The tool does not merge these entries, and it never fails over from one entry to another.
+
+**Which entry does a name select?** A number is always an index, and an `Id` always selects exactly one entry. A name
+that matches entries of **different backends** (for example `Example Webcam` on both `DirectShow` and
+`MediaFoundation`) is not an error: it selects the first matching entry in the order of the list, which orders the
+backends `DirectShow`, then `MediaFoundation`, then `V4L2`, then `VideoForWindows`. So on Windows a name means the
+`DirectShow` entry, and only that entry is opened; if it cannot be opened, the other entries are not tried. Only several
+entries of the **same backend** with the same name are ambiguous, and that is an error that asks for the index or the
+`Id`. Give the index or the `Id` of another entry to use it.
+
+**Recommended on Windows: the `DirectShow` entry.** A plain name already selects it, so the same name means the same
+entry in every command and every process, and the daemon, which keeps one hot camera per entry, never holds one physical
+camera through two entries because one command used the name and another used the index of the other entry. The
+`MediaFoundation` entry also opens; choose it by its index or `Id` only when you need a format that it alone offers. Use
+the same way of naming a camera for `open`, `snap`, and `close`.
 
 ### No Camera Found
 
@@ -167,14 +180,17 @@ and warm-up time of the camera, which is a second or more; with a daemon (see *R
 for a camera does.
 
 `--camera` takes the index that `agentvision cameras` prints, the `Id`, or the name of the camera. Use the `Id` or the
-name in scripts, because the index can change when cameras are attached or removed. A name that several cameras share
-is an error that asks for the `Id`. `--output` takes the file to write. The extension chooses the format: `.png`,
+name in scripts, because the index can change when cameras are attached or removed. A name that several entries of one
+backend share is an error that asks for the index or the `Id`; a name that entries of different backends share (Windows
+lists one physical camera under the same name for DirectShow and Media Foundation) selects the DirectShow entry, as
+described under *Listing Cameras*. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
 **What size do I get?** With no output option, the picture is the whole capture frame, such as 3840x2160 on a 4K camera.
 `--crop`, `--region`, and `--cell` without `--max-size` or `--scale` return **full-resolution pixels** of that part of
 the frame. Cells follow the full-frame grid: on 3840x2160 with the default 8x6 grid every cell is 480x360 pixels, so
-`C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result.
+`C3:E5` (3x3 cells) is 1440x1080. Add `--max-size` or `--scale` to shrink the result. A very dark picture is saved too,
+with a warning; see *Troubleshooting Pictures*.
 
 **Quote the comma lists.** PowerShell splits an unquoted comma list into separate arguments, so write
 `--crop "100,50,400,300"` and `--region "0.25,0.25,0.5,0.5"` with quotes; the quoted form is right in every shell. A
@@ -261,6 +277,12 @@ default: the highest resolution that the camera offers at 15 frames per second o
 higher frame rate, and then the compressed JPEG format, because it needs the least USB bandwidth. A camera that cannot
 reach 15 frames per second opens in its fastest format. There is no upper limit, so a 4K camera opens at 4K.
 
+- **Speed or detail.** A high-resolution capture (the default, for example 4K) gives full detail for `--cell`,
+  `--region`, and `--crop` zooms, but every snap then decodes the whole frame, which takes noticeably longer for a 4K
+  frame than for a 1080p one (roughly up to a second at 4K, depending on the machine), so each overview is slower too.
+  Opening the camera at a lower capture size, for example `--capture-width 1920 --capture-height 1080`, makes every
+  snap, overviews included, faster, at the cost of the detail that a zoom can show. Choose the size when you open the
+  camera: `agentvision open --camera <n> --capture-width 1920 --capture-height 1080`.
 - **USB bandwidth.** The default is as sharp as the camera can be, and that is a lot of data. Several high-resolution
   cameras on one USB hub may not open together, because the hub cannot carry the data of all of them; the second or
   third camera then fails to open. When a camera cannot be opened and you gave no capture option, the error message ends
@@ -287,8 +309,8 @@ code 1. Typical messages:
   `--capture-height`.
 - The `VideoForWindows` entry of a camera (usually named `Default`) did not open the device within 15 seconds. That
   legacy backend is often unsupported; use the `DirectShow` or `MediaFoundation` entry of the same camera.
-- Every picture is a placeholder image (for example a dark blue screen with a crossed camera icon). Check the
-  camera's privacy shutter/switch and the OS camera privacy settings.
+- Every picture is a placeholder image (for example a dark blue screen with a crossed camera icon). See
+  *Troubleshooting Pictures*.
 - The camera delivers no frame within 5 seconds after the warm-up, or stops while it is used.
 - The output file has an extension that is not supported, or its folder does not exist.
 - The crop does not fit inside the picture that the camera delivers, or a cell is outside the grid (for example `I9`
@@ -298,6 +320,25 @@ code 1. Typical messages:
 
 `--silent` hides the message but the exit code stays 1, and `--log <file>` also writes the message to a file. Run
 `agentvision help snap` for these examples in the built-in help.
+
+### Troubleshooting Pictures
+
+A snap that succeeds saved what the camera delivered, and the camera can deliver a picture that shows nothing useful.
+
+- **The picture is very dark.** When the mean brightness of the saved picture is below 8% of full scale, `snap` still
+  saves it and exits 0, and prints one warning on standard error, for example
+  `Warning: The saved picture is very dark (mean brightness 2% of full scale). Check the lighting, a privacy shutter, or the lens cover, then snap again.`
+  The result line on standard output is unchanged, and the warning is the same with and without the daemon. Check, in
+  this order: the room is lit, a privacy shutter or the lens cover is not closed, and the camera has had time to
+  adjust (raise `--warmup`; for a camera that the daemon keeps open, the first frames after opening are the darkest).
+  The brightness is that of the saved picture before the grid is drawn, so a `--cell` on a dark part of a lit scene can
+  warn although the whole frame does not. `--silent` hides the warning and `--log <file>` keeps it.
+- **The picture is a "camera off" placeholder.** Some cameras (integrated webcams in particular) deliver real frames for
+  about the first second and then a placeholder picture, such as a dark blue screen with a crossed camera icon, when a
+  privacy shutter or switch, or the camera privacy setting of the operating system (on Windows: Settings, Privacy,
+  Camera), has turned the camera off. The placeholder is not dark, so no warning appears; the tool does not try to
+  recognize it. Every picture is then the placeholder, with or without the daemon, because this is the behavior of the
+  device or driver. Open the shutter, turn the camera on, allow desktop apps to use the camera, or use another camera.
 
 ## Running the Daemon
 
@@ -326,11 +367,15 @@ agentvision status
 agentvision stop
 ```
 
-`start` prints `AgentVision daemon started (process 1234).` and exits 0. The daemon has no window, prints nothing, and
-does not keep your console busy: `start` returns also when a program reads its output until the end, and the daemon goes
-on after you close the terminal. `start` is safe to repeat: when a daemon already runs, it only says so and exits 0, and
-two `start` commands at the same time are safe too. It exits 1 with `Error: ...` when the daemon cannot be started,
-ends early, or does not answer within 30 seconds; the message ends with the last lines of the daemon log.
+`start` prints `AgentVision daemon started (process 1234).` and exits 0. Starting the daemon opens no camera: **the
+first `snap` of each camera opens it, which takes several seconds** (the camera starts, and its exposure settles), and
+only the later snaps are nearly instant. To pay that cost at a moment of your choice, right after `start` run
+`agentvision open --camera <n>` (see *Opening and Closing Cameras*), which also waits for the first frame. The daemon
+has no window, prints nothing, and does not keep your console busy: `start` returns also when a program reads its output
+until the end, and the daemon goes on after you close the terminal. `start` is safe to repeat: when a daemon already
+runs, it only says so and exits 0, and two `start` commands at the same time are safe too. It exits 1 with `Error: ...`
+when the daemon cannot be started, ends early, or does not answer within 30 seconds; the message ends with the last
+lines of the daemon log.
 
 `stop` closes all cameras of the daemon and ends it. With no daemon it says
 `The AgentVision daemon is not running.` and exits 0, so it is safe at the end of every script. `status` only looks: it
@@ -450,11 +495,11 @@ The daemon is a local service of your account and is built to refuse everybody e
 
 ### Camera Quirks
 
-- **Integrated webcams can show a "camera off" placeholder.** Some integrated webcams (for example one named
-  "Integrated Webcam") deliver real frames for about the first second of streaming and then a placeholder picture, such
-  as a dark blue screen with a crossed camera icon, when a privacy shutter or switch, or a setting of the operating
-  system, has turned the camera off. Every picture is then the placeholder, with or without the daemon, because this is
-  the behavior of the device or driver. Turn the camera on, or use another camera.
+- **Integrated webcams can show a "camera off" placeholder.** See *Troubleshooting Pictures*: some integrated webcams
+  (for example one named "Integrated Webcam") deliver real frames for about the first second of streaming and then a
+  placeholder picture, such as a dark blue screen with a crossed camera icon, when a privacy shutter or switch, or a
+  setting of the operating system, has turned the camera off. Every picture is then the placeholder, with or without the
+  daemon, because this is the behavior of the device or driver. Turn the camera on, or use another camera.
 - **The `Default` camera (VideoForWindows) cannot be opened.** On Windows the same physical camera can be listed through
   several backends. The `VideoForWindows` entry (usually named `Default`) is a legacy backend that FlashCap cannot open
   without a message pump, so `snap` and `open` fail after about 15 seconds. Use the `DirectShow` or `MediaFoundation`
@@ -586,8 +631,12 @@ image.Save("desk.png");
 `Open` accepts the index of the camera in the list that `CameraEnumerator.Enumerate` returns (the number that the
 `agentvision cameras` command prints for the same list), the identifier of the camera (the
 stable form), or the name of the camera (letter case does not matter). A number is always an index. When Windows
-reports one camera through several backends under one name, the first backend of the list is used, and two cameras of
-one backend that share a name must be told apart by index or identifier.
+reports one camera through several backends under one name (for example `DirectShow` and `MediaFoundation`), a name
+selects the first entry in the order of the list, which is the first backend in the order `DirectShow`,
+`MediaFoundation`, `V4L2`, `VideoForWindows`: it does not fail, and it opens only that entry, without trying the others
+when it cannot be opened. Two cameras of one backend that share a name are ambiguous and must be told apart by index or
+identifier, and so must an entry of another backend. On Windows, the recommended entry is the `DirectShow` one, which a
+name selects by itself, so the same name always means the same entry (see *Listing Cameras* for the reasons).
 
 A `CameraFrame` is immutable and stays valid after the session is disposed. `Sequence` is the frame number, so two
 snapshots with the same number are the same frame, and `ToImage()` decodes it on the thread that calls it, so a service
@@ -725,7 +774,9 @@ Without a request, the library chooses the highest resolution that offers at lea
 reports no rate counts as fast enough), then the highest frame rate, and JPEG when the camera offers it (it needs the
 least USB bandwidth). There is no upper limit on the size, so a 4K camera opens at 4K; when no format reaches 15 frames
 per second, the fastest format wins. The format is decided when the camera is opened, so open several high-resolution
-cameras on one USB hub with a smaller `Width` and `Height` if they fail to open together. The warm-up
+cameras on one USB hub with a smaller `Width` and `Height` if they fail to open together. A high-resolution capture also
+makes every snapshot decode more pixels (see *Cost* in the Imaging namespace), so a smaller `Width` and `Height` make
+overviews faster at the cost of the detail that a later zoom can show. The warm-up
 exists because most webcams deliver dark or unfocused frames for a moment after they start while exposure and white
 balance settle; frames inside the warm-up are never served. Durations must not be negative or longer than one hour.
 
@@ -770,7 +821,12 @@ mistakes of the caller. Every message names the camera or the selector and says 
 - **Every snapshot shows a placeholder image.** If every snapshot shows a placeholder image (for example a dark blue
   screen with a crossed camera icon), check the camera's privacy shutter/switch and the OS camera privacy settings.
   Some laptop cameras deliver real frames only during the first moments and then stream a "camera off" picture; that is
-  the behavior of the device or driver, not of AgentVision.
+  the behavior of the device or driver, not of AgentVision. The picture is not dark, so `MeanBrightness` does not
+  flag it.
+- **The picture is very dark.** `SnapResult.MeanBrightness` (and `DaemonSnapResult.MeanBrightness`, and
+  `RenderedImage.MeanBrightness`) is the mean brightness from 0 to 1; `CameraImage.IsDark(value)` is true below 8% of
+  full scale. A dark room, a closed privacy shutter, or a covered lens is the usual cause. The picture is saved as
+  usual; the tool prints a warning and keeps exit code 0, and a library caller decides for itself.
 - **Frames from a camera do not decode.** Many motion JPEG cameras omit the Huffman tables from their frames; the
   library inserts the standard tables, so those frames decode normally. A frame that is truly damaged raises an
   `InvalidDataException`.
@@ -784,7 +840,9 @@ mistakes of the caller. Every message names the camera or the selector and says 
 
 Display usage information. It starts with a quick start of the common workflow, so that one run of the command is enough
 to take the first pictures: list the cameras, start the daemon, take a small overview picture with the grid, take a
-detail picture of some cells, and stop the daemon (plus the one-line `snap` that needs no daemon). The commands, the
+detail picture of some cells, and stop the daemon (plus the one-line `snap` that needs no daemon). It notes that the
+first `snap` of a camera opens it, which takes several seconds, and that `agentvision open --camera <n>` after `start`
+pre-warms it. The commands, the
 options, and one-line pointers to the help topics follow, in about one screen:
 
 ```bash

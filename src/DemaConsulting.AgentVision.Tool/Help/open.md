@@ -44,9 +44,9 @@ first frame, so the next `snap` of that camera is instant. The command that
 [[#open]] prints opens camera 1. On success it prints
 `Opened camera 1: <name> (1280x720 JPEG 30 fps)` and exits 0.
 
-You do not have to open a camera: the first `snap` of a camera opens it, and
-the camera stays open. Use `open` to pay the start-up time at a moment you
-choose, for example while you set up the scene.
+You do not have to open a camera: the first `snap` of a camera opens it (several
+seconds), and the camera stays open. Use `open` right after `start` to pay the
+start-up time at a moment you choose, for example while you set up the scene.
 
 | Option | Meaning |
 | --- | --- |
@@ -61,7 +61,9 @@ resolution that offers 15 frames per second or more. That can be a lot of data:
 several high-resolution cameras on one USB hub may not open together. If a
 camera fails to open, the error says so; open it with a smaller format, as
 the command that [[#open-format]] prints, for example
-`--capture-width 1280 --capture-height 720`.
+`--capture-width 1280 --capture-height 720`. A smaller format also makes every
+snap faster, at the cost of the detail that a `--cell` or `--region` zoom can
+show; see [[snap-output]].
 
 **Already open.** Opening a camera that is open again is not an error. The
 command says `Already open: ...` and shows the format in use. The capture

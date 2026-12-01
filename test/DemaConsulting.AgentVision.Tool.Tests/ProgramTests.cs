@@ -115,6 +115,7 @@ public class ProgramTests
         {
             $"{HelpCommand.ToolName} cameras",
             $"{HelpCommand.ToolName} start",
+            $"{HelpCommand.ToolName} open --camera <n>",
             $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid",
             $"{HelpCommand.ToolName} snap --camera <n> --output detail.png --cell C3:D4",
             $"{HelpCommand.ToolName} stop",
@@ -127,6 +128,12 @@ public class ProgramTests
             Assert.True(found >= 0, $"The quick start lacks '{step}' in order.");
             position = found + step.Length;
         }
+
+        // Assert: the first-snap cost and its remedy, the cross-backend name rule, and the resolution trade-off are stated
+        Assert.Contains("the first snap opens a camera (several seconds); open pre-warms it", output);
+        Assert.Contains("A name on several backends picks the first (DirectShow)", output);
+        Assert.Contains("full zoom detail, slower overviews", output);
+        Assert.Contains($"{HelpCommand.ToolName} help cameras ", output);
 
         // Assert: the size and the quoting rules are stated, and the pointers to the topics follow the options
         Assert.Contains("full resolution", output);

@@ -79,8 +79,9 @@ internal static class CameraSelector
     ///     case-sensitive identifier match wins. Otherwise the name is compared exactly but ignoring letter case.
     ///     Windows can report one camera through several backends under the same name, so a name that matches
     ///     cameras of different backends picks the first backend in the order of <paramref name="cameras"/>
-    ///     (DirectShow, then Media Foundation, then V4L2, then Video for Windows); only several matches inside
-    ///     that backend are ambiguous.
+    ///     (DirectShow, then Media Foundation, then V4L2, then Video for Windows) and never fails over to another entry;
+    ///     only several matches inside that backend are ambiguous. The recommended entry on Windows is the DirectShow
+    ///     one, which a name selects by itself, so the same name always means the same entry.
     /// </remarks>
     public static CameraInfo SelectCamera(IReadOnlyList<CameraInfo> cameras, string selector)
     {

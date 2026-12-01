@@ -122,6 +122,8 @@ tells you whether a daemon runs and exits 0 either way.
 first second and then a "camera off" placeholder picture, when the camera
 is turned off by a privacy switch or a setting of the operating system.
 Every picture then shows the placeholder, with or without the daemon;
-turn the camera on. On Windows, the `VideoForWindows` entry of a camera
-(usually named `Default`) cannot be opened; use the `DirectShow` or
-`MediaFoundation` entry. See [[cameras]].
+turn the camera on. A very dark picture, from a dark room or a covered lens,
+is saved with a warning; see [[snap]]. On Windows, the `VideoForWindows`
+entry of a camera (usually named `Default`) cannot be opened; use the
+`DirectShow` or `MediaFoundation` entry, and prefer `DirectShow`, which a name
+picks by itself. See [[cameras]].

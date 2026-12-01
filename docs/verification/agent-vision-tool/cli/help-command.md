@@ -47,6 +47,15 @@ quoted `--crop "100,50,400,300"`, so that nothing else must be read. This scenar
 frame (3840x2160), full-resolution pixels, and the cell sizes (480x360 per cell and 1440x1080 for 3x3 cells), and it
 does so before the option table. This scenario is tested by `HelpCommand_TryRun_SnapOutput_StatesSizeSemantics`.
 
+**HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting**: The `getting-started`, `snap-output`, `snap`,
+`cameras`, and `open` topics are printed with their line wrapping removed; they state that the first `snap` of a camera
+opens it in several seconds and that `open --camera <n>` pre-warms it, that a high capture resolution gives zoom detail
+but makes every snap decode the full frame while a lower one is faster at the cost of detail, that a name shared by
+backends picks the first (`DirectShow`) and opens only it, why DirectShow is recommended on Windows, and that a very
+dark picture is saved with the warning that names the lighting, a privacy shutter, and the lens cover, and that a
+"camera off" placeholder comes from a privacy shutter or the privacy setting of the operating system. This scenario is
+tested by `HelpCommand_TryRun_Topics_StateCostTradeOffNameRuleAndTroubleshooting`.
+
 **HelpCommand_TryRun_Daemon_ShowsInstanceSharingForBothShells**: The `daemon` topic is printed; it says that there is
 one daemon per user, shows the PowerShell form (`$env:AGENTVISION_INSTANCE = 'agent1'`) and the bash form
 (`export AGENTVISION_INSTANCE=agent1`), and says that `status` prints the instance name in use. This scenario is tested

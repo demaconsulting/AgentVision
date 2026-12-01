@@ -27,7 +27,12 @@ default size limit: the default is the highest resolution.
   not retried as a name); otherwise an exact, ordinal identifier match wins; otherwise the cameras whose name equals
   the text ignoring letter case are collected, the backend of the first of them is taken (the list is ordered by
   backend, so this is the preferred backend), and more than one match inside that backend is an error that lists the
-  index and identifier of each candidate. No match throws `CameraNotFoundException`.
+  index and identifier of each candidate. A name that matches entries of different backends is therefore not an
+  error: the first entry in list order is selected (on Windows the DirectShow entry, which is also the recommended
+  one, because the same name then always means the same entry in every command and every process, and a program that
+  keeps one hot camera per entry does not hold one physical camera through two entries), and the other entries are
+  never tried. The unit does not remove the duplicate entries; that is left for a later change. No match throws
+  `CameraNotFoundException`.
 
 **SelectFormat**: Chooses the format to open.
 

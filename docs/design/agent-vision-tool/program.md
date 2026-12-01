@@ -57,12 +57,15 @@ true, calls `PrintHelp` and returns; (4) if `context.Validate` is true, calls
 
 **PrintHelp**: Writes the usage text in the order of how often each part is needed, "Huffman" style, in at most 50 lines
 after the banner: the usage synopsis (`agentvision [options] <command>` and `agentvision help [topic]`); the quick start
-of the common workflow (`cameras`, `start`, an overview `snap` with `--max-size 640 --grid`, a detail `snap` with
-`--cell C3:D4`, `stop`, and a one-line `snap` that needs no daemon); the commands table (`cameras`, `snap`, `start`,
-`stop`, `status`, `open`, and `close`); the snap options, led by the statement that no output option gives the whole
-frame at full resolution, with the quoting of `--crop` and `--region` and the full-resolution rule of a region without
-a scale; the capture options; the general options; and three one-line pointers to the topics `getting-started`,
-`snap-output`, and `daemon`. It ends with `HelpCommand.Default.Footer`, the pointer to the help command. The hidden
+of the common workflow (`cameras`, `start`, an optional `open --camera <n>` that says the first snap of a camera opens
+it, which takes several seconds, and that `open` pre-warms it, an overview `snap` with `--max-size 640 --grid`, a detail
+`snap` with `--cell C3:D4`, `stop`, and a one-line `snap` that needs no daemon); the commands table (`cameras`, `snap`,
+`start`, `stop`, `status`, `open`, and `close`); the snap options, led by the statement that no output option gives the
+whole frame at full resolution, with the quoting of `--crop` and `--region`, the rule that a name shared by several
+backends picks the first (DirectShow), and the full-resolution rule of a region without a scale; the capture options,
+with the trade-off of the default high resolution (full zoom detail, slower overviews); the general options; and
+four one-line pointers to the topics `getting-started`, `snap-output`, `daemon`, and `cameras`. It ends with
+`HelpCommand.Default.Footer`, the pointer to the help command. The hidden
 `--daemon` argument is not listed. The detail lives in the help cards, so this text stays about one screen.
 
 - *Parameters*: `Context context` — output target.

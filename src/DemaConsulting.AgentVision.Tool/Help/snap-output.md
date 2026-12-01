@@ -89,6 +89,17 @@ returns:
   the command that [[#full-resolution]] prints saves.
 - `--max-size <px>` or `--scale <f>` shrinks the result; a picture is never enlarged.
 
+**Capture resolution trade-off.** The default capture is the highest
+resolution that offers 15 frames per second, such as 4K. That gives full
+detail for `--cell` and `--region` zooms, but every snap, also a small
+overview, decodes the **full frame**, which takes noticeably longer at 4K
+(roughly up to a second, depending on the machine) than at 1080p. Opening
+the camera at a lower capture size makes every snap, overviews included,
+faster, at the cost of zoom detail: a cell then holds fewer pixels. The
+capture size is decided when the camera is opened, so choose it with
+`{{tool}} open --camera <n> --capture-width 1920 --capture-height 1080`, or
+with the same options on the first snap of a camera (see [[open]]).
+
 **Glance, then focus.** Look at the whole frame first, small and with a
 grid, and then ask for only the part that matters. The command that
 [[#glance]] prints saves the whole frame at most 640 pixels wide, with

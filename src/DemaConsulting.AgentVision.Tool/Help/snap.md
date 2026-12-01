@@ -82,8 +82,10 @@ the tool prints one line, such as
 
 **Camera.** A number is the position in the list that `cameras` prints. The
 number can change when cameras are attached or removed, so a script should use
-the `Id`, which is stable, or the name. A name that several cameras share is an
-error; use the `Id` then.
+the `Id`, which is stable, or the name. A name that several cameras of one
+backend share is an error; use the index or the `Id`. A name that entries of
+different backends share (on Windows, `DirectShow` and `MediaFoundation`) picks
+the first, `DirectShow`, and opens only it; see [[cameras]].
 
 **Output file.** The extension chooses the format: `.png`, `.jpg` or `.jpeg`,
 and `.bmp`. Any other extension is an error that the command that
@@ -98,9 +100,9 @@ and a labeled grid (`--region`, `--cell`, `--max-size`, `--scale`, `--grid`),
 see [[snap-output]].
 
 **Picture size.** With no output option, the picture is the whole capture
-frame, such as 3840x2160 on a 4K camera.
-`--crop`, `--region`, and `--cell` without `--max-size` or `--scale`
-return full-resolution pixels. See [[snap-output]] for the cell sizes.
+frame, such as 3840x2160 on a 4K camera; `--crop`, `--region`, and `--cell`
+without `--max-size` or `--scale` return full-resolution pixels. See
+[[snap-output]] for the cell sizes.
 
 **With the daemon.** When the background daemon runs (see [[daemon]]), `snap`
 asks it for the picture instead of opening the camera, so the picture is
@@ -130,9 +132,7 @@ the camera is closed. This covers a missing or unknown camera
 ([[#missing-camera]] and
 [[#unknown-camera]]), a camera that is in use or
 cannot be opened, a camera that delivers no frame within 5 seconds after the
-warm-up, a missing folder, and a region outside the picture. Some camera
-quirks, such as the `VideoForWindows` entry that cannot be opened and the
-"camera off" placeholder picture, are in [[daemon]]. `--silent` hides the
+warm-up, a missing folder, and a region outside the picture. `--silent` hides the
 message and keeps the exit code, and `--log`
 also writes it to a file. See [[command-line]] for the other options, and
-[[cameras]] for what to check when no camera is listed.
+[[cameras]] for what to check when no camera is listed and for dark pictures.

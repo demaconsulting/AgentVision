@@ -40,7 +40,10 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///         <see cref="CameraFrame.ToImage"/> only when pixels are needed (see the <c>Imaging</c> namespace), and
 ///         dispose the session. The capture settings of <see cref="CameraOpenOptions"/> (the size and frame rate) and
 ///         its warm-up are used when the camera is opened and cannot change on an open session: to capture in another
-///         format, dispose the session and open the camera again.
+///         format, dispose the session and open the camera again. A high capture resolution (the default is the highest
+///         that offers 15 frames per second, for example 4K) keeps full detail for a later zoom, but makes every decode
+///         of a frame slower; a smaller <see cref="CameraOpenOptions.Width"/> and
+///         <see cref="CameraOpenOptions.Height"/> make overviews faster at the cost of zoom detail.
 ///     </para>
 ///     <para>
 ///         <b>Failures to catch.</b> Opening reports <see cref="CameraNotFoundException"/> (no camera matches the
@@ -52,6 +55,25 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///         delivering, for example because it was unplugged; the session cannot recover and must be replaced).
 ///         A session that was disposed throws
 ///         <see cref="ObjectDisposedException"/>. All camera failures derive from <see cref="CameraException"/>.
+///     </para>
+///     <para>
+///         <b>Choosing the camera.</b> A selector is an index in the list that <c>CameraEnumerator.Enumerate</c>
+///         returns, an identifier, or a name. Windows reports one physical camera through several backends under one
+///         name (for example <c>DirectShow</c> and <c>MediaFoundation</c>), and a name that matches entries of
+///         different backends selects the first one in the order of the list (<c>DirectShow</c>,
+///         <c>MediaFoundation</c>, <c>V4L2</c>, <c>VideoForWindows</c>); it neither fails nor tries the other entries
+///         when that one cannot be opened. Only several entries of one backend with one name are rejected. The index
+///         and the identifier select exactly one entry. On Windows prefer the <c>DirectShow</c> entry, which a name
+///         selects by itself, so the same name always means the same entry.
+///     </para>
+///     <para>
+///         <b>Troubleshooting pictures.</b> A camera can deliver valid pictures that show nothing useful. Check the
+///         mean brightness of the result (<c>SnapResult.MeanBrightness</c>, or <c>RenderedImage.MeanBrightness</c> of
+///         the Imaging namespace) with <c>CameraImage.IsDark</c>: a picture below 8% of full scale usually means a dark
+///         room, a closed privacy shutter, or a covered lens. Some integrated webcams send real frames for about the
+///         first second and then a "camera off" placeholder picture when a privacy shutter or the camera privacy setting
+///         of the operating system has turned the camera off; the placeholder is not dark and the library does not try
+///         to recognize it.
 ///     </para>
 ///     <para>
 ///         <b>Thread safety and disposal.</b> A <see cref="CameraSession"/> is thread-safe: any number of threads may
