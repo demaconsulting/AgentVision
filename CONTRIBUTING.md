@@ -174,6 +174,17 @@ dotnet run --project src/DemaConsulting.AgentVision.Tool \
   --configuration Release --framework net10.0 --no-build -- --validate
 ```
 
+#### Hardware Tests
+
+The standard test run (`pwsh ./build.ps1 -All`) needs no camera. To also run the smoke tests against the real cameras
+of your machine, add the opt-in switch. The smoke tests (including the ones that start a real daemon and take pictures
+through it) of the two target frameworks run one after another (they queue on a lock file in the temporary folder),
+because a camera can be open in one program at a time; close other programs that use the cameras first:
+
+```bash
+pwsh ./build.ps1 -All -Hardware
+```
+
 ## Documentation
 
 ### Markdown Guidelines

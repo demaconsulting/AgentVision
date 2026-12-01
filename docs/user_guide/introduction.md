@@ -445,6 +445,10 @@ runs, it only says so and exits 0, and two `start` commands at the same time are
 when the daemon cannot be started, ends early, or does not answer within 30 seconds; the message ends with the last
 lines of the daemon log.
 
+On the development machine used for this documentation, the first `snap` of a camera took about 4 to 5 seconds because
+it opens the camera, and each later `snap` about half a second, of which most is the start-up of the .NET process of
+the command; your numbers depend on the camera and the machine.
+
 `stop` closes all cameras of the daemon and ends it. With no daemon it says
 `The AgentVision daemon is not running.` and exits 0, so it is safe at the end of every script. `status` only looks: it
 opens and changes nothing, and it also exits 0 when no daemon runs; it then adds the line `  Instance:  default` (or the
@@ -456,7 +460,7 @@ age of the newest frame:
 AgentVision daemon is running.
   Instance:  default
   Process:   1234
-  Protocol:  2
+  Protocol:  3
   Started:   2026-01-15 09:30:00 (up 00:12:34)
 Open cameras: 1
 
