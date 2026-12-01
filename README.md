@@ -1,4 +1,4 @@
-# AgentVision
+# ![AgentVision: Low-latency webcam capture for AI agents][hero]
 
 [![GitHub forks][badge-forks]][link-forks]
 [![GitHub stars][badge-stars]][link-stars]
@@ -645,6 +645,7 @@ Copyright (c) DEMA Consulting. Licensed under the MIT License. See [LICENSE][lin
 By contributing to this project, you agree that your contributions will be licensed under the MIT License.
 
 <!-- Badge References -->
+[hero]: https://raw.githubusercontent.com/demaconsulting/AgentVision/main/docs/images/hero.png
 [workflow]: https://raw.githubusercontent.com/demaconsulting/AgentVision/main/docs/images/workflow.png
 [badge-forks]: https://img.shields.io/github/forks/demaconsulting/AgentVision?style=plastic
 [badge-stars]: https://img.shields.io/github/stars/demaconsulting/AgentVision?style=plastic

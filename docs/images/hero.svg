@@ -1,0 +1,323 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="640" viewBox="0 0 1600 640">
+  <!-- The README hero banner. Webcams that agentvision keeps open ("hot"), alone or through a background daemon,
+       flow into the agentvision tool, which comes out with a glance (a downscaled picture with a labeled grid), a
+       focus (one grid cell at full resolution), a composite of all cameras, and the picture files themselves.
+       The scene is a simple drawing of a room, used for the glance and again, zoomed, for the focus.
+       The definitions and the left panel follow the shared DEMA Consulting hero (CanvasNet and BuildMark).
+       This file is docs/images/hero.svg, beside its rendered docs/images/hero.png (matching base names, per the
+       diagram documentation standard); the files it embeds are in docs/images/hero/. -->
+  <defs>
+    <style>
+      .word { font: bold 80px sans-serif; fill: #ffffff; }
+      .eyebrow { font: bold 25px sans-serif; fill: #a5b4fc; }
+      .tag { font: bold 36px sans-serif; fill: #f8fafc; }
+      .body { font: 25px sans-serif; fill: #cbd5e1; }
+      .cmd { font: 25px monospace; fill: #e2e8f0; }
+      .prompt { fill: #5eead4; }
+      .file { fill: #f9a8d4; }
+      .brandText { fill: url(#brand); }
+      .note { font: italic 25px sans-serif; fill: #94a3b8; }
+      .label { font: bold 25px sans-serif; fill: #f1f5f9; text-anchor: middle; }
+      .engine { font: bold 32px monospace; fill: #ffffff; }
+      .api { font: bold 25px sans-serif; fill: #c4b5fd; }
+      .card { fill: url(#glass); stroke: url(#rim); stroke-width: 1.5; filter: url(#shadow); }
+      .panel { fill: #0a1022; stroke: #ffffff; stroke-opacity: 0.06; }
+      .flow { fill: none; stroke-width: 3; stroke-linecap: round; }
+    </style>
+
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b1f"/>
+      <stop offset="0.55" stop-color="#130f3b"/>
+      <stop offset="1" stop-color="#071a2e"/>
+    </linearGradient>
+    <radialGradient id="glowViolet" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7c3aed" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#06b6d4" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPink" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#db2777" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#db2777" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.2" fill="#a5b4fc" fill-opacity="0.16"/>
+    </pattern>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.5" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="engineFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e1b4b"/>
+      <stop offset="1" stop-color="#0b1022"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="blur" x="-30%" y="-150%" width="160%" height="400%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+
+    <marker id="headPink" viewBox="0 0 10 10" refX="2.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0,0 L10,5 L0,10 L2.5,5 z" fill="#f472b6"/>
+    </marker>
+    <marker id="headAmber" viewBox="0 0 10 10" refX="2.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0,0 L10,5 L0,10 L2.5,5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="headCyan" viewBox="0 0 10 10" refX="2.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0,0 L10,5 L0,10 L2.5,5 z" fill="#22d3ee"/>
+    </marker>
+    <marker id="headBlue" viewBox="0 0 10 10" refX="2.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0,0 L10,5 L0,10 L2.5,5 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="headMint" viewBox="0 0 10 10" refX="2.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0,0 L10,5 L0,10 L2.5,5 z" fill="#5eead4"/>
+    </marker>
+
+    <!-- The text and shapes inside the mini illustrations -->
+    <style>
+      .mini { font: bold 22px sans-serif; }
+      .miniMono { font: bold 22px monospace; }
+      .grid { font: bold 16px sans-serif; fill: #94a3b8; text-anchor: middle; }
+    </style>
+
+    <!-- The scene both the glance and the focus show: a room, 228 x 108, in a 4 x 3 grid of 57 x 36 cells.
+         A small device on the table (cell C2) carries a label that is unreadable at a glance and clear zoomed in. -->
+    <g id="scene">
+      <rect width="228" height="108" fill="#263354"/>
+      <rect y="78" width="228" height="30" fill="#1b2540"/>
+      <rect x="12" y="12" width="34" height="26" rx="2" fill="#f472b6"/>
+      <circle cx="24" cy="22" r="5" fill="#ffffff"/>
+      <path d="M12 38 L26 27 L35 34 L46 28 L46 38 Z" fill="#9d174d"/>
+      <rect x="172" y="10" width="44" height="30" fill="#fcd34d"/>
+      <path d="M194 10 V40 M172 25 H216" stroke="#263354" stroke-width="3"/>
+      <rect x="104" y="77" width="6" height="31" fill="#475569"/>
+      <rect x="172" y="77" width="6" height="31" fill="#475569"/>
+      <rect x="96" y="70" width="90" height="7" rx="2" fill="#64748b"/>
+      <rect x="126" y="46" width="34" height="24" rx="3" fill="#e2e8f0"/>
+      <circle cx="132" cy="52" r="2.2" fill="#22c55e"/>
+      <text x="137" y="54.5" style="font: bold 6px sans-serif" fill="#1e293b">READY</text>
+      <rect x="130" y="59" width="26" height="2.5" rx="1.2" fill="#94a3b8"/>
+      <rect x="130" y="64" width="18" height="2.5" rx="1.2" fill="#94a3b8"/>
+      <path d="M14 108 L18 90 L40 90 L44 108 Z" fill="#b45309"/>
+      <circle cx="20" cy="80" r="10" fill="#16a34a"/>
+      <circle cx="32" cy="73" r="12" fill="#22c55e"/>
+      <circle cx="42" cy="82" r="9" fill="#16a34a"/>
+    </g>
+    <clipPath id="focusView"><rect x="12" y="19" width="180" height="114"/></clipPath>
+  </defs>
+
+  <!-- Background: deep gradient, soft glows, and a dot grid -->
+  <rect width="1600" height="640" fill="url(#bg)"/>
+  <ellipse cx="250" cy="170" rx="420" ry="300" fill="url(#glowViolet)"/>
+  <ellipse cx="1070" cy="294" rx="420" ry="220" fill="url(#glowCyan)"/>
+  <ellipse cx="1480" cy="620" rx="380" ry="260" fill="url(#glowPink)"/>
+  <rect width="1600" height="640" fill="url(#dots)"/>
+
+  <!-- Wordmark and tagline -->
+  <image href="hero/dc-logo-dark.svg" x="46" y="54" width="50" height="50"/>
+  <text class="eyebrow" x="100" y="90">DEMA Consulting</text>
+  <text class="word" x="52" y="176">Agent</text>
+  <text class="word brandText" x="283" y="176">Vision</text>
+  <rect x="58" y="200" width="132" height="6" rx="3" fill="url(#brand)"/>
+  <text class="tag" x="56" y="266">Low-latency webcam capture</text>
+  <text class="tag" x="56" y="314" style="fill: #a5b4fc">for AI agents.</text>
+  <text class="body" x="58" y="368">Keeps cameras open ("hot") so</text>
+  <text class="body" x="58" y="402">frames are cropped, scaled, and</text>
+  <text class="body" x="58" y="436">saved with almost no delay.</text>
+  <rect x="56" y="468" width="480" height="54" rx="12" fill="#0a1022" fill-opacity="0.8" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text class="cmd prompt" x="78" y="503">$</text>
+  <text class="cmd" x="108" y="503">agentvision snap</text>
+  <text class="cmd file" x="364" y="503">--camera 0</text>
+  <text class="note" x="58" y="568">.NET tool and library &#183; on NuGet</text>
+
+  <!-- Input cards -->
+  <g>
+    <!-- Input one: webcam 0 -->
+    <rect class="card" x="580" y="40" width="236" height="160" rx="16"/>
+    <rect x="642" y="40" width="112" height="3" rx="1.5" fill="#fbbf24"/>
+    <rect class="panel" x="588" y="48" width="220" height="112" rx="10"/>
+    <g transform="translate(588 48)">
+      <rect x="44" y="74" width="16" height="14" fill="#94a3b8"/>
+      <rect x="28" y="88" width="48" height="8" rx="4" fill="#cbd5e1"/>
+      <circle cx="52" cy="44" r="32" fill="#1e293b" stroke="#cbd5e1" stroke-width="3"/>
+      <circle cx="52" cy="44" r="20" fill="#0f172a" stroke="#fbbf24" stroke-width="3"/>
+      <circle cx="52" cy="44" r="9" fill="#fbbf24" fill-opacity="0.4"/>
+      <circle cx="46" cy="38" r="3" fill="#ffffff"/>
+      <rect x="104" y="18" width="92" height="32" rx="7" fill="#fbbf24" fill-opacity="0.16" stroke="#fbbf24" stroke-width="1.5"/>
+      <circle cx="120" cy="34" r="5" fill="#fbbf24"/>
+      <text class="mini" x="160" y="42" fill="#fde68a" text-anchor="middle">hot</text>
+      <text class="miniMono" x="104" y="80" fill="#cbd5e1">ready</text>
+    </g>
+    <text class="label" x="698" y="190">Webcam 0</text>
+
+    <!-- Input two: webcam 1 -->
+    <rect class="card" x="828" y="40" width="236" height="160" rx="16"/>
+    <rect x="890" y="40" width="112" height="3" rx="1.5" fill="#22d3ee"/>
+    <rect class="panel" x="836" y="48" width="220" height="112" rx="10"/>
+    <g transform="translate(836 48)">
+      <rect x="44" y="74" width="16" height="14" fill="#94a3b8"/>
+      <rect x="28" y="88" width="48" height="8" rx="4" fill="#cbd5e1"/>
+      <circle cx="52" cy="44" r="32" fill="#1e293b" stroke="#cbd5e1" stroke-width="3"/>
+      <circle cx="52" cy="44" r="20" fill="#0f172a" stroke="#22d3ee" stroke-width="3"/>
+      <circle cx="52" cy="44" r="9" fill="#22d3ee" fill-opacity="0.4"/>
+      <circle cx="46" cy="38" r="3" fill="#ffffff"/>
+      <rect x="104" y="18" width="92" height="32" rx="7" fill="#22d3ee" fill-opacity="0.16" stroke="#22d3ee" stroke-width="1.5"/>
+      <circle cx="120" cy="34" r="5" fill="#22d3ee"/>
+      <text class="mini" x="160" y="42" fill="#a5f3fc" text-anchor="middle">hot</text>
+      <text class="miniMono" x="104" y="80" fill="#cbd5e1">ready</text>
+    </g>
+    <text class="label" x="946" y="190">Webcam 1</text>
+
+    <!-- Input three: webcam 2 -->
+    <rect class="card" x="1076" y="40" width="236" height="160" rx="16"/>
+    <rect x="1138" y="40" width="112" height="3" rx="1.5" fill="#f472b6"/>
+    <rect class="panel" x="1084" y="48" width="220" height="112" rx="10"/>
+    <g transform="translate(1084 48)">
+      <rect x="44" y="74" width="16" height="14" fill="#94a3b8"/>
+      <rect x="28" y="88" width="48" height="8" rx="4" fill="#cbd5e1"/>
+      <circle cx="52" cy="44" r="32" fill="#1e293b" stroke="#cbd5e1" stroke-width="3"/>
+      <circle cx="52" cy="44" r="20" fill="#0f172a" stroke="#f472b6" stroke-width="3"/>
+      <circle cx="52" cy="44" r="9" fill="#f472b6" fill-opacity="0.4"/>
+      <circle cx="46" cy="38" r="3" fill="#ffffff"/>
+      <rect x="104" y="18" width="92" height="32" rx="7" fill="#f472b6" fill-opacity="0.16" stroke="#f472b6" stroke-width="1.5"/>
+      <circle cx="120" cy="34" r="5" fill="#f472b6"/>
+      <text class="mini" x="160" y="42" fill="#fbcfe8" text-anchor="middle">hot</text>
+      <text class="miniMono" x="104" y="80" fill="#cbd5e1">ready</text>
+    </g>
+    <text class="label" x="1194" y="190">Webcam 2</text>
+
+    <!-- Input four: the background daemon that keeps the cameras open -->
+    <rect class="card" x="1324" y="40" width="236" height="160" rx="16"/>
+    <rect x="1386" y="40" width="112" height="3" rx="1.5" fill="#60a5fa"/>
+    <rect class="panel" x="1332" y="48" width="220" height="112" rx="10"/>
+    <g transform="translate(1332 48)">
+      <text class="miniMono" x="22" y="34" fill="#bfdbfe">daemon:</text>
+      <text class="miniMono" x="36" y="66" fill="#e2e8f0">- 3 cams hot</text>
+      <text class="miniMono" x="36" y="96" fill="#e2e8f0">- no warm-up</text>
+    </g>
+    <text class="label" x="1442" y="190">Daemon</text>
+  </g>
+
+  <!-- Flows into the engine -->
+  <g class="flow">
+    <path d="M698,206 C698,236 950,226 950,253" stroke="#fbbf24" marker-end="url(#headAmber)"/>
+    <path d="M946,206 C946,236 1030,226 1030,253" stroke="#22d3ee" marker-end="url(#headCyan)"/>
+    <path d="M1194,206 C1194,236 1110,226 1110,253" stroke="#f472b6" marker-end="url(#headPink)"/>
+    <path d="M1442,206 C1442,236 1190,226 1190,253" stroke="#60a5fa" marker-end="url(#headBlue)"/>
+  </g>
+  <g stroke="#0a1022" stroke-width="2">
+    <circle cx="698" cy="206" r="5" fill="#fbbf24"/>
+    <circle cx="946" cy="206" r="5" fill="#22d3ee"/>
+    <circle cx="1194" cy="206" r="5" fill="#f472b6"/>
+    <circle cx="1442" cy="206" r="5" fill="#60a5fa"/>
+  </g>
+  <!-- The engine -->
+  <rect x="830" y="262" width="480" height="64" rx="32" fill="url(#brand)" opacity="0.55" filter="url(#blur)"/>
+  <rect x="830" y="262" width="480" height="64" rx="32" fill="url(#engineFill)" stroke="url(#brand)" stroke-width="2.5"/>
+  <rect x="854" y="276" width="36" height="36" rx="9" fill="url(#brand)"/>
+  <circle cx="872" cy="294" r="11" fill="#ffffff"/>
+  <circle cx="872" cy="294" r="6" fill="#7c3aed"/>
+  <circle cx="869.5" cy="291.5" r="2" fill="#ffffff"/>
+  <text class="engine" x="906" y="305">agentvision</text>
+  <line x1="1136" y1="278" x2="1136" y2="310" stroke="#ffffff" stroke-opacity="0.25" stroke-width="1.5"/>
+  <text class="api" x="1156" y="303">.NET tool</text>
+
+  <!-- Flows out of the engine -->
+  <g class="flow" stroke="#5eead4">
+    <path d="M980,330 C980,356 728,356 728,381" marker-end="url(#headMint)"/>
+    <path d="M1040,330 C1040,356 999,356 999,381" marker-end="url(#headMint)"/>
+    <path d="M1100,330 C1100,356 1232,356 1232,381" marker-end="url(#headMint)"/>
+    <path d="M1160,330 C1160,356 1457,356 1457,381" marker-end="url(#headMint)"/>
+  </g>
+  <g fill="#5eead4" stroke="#0a1022" stroke-width="2">
+    <circle cx="980" cy="330" r="5"/>
+    <circle cx="1040" cy="330" r="5"/>
+    <circle cx="1100" cy="330" r="5"/>
+    <circle cx="1160" cy="330" r="5"/>
+  </g>
+
+  <!-- Output tiles -->
+  <g>
+    <!-- Output one: the glance, a downscaled picture with a labeled grid and one cell picked out -->
+    <rect class="card" x="580" y="390" width="296" height="210" rx="16"/>
+    <rect class="panel" x="588" y="398" width="280" height="152" rx="10"/>
+    <g transform="translate(588 398)">
+      <text class="grid" x="58.5" y="21">A</text>
+      <text class="grid" x="115.5" y="21">B</text>
+      <text class="grid" x="172.5" y="21">C</text>
+      <text class="grid" x="229.5" y="21">D</text>
+      <text class="grid" x="14" y="50">1</text>
+      <text class="grid" x="14" y="86">2</text>
+      <text class="grid" x="14" y="122">3</text>
+      <g transform="translate(30 26)">
+        <use href="#scene"/>
+        <path d="M57 0 V108 M114 0 V108 M171 0 V108 M0 36 H228 M0 72 H228" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1.2"/>
+        <rect x="114" y="36" width="57" height="36" fill="#fbbf24" fill-opacity="0.22" stroke="#fbbf24" stroke-width="2.5"/>
+        <rect width="228" height="108" fill="none" stroke="#cbd5e1" stroke-opacity="0.6" stroke-width="1.5"/>
+      </g>
+    </g>
+    <text class="label" x="728" y="585">Glance</text>
+
+    <!-- Output two: the focus, that one cell at full resolution -->
+    <rect class="card" x="889" y="390" width="220" height="210" rx="16"/>
+    <rect class="panel" x="897" y="398" width="204" height="152" rx="10"/>
+    <g transform="translate(897 398)">
+      <g clip-path="url(#focusView)">
+        <g transform="translate(12 19) scale(3.1579) translate(-114 -36)">
+          <use href="#scene"/>
+        </g>
+      </g>
+      <rect x="12" y="19" width="180" height="114" fill="none" stroke="#fbbf24" stroke-width="2.5"/>
+      <rect x="20" y="27" width="40" height="24" rx="12" fill="#0a1022" stroke="#fbbf24" stroke-width="1.5"/>
+      <text class="mini" x="40" y="45" fill="#fde68a" text-anchor="middle" style="font-size: 18px">C2</text>
+    </g>
+    <text class="label" x="999" y="585">Focus</text>
+
+    <!-- Output three: the composite of all cameras -->
+    <rect class="card" x="1122" y="390" width="220" height="210" rx="16"/>
+    <rect class="panel" x="1130" y="398" width="204" height="152" rx="10"/>
+    <g transform="translate(1130 398)">
+      <rect x="12" y="24" width="56" height="100" rx="6" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+      <circle cx="40" cy="62" r="14" fill="#0f172a" stroke="#fbbf24" stroke-width="3"/>
+      <circle cx="40" cy="62" r="5" fill="#fbbf24" fill-opacity="0.5"/>
+      <text class="miniMono" x="40" y="108" fill="#fde68a" text-anchor="middle">0</text>
+      <rect x="74" y="24" width="56" height="100" rx="6" fill="#1e293b" stroke="#22d3ee" stroke-width="2"/>
+      <circle cx="102" cy="62" r="14" fill="#0f172a" stroke="#22d3ee" stroke-width="3"/>
+      <circle cx="102" cy="62" r="5" fill="#22d3ee" fill-opacity="0.5"/>
+      <text class="miniMono" x="102" y="108" fill="#a5f3fc" text-anchor="middle">1</text>
+      <rect x="136" y="24" width="56" height="100" rx="6" fill="#1e293b" stroke="#f472b6" stroke-width="2"/>
+      <circle cx="164" cy="62" r="14" fill="#0f172a" stroke="#f472b6" stroke-width="3"/>
+      <circle cx="164" cy="62" r="5" fill="#f472b6" fill-opacity="0.5"/>
+      <text class="miniMono" x="164" y="108" fill="#fbcfe8" text-anchor="middle">2</text>
+    </g>
+    <text class="label" x="1232" y="585">All cameras</text>
+
+    <!-- Output four: the picture files -->
+    <rect class="card" x="1355" y="390" width="205" height="210" rx="16"/>
+    <rect class="panel" x="1363" y="398" width="189" height="152" rx="10"/>
+    <g transform="translate(1363 398)">
+      <rect x="14" y="30" width="70" height="92" rx="8" fill="#e2e8f0"/>
+      <circle cx="32" cy="52" r="7" fill="#f59e0b"/>
+      <path d="M14 114 V100 L36 76 L52 92 L64 80 L84 100 V114 Q84 122 76 122 H22 Q14 122 14 114 Z" fill="#6366f1"/>
+      <rect x="98" y="16" width="80" height="28" rx="14" fill="#60a5fa" fill-opacity="0.16" stroke="#60a5fa" stroke-width="1.5"/>
+      <text class="mini" x="138" y="37" fill="#bfdbfe" text-anchor="middle">PNG</text>
+      <rect x="98" y="62" width="80" height="28" rx="14" fill="#a78bfa" fill-opacity="0.16" stroke="#a78bfa" stroke-width="1.5"/>
+      <text class="mini" x="138" y="83" fill="#ddd6fe" text-anchor="middle">JPEG</text>
+      <rect x="98" y="108" width="80" height="28" rx="14" fill="#22d3ee" fill-opacity="0.16" stroke="#22d3ee" stroke-width="1.5"/>
+      <text class="mini" x="138" y="129" fill="#a5f3fc" text-anchor="middle">BMP</text>
+    </g>
+    <text class="label" x="1457" y="585">Picture files</text>
+  </g>
+</svg>
