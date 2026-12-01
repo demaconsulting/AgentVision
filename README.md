@@ -30,9 +30,11 @@ pictures][workflow]
 
 AgentVision provides:
 
-- 📷 **Camera Listing**: Lists each physical camera once, with its formats, and opens it through the best backend
-- 🔥 **Hot Cameras**: A background daemon keeps cameras open, so every picture is a read of the newest frame
-- 🔍 **Glance, Then Focus**: Takes a small overview with a labeled grid, then crops cells or regions at full resolution
+- 📷 **Camera Listing**: Lists each physical camera once, with its formats; opening a camera then picks the best backend
+- 🔥 **Hot Cameras**: A background daemon keeps opened cameras hot, so after the first snap each picture is a read of
+  the newest frame
+- 🔍 **Glance, Then Focus**: Takes a small overview with a labeled grid, then crops cells or regions that keep full
+  resolution unless you scale them
 - 🖼️ **Several Pictures per Frame**: Saves an overview and details from one frame in a single command
 - 🧩 **All Cameras in One Picture**: Composes every camera into one labeled picture
 - 🌑 **Dark-Picture Warning**: Flags pictures that are too dark, for example behind a closed privacy shutter
@@ -68,10 +70,12 @@ dotnet add package DemaConsulting.AgentVision.Core
 agentvision help
 agentvision cameras
 
-# Keep the cameras open in a background daemon, so that every picture is fast
+# Start the background daemon that keeps opened cameras hot, then pre-warm camera <n> (otherwise its first snap opens it)
 agentvision start
+agentvision open --camera <n>
 
-# Glance at the whole frame, small and with a labeled grid, then focus on cells C3 to D4, both from one frame
+# Glance at the whole frame, small and with a labeled grid, then focus on cells C3 to D4 (a crop keeps full
+# resolution unless scaled; here it is scaled down to 800), both from one frame
 agentvision snap --camera <n> --output glance.png --max-size 640 --grid --output focus.png --cell C3:D4 --max-size 800
 
 # Close the cameras and end the daemon
