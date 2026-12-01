@@ -121,6 +121,17 @@ arguments; the combined output contains the tool name, the copyright notice, and
 that no command was given, and the exit code is 0. This scenario is tested by
 `AgentVisionTool_NoArguments_Invoked_DisplaysBanner`.
 
+**AgentVisionTool_Banner_CommandsPrintNoBanner**: The `cameras` command, and the `status` command under a unique
+`AGENTVISION_INSTANCE` that nobody serves, are each run as a process; the tool exits with code 0, prints an answer, and
+neither standard output nor standard error contains `AgentVision Tool version` or `Copyright`. The scenario gives the
+same result on machines with and without cameras. This scenario is tested by
+`AgentVisionTool_Banner_CommandsPrintNoBanner`.
+
+**AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner**: The tool is run as a process with `--help`, with
+`--validate`, and with no arguments; each run exits with code 0, starts its output with
+`AgentVision Tool version`, and contains the copyright line. This scenario is tested by
+`AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner`.
+
 **AgentVisionTool_Cameras_CamerasCommand_ExitsSuccessfully**: The `cameras` command is passed
 as the sole argument; the combined output contains either `No cameras found.` or
 `Cameras found:`, and the tool exits with code 0. The scenario passes on a machine with cameras

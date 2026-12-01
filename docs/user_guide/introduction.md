@@ -78,11 +78,17 @@ dotnet add package DemaConsulting.AgentVision.Core
 
 ## Display Version
 
-Display the tool version:
+Display the tool version. The output is the version string alone, with no banner, so a script can read it:
 
 ```bash
 agentvision --version
 ```
+
+## Banner
+
+The tool prints its banner (the tool name, version, and copyright line) only where a person looks for orientation:
+for `--help`, for `--validate`, and for a run without arguments. The version query and every command (`cameras`,
+`snap`, `start`, `stop`, `status`, `open`, and `close`) print no banner, so their output is only what you asked for.
 
 ## Default Behavior
 

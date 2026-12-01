@@ -73,6 +73,24 @@ sections:
             tests:
               - Program_Run_WithHelpFlag_DisplaysUsageInformation
 
+          - id: AgentVisionTool-Program-Banner
+            title: >-
+              The Program class shall print the banner (the tool name and version, and the copyright line) only for
+              `--help`, `--validate`, and a run without an action flag or command, and shall print no banner for the
+              version query or for any command.
+            justification: |
+              The commands are read by scripts and AI agents, so their output must be only the answer that was asked
+              for; a banner above every answer is noise that costs a reader time and context. The banner identifies
+              the tool where a person looks for orientation: the usage text, the self-validation report, and the
+              guidance for a run that asked for nothing. The version query already prints the bare version string,
+              which scripts rely on.
+            tests:
+              - Program_Run_CamerasCommand_PrintsNoBanner
+              - Program_Run_SnapCommand_PrintsNoBanner
+              - Program_Run_DaemonControlCommands_PrintNoBanner
+              - Program_Run_HelpValidateNoArguments_PrintBanner
+              - Program_Run_WithVersionFlag_DisplaysVersionOnly
+
           - id: AgentVisionTool-Program-Cameras
             title: The Program class shall run the cameras command when the `cameras` command is given.
             justification: |

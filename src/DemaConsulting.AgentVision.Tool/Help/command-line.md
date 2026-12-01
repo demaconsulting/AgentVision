@@ -99,10 +99,11 @@ on when you run `snap`; the daemon keeps cameras on until you `stop` it.
 does not change the exit code. `--silent` hides it and `--log` keeps it.
 
 **Order.** `--version`, when all arguments are valid, prints only the
-version and skips everything else. Without it, the tool prints a banner,
-then handles the first of `--help`, `--validate`, the `cameras`
-command, the `snap` command, the daemon commands, or its default behavior,
-which is one line that points to the usage text and the help topics. The command that
+version and skips everything else. Without it, the tool handles the first
+of `--help`, `--validate`, the `cameras` command, the `snap` command, the
+daemon commands, or its default behavior (one line that points to the usage
+text and the help topics). Only `--help`, `--validate`, and the default
+behavior print a banner first; `--version` and the commands print none. The command that
 [[#silent-log]] prints writes the version to the log file only.
 
 **Errors.** An unknown argument, an option without its value or with an

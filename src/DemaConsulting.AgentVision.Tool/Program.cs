@@ -121,7 +121,9 @@ internal static class Program
     ///     Dispatch is priority-ordered: the hidden daemon host argument first (it prints no banner), then the version
     ///     check, then help, then self-validation, then the <c>cameras</c> command, then the <c>snap</c> command, then
     ///     the daemon commands (<c>start</c>, <c>stop</c>, <c>status</c>, <c>open</c>, and <c>close</c>), then the
-    ///     default tool behavior. Only the highest-priority matching action is executed per invocation.
+    ///     default tool behavior. Only the highest-priority matching action is executed per invocation. The banner is
+    ///     printed only for help, self-validation, and the default behavior; the version query and every command
+    ///     print no banner, so that their output is only what was asked for.
     /// </remarks>
     public static void Run(Context context) => Run(context, null);
 
@@ -153,19 +155,18 @@ internal static class Program
             return;
         }
 
-        // Print application banner
-        PrintBanner(context);
-
-        // Priority 2: Help
+        // Priority 2: Help; the banner introduces the usage text
         if (context.Help)
         {
+            PrintBanner(context);
             PrintHelp(context);
             return;
         }
 
-        // Priority 3: Self-Validation
+        // Priority 3: Self-Validation; the banner heads the validation report
         if (context.Validate)
         {
+            PrintBanner(context);
             Validation.Run(context, cameraSource);
             return;
         }
@@ -322,6 +323,7 @@ internal static class Program
     /// </remarks>
     private static void RunToolLogic(Context context)
     {
+        PrintBanner(context);
         context.WriteLine($"No command given. Run '{HelpCommand.ToolName} --help' for usage or '{HelpCommand.ToolName} help' for help topics.");
     }
 }

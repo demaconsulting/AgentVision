@@ -131,7 +131,7 @@ agentvision snap --camera 1 --output second.png
 agentvision status
 agentvision stop
 
-# Display version
+# Display version (the version only; the commands print no banner, only --help, --validate, and no arguments do)
 agentvision --version
 
 # Display help

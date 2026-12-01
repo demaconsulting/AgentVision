@@ -53,12 +53,34 @@ command was given, and exit code is 0. This scenario is tested by
 
 **Program_Run_CamerasCommand_ListsCamerasOfSource** and **Program_Run_CamerasCommandWithoutCameras_ReportsNone**:
 `Program.Run` is called with a context from `["cameras"]` and a fake camera source with one camera, and with a fake
-source without cameras; the output contains the banner and either `Cameras found: 1` with `Camera 0: Desk Camera` or
+source without cameras; the output contains either `Cameras found: 1` with `Camera 0: Desk Camera` or
 `No cameras found.`, and exit code is 0. Each scenario is tested by the test of the same name.
+
+**Program_Run_CamerasCommand_PrintsNoBanner**: `Program.Run` is called with `["cameras"]` and a fake source with one
+camera, and with a fake source without cameras; neither output contains the banner or "Copyright", and each starts with
+the answer (`Cameras found: 1` or `No cameras found.`). This scenario is tested by
+`Program_Run_CamerasCommand_PrintsNoBanner`.
+
+**Program_Run_SnapCommand_PrintsNoBanner**: `Program.Run` is called with a fake source with one camera and
+`["snap", "--camera", "99", "--output", "<tmp>.png"]`, under a unique daemon instance; neither channel contains the
+banner or "Copyright", the standard error starts with `Error:`, exit code is 1, and no file exists. This scenario is
+tested by `Program_Run_SnapCommand_PrintsNoBanner`.
+
+**Program_Run_DaemonControlCommands_PrintNoBanner**: `Program.Run` is called with `["status"]`, `["stop"]`,
+`["open", "--camera", "0"]`, and `["close", "--all"]`, each under a unique daemon instance that nobody serves; no
+output of either channel contains the banner or "Copyright". The `start` command is not run here, because it would
+start a daemon process; its output carries no banner for the same reason (the dispatch has no banner call), and the
+process scenarios of the *AgentVisionTool* verification design cover the built tool. This scenario is tested by
+`Program_Run_DaemonControlCommands_PrintNoBanner`.
+
+**Program_Run_HelpValidateNoArguments_PrintBanner**: `Program.Run` is called with `["--help"]`, with `["--validate"]`
+over a fake source without cameras, and with no arguments; each output starts with the line
+`AgentVision Tool version <version>` followed by the copyright line, contains the banner exactly once, and exit code is
+0. This scenario is tested by `Program_Run_HelpValidateNoArguments_PrintBanner`.
 
 **Program_Run_SnapCommand_RunsSnap**: `Program.Run` is called with a fake camera source with one camera and a context
 from `["snap", "--camera", "99", "--output", "<tmp>.png"]`, under a unique daemon instance; the standard output
-contains the banner, the standard error contains `Error: Camera '99' was not found`, exit code is 1, no file exists, and
+contains no banner, the standard error contains `Error: Camera '99' was not found`, exit code is 1, no file exists, and
 the fake source opened no device. This scenario is tested by `Program_Run_SnapCommand_RunsSnap`.
 
 **Program_Run_Help_StatesThatOutputIsRequired**: `Program.Run` is called with `["--help"]`; the snap options heading

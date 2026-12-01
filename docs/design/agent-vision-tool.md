@@ -124,9 +124,10 @@ temporary file paths.
 
 - *Type*: Standard I/O.
 - *Role*: Provider.
-- *Contract*: Writes version, banner, help text, the camera list, the saved-picture line, validation summary, or the
-  default guidance message depending on the flags and command provided. Suppressed when `--silent` is active; the log
-  file still receives all output.
+- *Contract*: Writes version, help text with its banner, the camera list, the saved-picture line, validation summary
+  with its banner, or the default guidance message with its banner depending on the flags and command provided; the
+  banner is printed only for `--help`, `--validate`, and the default guidance. Suppressed when `--silent` is active;
+  the log file still receives all output.
 - *Constraints*: Human-readable text; no machine-parseable format contract.
 
 **Standard Error**: Error message output written to `Console.Error`.
@@ -197,16 +198,15 @@ N/A - not a safety-classified software item.
    this point is caught, written to stderr, and causes exit code 1.
 4. `Program.Run(context)` inspects the parsed flags and dispatches to one handler:
    - hidden `--daemon` argument → `DaemonHostCommand.Run(context)`, which runs until the daemon is stopped; no banner.
-   - `--version` flag → `context.WriteLine(Version)`, then return.
-   - Otherwise, `PrintBanner` is called first; then:
-     - `--help` flag → `PrintHelp(context)`, which ends with the pointer to the help command,
-       then return.
-     - `--validate` flag → `Validation.Run(context)`.
-     - `cameras` command → `CamerasCommand.Run(context)`.
-     - `snap` command → `SnapCommand.Run(context)`.
-     - `start` command → `StartCommand.Run(context)`; `stop`, `status`, `open`, or `close` command → the matching
-       method of `DaemonControlCommands`.
-     - None → `RunToolLogic(context)`, which writes one line of guidance.
+   - `--version` flag → `context.WriteLine(Version)`, then return; no banner.
+   - `--help` flag → `PrintBanner(context)`, then `PrintHelp(context)`, which ends with the pointer to the help
+     command, then return.
+   - `--validate` flag → `PrintBanner(context)`, then `Validation.Run(context)`.
+   - `cameras` command → `CamerasCommand.Run(context)`; no banner.
+   - `snap` command → `SnapCommand.Run(context)`; no banner.
+   - `start` command → `StartCommand.Run(context)`; `stop`, `status`, `open`, or `close` command → the matching
+     method of `DaemonControlCommands`; no banner.
+   - None → `RunToolLogic(context)`, which prints the banner and writes one line of guidance.
 5. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise).
 
 ## Design Constraints

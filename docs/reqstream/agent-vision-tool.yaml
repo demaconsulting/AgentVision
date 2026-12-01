@@ -351,6 +351,22 @@ sections:
         tests:
           - AgentVisionTool_NoArguments_Invoked_DisplaysBanner
 
+      - id: AgentVisionTool-System-Banner
+        title: >-
+          The tool shall print its banner only for `--help`, `--validate`, and a run without an action flag or command,
+          and shall print no banner for the version query or for any command.
+        tags: [system]
+        justification: |
+          Scripts and AI agents read the output of the commands, so it must be only what was asked for. The banner
+          stays where a person looks for orientation: the usage text, the self-validation report, and the guidance
+          of a run that asked for nothing. Only a real process shows that no banner reaches either output channel of
+          the built tool.
+        children:
+          - AgentVisionTool-Program-Banner
+        tests:
+          - AgentVisionTool_Banner_CommandsPrintNoBanner
+          - AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner
+
       - id: AgentVisionTool-System-ResultAlias
         title: The tool shall accept `--result` as a legacy alias for `--results`.
         tags: [system]

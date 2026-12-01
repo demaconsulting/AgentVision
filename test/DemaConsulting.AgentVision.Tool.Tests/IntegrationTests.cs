@@ -155,6 +155,48 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the commands print no banner, so that their output is only what was asked for.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Banner_CommandsPrintNoBanner()
+    {
+        // Arrange: a daemon instance of its own, so that status never reaches a daemon of the machine
+        var environment = new Dictionary<string, string>
+        {
+            [DaemonEndpoint.InstanceVariableName] = "t" + Guid.NewGuid().ToString("N")[..8]
+        };
+
+        // Act and Assert: the cameras and status commands print the banner on neither channel
+        foreach (var command in new[] { "cameras", "status" })
+        {
+            var exitCode = Runner.RunWithChannels(
+                out var stdout, out var stderr, null, environment, "dotnet", _dllPath, command);
+
+            Assert.Equal(0, exitCode);
+            Assert.False(string.IsNullOrWhiteSpace(stdout), $"The {command} command printed nothing.");
+            Assert.DoesNotContain("AgentVision Tool version", stdout + stderr);
+            Assert.DoesNotContain("Copyright", stdout + stderr);
+        }
+    }
+
+    /// <summary>
+    ///     Test that help, validation, and a run without arguments print the banner first.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Banner_HelpValidateAndNoArguments_PrintBanner()
+    {
+        // Act and Assert: each of the three runs starts its output with the banner
+        foreach (var arguments in new[] { new[] { "--help" }, ["--validate"], Array.Empty<string>() })
+        {
+            var exitCode = Runner.Run(out var output, "dotnet", [_dllPath, .. arguments]);
+
+            Assert.Equal(0, exitCode);
+            Assert.StartsWith("AgentVision Tool version", output.TrimStart());
+            Assert.Contains("Copyright (c) DEMA Consulting", output);
+        }
+    }
+
+    /// <summary>
     ///     Test that the cameras command lists the cameras or reports that there are none, and succeeds.
     /// </summary>
     [Fact]
