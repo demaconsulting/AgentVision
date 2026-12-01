@@ -284,7 +284,7 @@ public sealed class CameraImage : IDisposable
     }
 
     /// <summary>
-    ///     Measures how bright the picture is, as the mean luma of a grid of sample pixels.
+    ///     Measures how bright the picture is, as the mean luminance of a grid of sample pixels.
     /// </summary>
     /// <returns>
     ///     The mean brightness from 0 (black) to 1 (white), the weighted average of the red, green, and blue values

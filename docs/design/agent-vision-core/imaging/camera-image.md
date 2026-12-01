@@ -50,12 +50,12 @@ case does not matter); false for anything else, including a null, empty, or exte
 - *Postconditions*: the result is a new image of the same size with lines and cell names drawn by `GridOverlay`; this
   picture is not changed.
 
-**MeasureBrightness**: Measures how bright the picture is as the mean luma of sample pixels, from 0 (black) to 1
+**MeasureBrightness**: Measures how bright the picture is as the mean luminance of sample pixels, from 0 (black) to 1
 (white).
 
 - *Method*: the centers of an even grid of at most 64 by 64 cells are read (every pixel of a smaller picture), so the
-  cost is a few thousand reads whatever the picture size, and the result is the same for the same pixels. The luma of a
-  pixel is `0.299 R + 0.587 G + 0.114 B` (Rec. 601, on the stored values without gamma correction), divided by 255.
+  cost is a few thousand reads whatever the picture size, and the result is the same for the same pixels. The luminance
+  of a pixel is `0.299 R + 0.587 G + 0.114 B` (Rec. 601, on the stored values without gamma correction), divided by 255.
 - *Postconditions*: the picture is not changed. A sample can differ slightly from the mean of every pixel, which is
   enough to tell a dark picture from a lit one.
 

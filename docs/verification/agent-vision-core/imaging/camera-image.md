@@ -25,8 +25,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
   and a dark outline, and a visible region outside the frame or a frame smaller than the grid is rejected.
 - Each supported extension (in any letter case) writes a file that loads again with the same size; PNG keeps exact
   pixels; each stream format writes its signature.
-- The mean brightness of a picture of one gray level is that level over 255, the luma weights are those of Rec. 601,
-  the measure repeats exactly, and a mean below 8% of full scale is very dark.
+- The mean brightness of a picture of one gray level is that level over 255, the luminance weights are those of Rec.
+  601, the measure repeats exactly, and a mean below 8% of full scale is very dark.
 - An unsupported extension is rejected with a message that lists the supported ones, and nothing is written.
 
 #### Test Scenarios
@@ -78,7 +78,7 @@ lines change and pixels inside the cells (away from the labels) do not, and the 
 white fill and a nearly black outline. Each scenario is tested by the test of the same name.
 
 **CameraImage_MeasureBrightness_SolidGray_IsLevelOverFullScale** and
-**CameraImage_MeasureBrightness_PrimaryColors_UseLumaWeights**: Pictures of one gray level, from a single pixel to
+**CameraImage_MeasureBrightness_PrimaryColors_UseLuminanceWeights**: Pictures of one gray level, from a single pixel to
 321x77, measure that level over 255 (a small picture is read pixel by pixel, a large one is sampled), and pure red,
 green, and blue measure 0.299, 0.587, and 0.114. Each scenario is tested by the test of the same name.
 

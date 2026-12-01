@@ -591,17 +591,17 @@ public class CameraImageTests
     }
 
     /// <summary>
-    ///     Test that the colors count with the luma weights, so that green is brighter than red, and red than blue.
+    ///     Test that the colors count with the luminance weights, so that green is brighter than red, and red than blue.
     /// </summary>
     [Fact]
-    public void CameraImage_MeasureBrightness_PrimaryColors_UseLumaWeights()
+    public void CameraImage_MeasureBrightness_PrimaryColors_UseLuminanceWeights()
     {
         // Arrange: a pure red, a pure green, and a pure blue picture
         using var red = ImageOf(SyntheticFrames.Solid(16, 16, 255, 0, 0));
         using var green = ImageOf(SyntheticFrames.Solid(16, 16, 0, 255, 0));
         using var blue = ImageOf(SyntheticFrames.Solid(16, 16, 0, 0, 255));
 
-        // Act / Assert: each is its weight of the Rec. 601 luma
+        // Act / Assert: each is its weight of the Rec. 601 luminance
         Assert.Equal(0.299, red.MeasureBrightness(), 6);
         Assert.Equal(0.587, green.MeasureBrightness(), 6);
         Assert.Equal(0.114, blue.MeasureBrightness(), 6);
