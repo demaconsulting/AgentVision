@@ -54,6 +54,8 @@ test and the manual checks need a machine with a camera that no other program ho
 - Leftover lock and socket files do not stop a new daemon, and a client reports that no daemon runs.
 - A client gives up on a daemon that does not answer or accept, with the documented message.
 - A daemon refuses the commands of another protocol version but answers ping and shutdown.
+- A snap whose capture options select another format than the one a camera is open in succeeds, reports the requested
+  format, and does not open the camera again.
 
 ### Test Scenarios
 
@@ -107,6 +109,13 @@ respectively. This scenario is tested by `DaemonSubsystem_ClientTimeouts_Unrespo
 **DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown**: A client of version 9 gets a
 protocol-version error for status, an answer for ping, and an answer for shutdown, after which the daemon stops. This
 scenario is tested by `DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown`.
+
+**DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe**: A daemon over a camera
+with a large and a small format has the large one open. A hand-written version 2 snap line with `captureWidth` 32 and
+`captureHeight` 24 gets a success answer whose camera is the large format and whose `requestedFormat` is the small one;
+a hand-written version 1 snap line with the former `width` and `height` members is refused as another protocol version;
+only one device was opened. This scenario is tested by
+`DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe`.
 
 #### Manual Verification Checklist
 

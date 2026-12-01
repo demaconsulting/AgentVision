@@ -45,12 +45,17 @@ test of the same name.
 names. Each scenario is tested by the test of the same name.
 
 **DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy** and
-**DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2**: A daemon that answers with an error of kind
-`protocolVersion`, and one that answers success with version 2, both give a `DaemonProtocolException` that names version
-2, version 1, and the commands to stop and start. Each scenario is tested by the test of the same name.
+**DaemonClient_GetStatus_DaemonOfVersion1_MessageNamesBothVersionsAndRemedy**: A daemon that answers with an error of
+kind `protocolVersion`, and one that answers success with version 1 (the protocol of the previous release), both give a
+`DaemonProtocolException` that names version 1, version 2, and the commands to stop and start. Each scenario is tested
+by the test of the same name.
 
-**DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork**: Against a daemon of version 2 whose payloads cannot be
-read, ping reports version 2 and shutdown counts as done. This scenario is tested by the test of the same name.
+**DaemonClient_Snap_DaemonOfVersion1_ThrowsProtocolExceptionWithRemedy**: A snap with capture options, sent to a
+daemon of version 1 that refuses it, gives a `DaemonProtocolException` that names the commands to stop and start.
+This scenario is tested by the test of the same name.
+
+**DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork**: Against a daemon of version 1 whose payloads cannot be
+read, ping reports version 1 and shutdown counts as done. This scenario is tested by the test of the same name.
 
 **DaemonClient_Ping_GarbageOrNoAnswer_ThrowsProtocolOrDaemonException**: Garbage and an empty line as the answer are
 protocol failures. This scenario is tested by the test of the same name.

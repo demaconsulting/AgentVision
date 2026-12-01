@@ -104,14 +104,18 @@ public sealed record DaemonRequest
     public CropRectangle? Crop { get; init; }
 
     /// <summary>
-    ///     Gets the requested frame width for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture width for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
     /// </summary>
-    public int? Width { get; init; }
+    /// <remarks>
+    ///     The capture format is decided when the camera is opened; the request has no effect on a camera that is
+    ///     already open (a <c>snap</c> then reports the conflict in <see cref="DaemonSnapResult.RequestedFormat"/>).
+    /// </remarks>
+    public int? CaptureWidth { get; init; }
 
     /// <summary>
-    ///     Gets the requested frame height for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture height for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
     /// </summary>
-    public int? Height { get; init; }
+    public int? CaptureHeight { get; init; }
 
     /// <summary>
     ///     Gets the requested frame rate for <c>open</c> and <c>snap</c>, or <see langword="null"/> for no preference.
@@ -228,12 +232,18 @@ public sealed record DaemonCloseResult(IReadOnlyList<DaemonCameraSummary> Closed
 /// <param name="Height">The height of the saved picture in pixels, after cropping.</param>
 /// <param name="Camera">The camera that was used and the format that it streams in.</param>
 /// <param name="OpenedNow"><see langword="true"/> when the snap had to open the camera first, so it was slow.</param>
+/// <param name="RequestedFormat">
+///     The format that the request would have opened the camera with, set only when the camera was already open in
+///     another format (so the request's capture options were ignored and <paramref name="Camera"/> shows the open
+///     format); <see langword="null"/> otherwise.
+/// </param>
 public sealed record DaemonSnapResult(
     string OutputPath,
     int Width,
     int Height,
     DaemonCameraSummary Camera,
-    bool OpenedNow);
+    bool OpenedNow,
+    CameraFormat? RequestedFormat = null);
 
 /// <summary>
 ///     One response of the daemon: success with at most one payload, or a failure.
@@ -310,7 +320,13 @@ public static class DaemonProtocol
     /// <summary>
     ///     The version of the protocol that this library speaks.
     /// </summary>
-    public const int ProtocolVersion = 1;
+    /// <remarks>
+    ///     Version 2 renamed the request members <c>width</c> and <c>height</c> to <c>captureWidth</c> and
+    ///     <c>captureHeight</c> (the capture format is an open-time decision) and added <c>requestedFormat</c> to the
+    ///     answer of <c>snap</c>. A daemon and a client of different versions refuse each other with a message that
+    ///     says to stop and start the daemon.
+    /// </remarks>
+    public const int ProtocolVersion = 2;
 
     /// <summary>
     ///     The longest line, in bytes without the line feed, that is read or written.

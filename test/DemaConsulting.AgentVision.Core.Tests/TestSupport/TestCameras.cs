@@ -84,6 +84,26 @@ internal static class TestCameras
     }
 
     /// <summary>
+    ///     Creates a fake source with one camera that offers a 64x48 and a 32x24 JPEG format at 30 frames per second and
+    ///     streams bright 64x48 JPEG frames by itself.
+    /// </summary>
+    /// <returns>The source; a camera opened without a request streams in the larger format.</returns>
+    public static FakeCameraSource TwoFormatStreamingSource()
+    {
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Two Formats",
+            "Two Formats",
+            "Fake",
+            [new CameraFormat(FrameWidth, FrameHeight, "JPEG", 30), new CameraFormat(32, 24, "JPEG", 30)]);
+        var jpeg = SyntheticFrames.SolidJpeg(FrameWidth, FrameHeight, 200);
+        return new FakeCameraSource([camera])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
     ///     Options without warm-up and with short waits, so that tests are fast.
     /// </summary>
     /// <returns>The options.</returns>

@@ -2,7 +2,7 @@ package AgentVisionTool_SnapCommand {
     private import SoftwareItemMetadata::*;
 
     part def SnapCommand {
-        doc /* The snap command: maps the options of the context to a request of the AgentVisionCore library's camera snapper, saves one picture of a camera to a file, and reports the result or the error through the context output channels. A thin front-end with no camera logic. */
+        doc /* The snap command: maps the options of the context to a request of the AgentVisionCore library's camera snapper, saves one picture of a camera to a file, and reports the result, a warning when the capture options conflict with the format of a camera that the daemon holds open, or the error through the context output channels. A thin front-end with no camera logic. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Tool/SnapCommand.cs");

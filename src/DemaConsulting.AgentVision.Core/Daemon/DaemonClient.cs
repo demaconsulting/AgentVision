@@ -220,7 +220,10 @@ public sealed class DaemonClient
     /// <remarks>
     ///     The path must be absolute because the daemon runs in another working directory than the caller; a caller
     ///     with a relative path resolves it against its own directory first. The file is written by the daemon, with
-    ///     the rights of the same user. A camera that is not open is opened and stays open.
+    ///     the rights of the same user. A camera that is not open is opened and stays open. The capture options of the
+    ///     request apply only to a camera that is opened by this call; when the camera is already open in another
+    ///     format, the picture is taken anyway and <see cref="DaemonSnapResult.RequestedFormat"/> names the format that
+    ///     the request would have selected.
     /// </remarks>
     public DaemonSnapResult Snap(SnapRequest request)
     {
@@ -286,8 +289,8 @@ public sealed class DaemonClient
 
         return request with
         {
-            Width = options.Width,
-            Height = options.Height,
+            CaptureWidth = options.Width,
+            CaptureHeight = options.Height,
             FramesPerSecond = options.FramesPerSecond,
             WarmUpMilliseconds = (int)Math.Min(int.MaxValue, Math.Round(options.WarmUp.TotalMilliseconds))
         };

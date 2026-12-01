@@ -21,7 +21,9 @@ process.
 #### Key Methods
 
 **Ping**, **GetStatus**, **Open**, **Close**, **CloseAll**, **Snap**, **Shutdown**: Build the request (the options of an
-open or a snap contribute the size, the frame rate, and the warm-up), send it, and return the payload of the answer.
+open or a snap contribute the capture width, the capture height, the frame rate, and the warm-up), send it, and return
+the payload of the answer. The payload of a snap carries `RequestedFormat` when the capture options of the snap select
+another format than the open one; the client returns it as it is and leaves the warning to the caller.
 `Snap` refuses an output path that is not absolute before anything is sent, because the daemon runs in another
 directory.
 

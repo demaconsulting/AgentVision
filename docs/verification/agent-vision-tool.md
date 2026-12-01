@@ -39,7 +39,9 @@ combinations. Temporary files and directories are created and cleaned up within 
   topic.
 - The `cameras` command exits with code 0 and reports the cameras or that none were found.
 - The `snap` command exits with a non-zero code and a clear message for an unknown camera, a missing option, and an
-  invalid value, on a machine with or without cameras.
+  invalid value, on a machine with or without cameras, and refuses the former `--width` and `--height` options.
+- A `snap` that names another capture format than the one a hot camera streams in saves the picture, writes a warning to
+  the error channel only, and exits 0.
 - Every command example in the help cards gives the exit code and output that its card states.
 - `start` returns when a daemon answers, also when its caller reads the output to the end; a second `start` and two at
   once leave one daemon; `stop` ends the daemon and returns when it is gone; a killed daemon is replaced by the next
@@ -120,6 +122,22 @@ by `AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero`.
 **AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero**: The `snap` command is passed with `--camera 0`
 and no `--output`; the tool exits with a non-zero code and the output says that `--output` is required. This
 scenario is tested by `AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero`.
+
+**AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero**: The `snap` command is
+passed with `--width 640` and with `--height 640` (the capture options of the previous release); each time the tool
+exits with a non-zero code and the output says `Unsupported argument` and names the option. This scenario is tested by
+`AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero`.
+
+**AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup**: The `snap` command is passed with `--camera 99`
+and `--capture-width 640 --capture-height 480 --fps 30`; the options are accepted, and the only error is the unknown
+camera. This scenario is tested by `AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup`.
+
+**AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero**: A daemon of the library runs in the test
+process over a fake camera with a large and a small format, because the build machines have no camera. A first snap
+opens the camera in the large format; a second snap of the same camera with `--capture-width 32` exits 0, writes the
+`Saved` line to standard output and the picture to the file, and writes a warning that starts with `Warning: ` and names
+`agentvision close --camera 0` to the error channel only; the daemon's source opened one device. This scenario is tested
+by `AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero`.
 
 **Success path of the `snap` command (limit of camera-less tests)**: Saving a picture needs a camera, which the build
 machines do not have, so no integration test takes a real picture. The success path is evidenced by the unit tests
@@ -221,3 +239,10 @@ installed tool (`dotnet tool install`) and with `dotnet <dll>`:
    does not.
 5. The Integrated Webcam can show a "camera off" placeholder picture after about a second of streaming, and camera 4
    (the VideoForWindows entry named `Default`) cannot be opened; both are documented in the help cards.
+6. The capture format is an open-time decision: `agentvision snap --camera 1 --output a.png` through the daemon opens
+   the camera at its highest resolution that offers 15 frames per second or more (see the printed size); a later
+   `agentvision snap --camera 1 --output b.png --capture-width 640 --capture-height 480` saves a picture of the open
+   size, writes the warning to standard error, and exits 0; after `close --camera 1` and
+   `open --camera 1 --capture-width 640 --capture-height 480` the next snap is 640x480. Opening two cameras with the
+   default format on one hub may fail for the second one; the error then hints at the smaller capture format, and the
+   smaller format opens both.

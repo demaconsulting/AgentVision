@@ -102,7 +102,7 @@ public class CaptureSubsystemTests
         using var requested = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720, WarmUp = TimeSpan.Zero });
         using var defaulted = opener.Open("0", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
 
-        // Assert: the request got HD, the default got full HD
+        // Assert: the request got HD, the default got the highest resolution (full HD)
         Assert.Equal(new CameraFormat(1280, 720, "JPEG", 30), source.Devices[0].Format);
         Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), source.Devices[1].Format);
     }

@@ -58,10 +58,16 @@ takes the picture, and closes it again, as before.
 **How snap uses it.** When a daemon runs, `{{tool}} snap` asks it for the
 picture. The first snap of a camera opens it, and the camera then stays
 open. The picture file is written by the daemon, so the tool turns a
-relative `--output` into an absolute path first. The size, rate, and
-warm-up options apply only when the daemon opens the camera; a camera
-that is already open keeps its format. Close it and open it again to
-change that. If the daemon does not answer, `snap` fails with a message.
+relative `--output` into an absolute path first. The capture options
+(`--capture-width`, `--capture-height`, `--fps`) and `--warmup` apply only
+when the daemon opens the camera: the capture format is decided when a camera
+is opened. A camera that is already open keeps its format, and a `snap` that
+asks for another one still completes but prints a warning that names the open
+format. Run `{{tool}} close --camera <camera>` and then `{{tool}} open` with
+the capture options to change it. A camera opens at its highest resolution
+that offers 15 frames per second or more, so several high-resolution cameras
+on one USB hub may not open together; open those with a smaller capture
+format. If the daemon does not answer, `snap` fails with a message.
 It does not fall back to opening the camera, because that would fight
 the daemon for it.
 

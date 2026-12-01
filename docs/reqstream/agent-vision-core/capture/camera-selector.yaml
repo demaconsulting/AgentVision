@@ -72,18 +72,28 @@ sections:
 
               - id: AgentVisionCore-CameraSelector-FormatDefault
                 title: >-
-                  When no size or frame rate is requested, the CameraSelector shall choose the largest format that
-                  is not above 1920x1080 and offers at least 15 frames per second, then the highest frame rate, then
-                  the preferred pixel format (JPEG first), and shall fall back to the smallest fast format when
-                  every format is larger.
+                  When no size or frame rate is requested, the CameraSelector shall choose the format with the highest
+                  resolution that offers at least 15 frames per second (a camera that reports no rate counts as fast
+                  enough), then the highest frame rate, then the preferred pixel format (JPEG first), without an upper
+                  limit on the size, and shall fall back to the highest frame rate, then the highest resolution, when
+                  no format reaches 15 frames per second.
                 justification: |
-                  Full HD is enough detail for an agent and keeps the transfer light, a rate below 15 frames per
-                  second leaves the camera's exposure slow to settle, and JPEG needs the least USB bandwidth and the
-                  cheapest conversion. A camera that offers only larger sizes must still open.
+                  The capture format is decided once, when a camera is opened, and a later crop or scale can only
+                  discard detail, so the default is the sharpest picture that is still fast. A rate below 15 frames per
+                  second
+                  leaves the camera's exposure slow to settle, and JPEG needs the least USB bandwidth and the cheapest
+                  conversion. A camera that is too slow everywhere must still open, in its fastest mode. Several
+                  high-resolution cameras on one USB hub may not open together, which is why a smaller size can be
+                  requested.
                 tests:
-                  - CameraSelector_SelectFormat_NoRequest_PrefersHdJpeg
+                  - CameraSelector_SelectFormat_NoRequest_PrefersHighestResolutionJpeg
                   - CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate
-                  - CameraSelector_SelectFormat_Only4kFormats_ChoosesSmallestAtLeast15Fps
+                  - CameraSelector_SelectFormat_NoRequest_ResolutionBeatsHigherRate
+                  - CameraSelector_SelectFormat_NoRequest_FifteenFpsIsEnoughAndJustBelowIsNot
+                  - CameraSelector_SelectFormat_NoRequest_SameResolutionPrefersHigherRateThenJpeg
+                  - CameraSelector_SelectFormat_NoRequest_OnlySlowFormats_HighestRateWins
+                  - CameraSelector_SelectFormat_NoRequest_UnknownRate_CountsAsFastEnough
+                  - CameraSelector_SelectFormat_Only4kFormats_ChoosesHighestAtLeast15Fps
 
               - id: AgentVisionCore-CameraSelector-FormatBestMatch
                 title: >-

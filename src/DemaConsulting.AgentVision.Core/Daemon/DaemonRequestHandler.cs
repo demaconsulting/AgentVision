@@ -233,7 +233,10 @@ internal sealed class DaemonRequestHandler
     ///     Everything that can be checked without a camera is checked first, with the rules of
     ///     <see cref="CameraSnapper"/>. The output path must be absolute, because the daemon's working directory is
     ///     not the caller's. A session that lost its camera is replaced once by a fresh one (an unplugged camera that was
-    ///     plugged in again works at the next snap); a session that fails on its first frame is closed again.
+    ///     plugged in again works at the next snap); a session that fails on its first frame is closed again. The
+    ///     capture options of the request apply only when the snap opens the camera; for a camera that is already hot
+    ///     the snap completes anyway and the response carries the format that the request would have selected, when it
+    ///     differs from the open one (the client turns that into a warning).
     /// </remarks>
     private DaemonResponse Snap(DaemonRequest request)
     {
@@ -267,8 +270,35 @@ internal sealed class DaemonRequestHandler
                 width,
                 height,
                 Summarize(opened.Session.Camera, opened.Session.Format, opened.Index),
-                !opened.AlreadyOpen)
+                !opened.AlreadyOpen,
+                FindFormatConflict(options, opened))
         };
+    }
+
+    /// <summary>
+    ///     Finds out whether a snap asked for another capture format than the one the camera is open in.
+    /// </summary>
+    /// <param name="options">The options of the request.</param>
+    /// <param name="opened">The camera that served the snap.</param>
+    /// <returns>
+    ///     The format that the request would have opened the camera with, or <see langword="null"/> when the camera
+    ///     was opened by this snap, the request names no capture option, or the request selects the open format.
+    /// </returns>
+    /// <remarks>
+    ///     The capture format is decided when a camera is opened, so the options of a snap are ignored by a camera
+    ///     that is hot. The snap still succeeds; the conflict is reported so that the client can say how to change the
+    ///     format. The selection is compared, not the raw numbers: asking for 1280 wide when the camera streams the
+    ///     1280x720 format it offers is no conflict.
+    /// </remarks>
+    private static CameraFormat? FindFormatConflict(CameraOpenOptions options, OpenedCamera opened)
+    {
+        if (!opened.AlreadyOpen || (options.Width == null && options.Height == null && options.FramesPerSecond == null))
+        {
+            return null;
+        }
+
+        var wanted = CameraSelector.SelectFormat(opened.Session.Camera, options);
+        return wanted == opened.Session.Format ? null : wanted;
     }
 
     /// <summary>
@@ -348,8 +378,8 @@ internal sealed class DaemonRequestHandler
         var defaults = new CameraOpenOptions();
         return defaults with
         {
-            Width = request.Width,
-            Height = request.Height,
+            Width = request.CaptureWidth,
+            Height = request.CaptureHeight,
             FramesPerSecond = request.FramesPerSecond,
             WarmUp = request.WarmUpMilliseconds is { } warmUp ? TimeSpan.FromMilliseconds(warmUp) : defaults.WarmUp
         };

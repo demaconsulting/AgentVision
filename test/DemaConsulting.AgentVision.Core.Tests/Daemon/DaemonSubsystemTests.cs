@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Core.Imaging;
@@ -126,12 +127,12 @@ public class DaemonSubsystemTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
 
         // Act: send a hand-written status request
-        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"status\"}");
+        var answer = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"status\"}");
 
         // Assert: one line of JSON, with the envelope and a status payload
         Assert.NotNull(answer);
         Assert.DoesNotContain('\n', answer);
-        Assert.StartsWith("{\"v\":1,\"ok\":true,", answer, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":true,", answer, StringComparison.Ordinal);
         Assert.Contains("\"status\":{", answer, StringComparison.Ordinal);
         Assert.Contains("\"cameras\":[]", answer, StringComparison.Ordinal);
     }
@@ -249,7 +250,7 @@ public class DaemonSubsystemTests
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Snap(new SnapRequest("0", folder.File("a.png")) { Crop = new CropRectangle(50, 40, 30, 30) })),
             Assert.Throws<DaemonRequestException>(() => daemon.Client.Close("Fake Camera 2"))
         };
-        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"dance\"}");
+        var unknown = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"dance\"}");
         var statusAfter = daemon.Client.GetStatus();
 
         // Assert: each failure has its kind, the daemon answers, and the camera is still hot
@@ -370,5 +371,35 @@ public class DaemonSubsystemTests
         Assert.True(ping.Ok);
         Assert.True(shutdown.Ok);
         Assert.Equal(DaemonRunOutcome.Stopped, outcome);
+    }
+
+    /// <summary>
+    ///     Test, over the real pipe and with hand-written lines, that the renamed capture members reach the daemon and that
+    ///     a conflicting snap reports the requested format while the request of the old member names is refused.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe()
+    {
+        // Arrange: a daemon over a camera with a large and a small format, and the large one open
+        await using var daemon = TestDaemon.Start(TestCameras.TwoFormatStreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+        var output = folder.File("a.png").Replace("\\", "\\\\", StringComparison.Ordinal);
+
+        // Act: snap with the captureWidth and captureHeight members of protocol version 2, and with the width and
+        // height members of version 1 (which the daemon refuses as another version)
+        var conflict = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(
+            daemon.Endpoint,
+            $"{{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\",\"captureWidth\":32,\"captureHeight\":24}}"))!);
+        var old = DaemonProtocol.ParseResponse((await RawPipe.ExchangeAsync(
+            daemon.Endpoint,
+            $"{{\"v\":1,\"cmd\":\"snap\",\"camera\":\"0\",\"output\":\"{output}\",\"width\":32,\"height\":24}}"))!);
+
+        // Assert: the version 2 snap succeeds with both formats named; the version 1 snap is refused
+        Assert.True(conflict.Ok);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflict.Snap!.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), conflict.Snap.RequestedFormat);
+        Assert.Equal(DaemonErrorKind.ProtocolVersion, old.Error!.ErrorKind);
+        Assert.Single(daemon.Source.Devices);
     }
 }

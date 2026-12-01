@@ -13,8 +13,8 @@ functions of their arguments, so every rule is tested exactly.
 
 The unit is an internal static class without state. Its constants are the policy values: the preferred order of the
 pixel formats (`JPEG`, `YUYV`, `NV12`, `UYVY`, `RGB24`, `RGB32`, `ARGB32`, `PNG`; the formats `RGB8`, `RGB15`, and
-`RGB16` and unknown formats are not candidates), the default size limit (1920x1080), and the default minimum frame
-rate (15 frames per second).
+`RGB16` and unknown formats are not candidates), and the default minimum frame rate (15 frames per second). There is no
+default size limit: the default is the highest resolution.
 
 #### Key Methods
 
@@ -37,8 +37,11 @@ rate (15 frames per second).
   `CameraOpenException`. Compute for each remaining format a key of numbers (smaller is better) and take the first
   format with the smallest key, comparing the numbers one after the other:
   - *No size requested*: rate gate (a requested rate that the format reaches, or without a request at least 15 frames
-    per second or an unknown rate), rate distance, size within 1920x1080, area (larger is better inside the limit,
-    smaller is better outside it), frame rate (higher is better), pixel-format preference.
+    per second or an unknown rate), rate distance, area (larger is better, with no upper limit), frame rate (higher is
+    better), pixel-format preference. When no format passes the gate and no rate was requested, the key is the rate
+    gate, then the frame rate (higher is better), then the area (larger is better), then the pixel-format preference, so
+    that a slow camera opens in its fastest mode. Whether any format passes the gate is decided once for the whole list
+    before the keys are built.
   - *Size requested*: the sum of the absolute differences of the requested dimensions (an unspecified dimension counts
     zero), then the rate gate and distance when a rate was requested, then the frame rate, then the pixel-format
     preference.

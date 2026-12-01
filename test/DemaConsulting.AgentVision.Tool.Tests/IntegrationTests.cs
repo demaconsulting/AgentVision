@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -208,6 +210,117 @@ public class IntegrationTests
         // Assert: the error names the missing option
         Assert.NotEqual(0, exitCode);
         Assert.Contains("requires --output", output);
+    }
+
+    /// <summary>
+    ///     Test that the capture options of the previous release, --width and --height, are unsupported arguments of the
+    ///     tool, so that a script that still uses them fails at once.
+    /// </summary>
+    /// <param name="option">The removed option.</param>
+    [Theory]
+    [InlineData("--width")]
+    [InlineData("--height")]
+    public void AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero(string option)
+    {
+        // Arrange: (none — constructor initializes _dllPath)
+
+        // Act: run the snap command with a removed option
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "snap",
+            "--camera",
+            "0",
+            "--output",
+            "frame.png",
+            option,
+            "640");
+
+        // Assert: the option is rejected by name
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains($"Unsupported argument '{option}'", output);
+    }
+
+    /// <summary>
+    ///     Test that --capture-width, --capture-height, and --fps are accepted by snap and open, and that they are read
+    ///     before the camera is looked up.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup()
+    {
+        // Arrange: an output file that must not be created
+        var path = Path.Combine(Path.GetTempPath(), $"integration_capture_{Guid.NewGuid()}.png");
+
+        // Act: snap camera 99 (which no machine has) with the three capture options
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "snap",
+            "--camera",
+            "99",
+            "--output",
+            path,
+            "--capture-width",
+            "640",
+            "--capture-height",
+            "480",
+            "--fps",
+            "30");
+
+        // Assert: the options parsed, and the only error is the unknown camera
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("Error: Camera '99' was not found", output);
+        Assert.DoesNotContain("Unsupported argument", output);
+        Assert.False(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     Test that a snap that asks for another capture format than the one a hot camera streams in saves the picture,
+    ///     exits 0, and writes the warning to the error channel only. The daemon runs in this process over fake
+    ///     cameras, because the build machines have no camera.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero()
+    {
+        // Arrange: a daemon over a camera with a large and a small format, opened by a first snap in the large one
+        var camera = new CameraInfo(
+            "Fake:0",
+            "Desk Camera",
+            "Desk Camera (Fake)",
+            "Fake",
+            [new CameraFormat(64, 48, "JPEG", 30), new CameraFormat(32, 24, "JPEG", 15)]);
+        using var daemon = TestDaemon.Start(new FakeCameraSource([camera]));
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_conflict_{Guid.NewGuid()}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var snapper = new CameraSnapper(new FakeCameraSource([camera]));
+            var first = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "first.png"), "--warmup", "0");
+
+            // Act: snap again, asking for the small format
+            var second = CommandCapture.Run(
+                context => SnapCommand.Run(context, snapper, daemon.Endpoint),
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "second.png"), "--capture-width", "32");
+
+            // Assert: success with the usual line on stdout, and the warning, naming the remedy, on stderr only
+            Assert.Equal(0, first.ExitCode);
+            Assert.Equal(string.Empty, first.Error);
+            Assert.Equal(0, second.ExitCode);
+            Assert.Contains("Saved", second.Output);
+            Assert.DoesNotContain("Warning", second.Output);
+            Assert.StartsWith("Warning: ", second.Error);
+            Assert.Contains("agentvision close --camera 0", second.Error);
+            Assert.True(File.Exists(Path.Combine(folder, "second.png")));
+            Assert.Equal(1, daemon.Source.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>

@@ -238,10 +238,13 @@ public class ProgramTests
             // Assert: the command and each of its options are listed
             var output = outWriter.ToString();
             Assert.Contains("snap", output);
-            foreach (var option in new[] { "--camera", "--output", "--crop", "--width", "--height", "--fps", "--warmup" })
+            foreach (var option in new[] { "--camera", "--output", "--crop", "--capture-width", "--capture-height", "--fps", "--warmup" })
             {
                 Assert.Contains(option, output);
             }
+
+            Assert.DoesNotContain("--width", output.Replace("--capture-width", string.Empty));
+            Assert.DoesNotContain("--height", output.Replace("--capture-height", string.Empty));
 
             Assert.Equal(0, context.ExitCode);
         }

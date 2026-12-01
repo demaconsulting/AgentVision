@@ -275,6 +275,127 @@ public class DaemonRequestHandlerTests
     }
 
     /// <summary>
+    ///     Test that a snap that names another capture format than the one an open camera streams in still succeeds, does
+    ///     not open the camera again, and reports the format that the request would have selected.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_HotCameraOtherCaptureFormat_SucceedsAndReportsRequestedFormat()
+    {
+        // Arrange: a camera with two formats, opened without a request, which selects the larger one
+        var source = TestCameras.TwoFormatStreamingSource();
+        using var registry = new CameraRegistry(source);
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
+
+        // Act: snap and ask for the small format
+        var response = handler.Handle(
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: folder.File("a.png"), width: 32, height: 24));
+
+        // Assert: the picture exists, the camera stays in its open format, and the conflict is reported
+        Assert.True(response.Ok);
+        Assert.False(response.Snap!.OpenedNow);
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), response.Snap.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.RequestedFormat);
+        Assert.True(File.Exists(folder.File("a.png")));
+        Assert.Single(source.Devices);
+    }
+
+    /// <summary>
+    ///     Test that a snap whose capture options select the format that is open is no conflict, whatever the way the
+    ///     options say it, and that a snap without capture options never is.
+    /// </summary>
+    /// <param name="width">The requested width, or zero for none.</param>
+    /// <param name="height">The requested height, or zero for none.</param>
+    /// <param name="fps">The requested frame rate, or zero for none.</param>
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(64, 48, 0)]
+    [InlineData(64, 0, 0)]
+    [InlineData(0, 0, 30)]
+    [InlineData(1000, 1000, 0)]
+    public void DaemonRequestHandler_Handle_Snap_HotCameraSameFormatSelected_ReportsNoConflict(int width, int height, int fps)
+    {
+        // Arrange: a camera with two formats, opened without a request, which selects the larger one
+        using var registry = new CameraRegistry(TestCameras.TwoFormatStreamingSource());
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+        handler.Handle(Request(DaemonProtocol.OpenCommand, camera: "0", warmUpMilliseconds: 0));
+
+        // Act: snap with options that select the open format (the size that is nearest to 1000x1000 is the larger one)
+        var response = handler.Handle(
+            Request(
+                DaemonProtocol.SnapCommand,
+                camera: "0",
+                output: folder.File("a.png"),
+                width: width == 0 ? null : width,
+                height: height == 0 ? null : height,
+                fps: fps == 0 ? null : fps));
+
+        // Assert: success without a conflict
+        Assert.True(response.Ok);
+        Assert.Null(response.Snap!.RequestedFormat);
+    }
+
+    /// <summary>
+    ///     Test that a snap of a camera that is not open opens it with the capture options of the request, which is no
+    ///     conflict.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_ColdCameraWithCaptureOptions_OpensRequestedFormatWithoutConflict()
+    {
+        // Arrange: a camera with two formats that is not open
+        var source = TestCameras.TwoFormatStreamingSource();
+        using var registry = new CameraRegistry(source);
+        using var folder = new TempDirectory();
+        var handler = new DaemonRequestHandler(registry);
+
+        // Act: snap and ask for the small format
+        var response = handler.Handle(
+            Request(
+                DaemonProtocol.SnapCommand,
+                camera: "0",
+                output: folder.File("a.png"),
+                width: 32,
+                height: 24,
+                warmUpMilliseconds: 0));
+
+        // Assert: the camera was opened in the requested format, and nothing conflicts
+        Assert.True(response.Ok);
+        Assert.True(response.Snap!.OpenedNow);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), response.Snap.Camera.Format);
+        Assert.Null(response.Snap.RequestedFormat);
+    }
+
+    /// <summary>
+    ///     Test that the picture of a snap that opens the camera is the picture of the one-shot snapshot with the same
+    ///     capture options: both routes open the requested format and save the same bytes.
+    /// </summary>
+    [Fact]
+    public void DaemonRequestHandler_Handle_Snap_CaptureOptions_SameFormatAndFileAsOneShotSnapshot()
+    {
+        // Arrange: the same two-format camera on two sources
+        using var folder = new TempDirectory();
+        var coldPath = folder.File("cold.png");
+        var hotPath = folder.File("hot.png");
+        var snapper = new CameraSnapper(TestCameras.TwoFormatStreamingSource());
+        using var registry = new CameraRegistry(TestCameras.TwoFormatStreamingSource());
+        var handler = new DaemonRequestHandler(registry);
+
+        // Act: take the picture both ways, asking for the small format
+        var options = TestCameras.QuickOptions() with { Width = 32, Height = 24 };
+        var cold = snapper.Snap(new SnapRequest("0", coldPath) { Options = options });
+        var hot = handler.Handle(
+            Request(DaemonProtocol.SnapCommand, camera: "0", output: hotPath, width: 32, height: 24, warmUpMilliseconds: 0));
+
+        // Assert: the same format was opened, no conflict exists on either route, and the files are identical
+        Assert.True(hot.Ok);
+        Assert.Equal(cold.Format, hot.Snap!.Camera.Format);
+        Assert.Null(hot.Snap.RequestedFormat);
+        Assert.Equal(File.ReadAllBytes(coldPath), File.ReadAllBytes(hotPath));
+    }
+
+    /// <summary>
     ///     Test that a picture saved through the daemon has exactly the bytes of a picture saved by the one-shot
     ///     snapshot of the same frame, for every file format, with and without a crop.
     /// </summary>
@@ -626,6 +747,7 @@ public class DaemonRequestHandlerTests
     /// <param name="warmUpMilliseconds">The warm-up in milliseconds.</param>
     /// <param name="all">Whether the request applies to all cameras.</param>
     /// <param name="height">The requested height.</param>
+    /// <param name="fps">The requested frame rate.</param>
     /// <returns>The request.</returns>
     private static DaemonRequest Request(
         string command,
@@ -635,15 +757,17 @@ public class DaemonRequestHandlerTests
         int? width = null,
         int? warmUpMilliseconds = null,
         bool? all = null,
-        int? height = null) =>
+        int? height = null,
+        double? fps = null) =>
         new()
         {
             Command = command,
             Camera = camera,
             Output = output,
             Crop = crop,
-            Width = width,
-            Height = height,
+            CaptureWidth = width,
+            CaptureHeight = height,
+            FramesPerSecond = fps,
             WarmUpMilliseconds = warmUpMilliseconds,
             All = all
         };

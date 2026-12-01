@@ -18,6 +18,6 @@ package AgentVisionTool_DaemonControlCommands {
     dependency DaemonControlCommandsUsesDaemonEndpoint from DaemonControlCommands to AgentVisionCore_DaemonEndpoint::DaemonEndpoint;
     dependency DaemonControlCommandsUsesContext from DaemonControlCommands to AgentVisionTool_Context::Context;
 
-    // The open command maps the format options the same way as the snap command.
+    // The open command maps the capture options the same way as the snap command, and shares its open-failure hint.
     dependency DaemonControlCommandsUsesSnapCommand from DaemonControlCommands to AgentVisionTool_SnapCommand::SnapCommand;
 }

@@ -316,14 +316,14 @@ public class StartCommandTests
     [Fact]
     public void StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy()
     {
-        // Arrange: a daemon that answers every request as version 2
+        // Arrange: a daemon that answers every request as version 1, the protocol of the previous release
         using var folder = new TempFolder();
         var endpoint = folder.NewEndpoint();
         var answer = DaemonProtocol.Serialize(new DaemonResponse
         {
-            Version = 2,
+            Version = 1,
             Ok = true,
-            Ping = new DaemonPingResult(2, 77, DateTimeOffset.UtcNow)
+            Ping = new DaemonPingResult(1, 77, DateTimeOffset.UtcNow)
         });
         using var scripted = new ScriptedDaemon(endpoint, answer);
 
@@ -332,8 +332,8 @@ public class StartCommandTests
 
         // Assert: the error names both versions and the commands that replace the daemon
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("protocol version 2", result.Error);
-        Assert.Contains("version 1", result.Error);
+        Assert.Contains("protocol version 1", result.Error);
+        Assert.Contains("version 2", result.Error);
         Assert.Contains("agentvision stop", result.Error);
         Assert.Contains("agentvision start", result.Error);
     }

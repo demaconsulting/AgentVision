@@ -204,11 +204,11 @@ internal static class DaemonControlCommands
             }
 
             // The daemon ignored the format options of an open camera; tell the user why they had no effect
-            var optionsGiven = context.Width != null || context.Height != null || context.Fps != null
+            var optionsGiven = context.CaptureWidth != null || context.CaptureHeight != null || context.Fps != null
                                || context.WarmupMilliseconds != null;
             context.WriteLine(
                 optionsGiven
-                    ? $"Already open: {description}. The format options apply only when a camera is opened; close it and open it again to change them."
+                    ? $"Already open: {description}. The capture options (--capture-width, --capture-height, --fps) and --warmup apply only when a camera is opened; run 'agentvision close --camera {camera}' and open it again to change them."
                     : $"Already open: {description}.");
         });
     }
@@ -311,7 +311,8 @@ internal static class DaemonControlCommands
         }
         catch (Exception ex) when (ex is DaemonException or IOException or UnauthorizedAccessException)
         {
-            context.WriteError($"Error: {ex.Message}");
+            // A camera that cannot be opened gets the hint about the capture format (only open can cause it)
+            context.WriteError($"Error: {SnapCommand.WithOpenHint(context, ex, ex.Message)}");
         }
     }
 
@@ -366,12 +367,7 @@ internal static class DaemonControlCommands
     /// </summary>
     /// <param name="camera">The camera.</param>
     /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
-    private static string FormatFormat(DaemonCameraSummary camera)
-    {
-        var format = camera.Format;
-        var rate = format.FramesPerSecond.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"{format.Width}x{format.Height} {format.PixelFormat} {rate} fps";
-    }
+    private static string FormatFormat(DaemonCameraSummary camera) => SnapCommand.DescribeFormat(camera.Format);
 
     /// <summary>
     ///     Formats a duration as hours, minutes, and seconds.

@@ -18,6 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
+using System.Text;
+using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
@@ -114,6 +117,13 @@ internal static class SnapCommand
                 var daemonResult = new DaemonClient(endpoint).Snap(absolute);
                 context.WriteLine(
                     $"Saved {request.OutputPath} ({daemonResult.Width}x{daemonResult.Height}) from {daemonResult.Camera.Name}");
+
+                // The camera was hot in another format than the request names: the picture is taken, but say so
+                if (daemonResult.RequestedFormat is { } wanted)
+                {
+                    context.WriteWarning(DescribeConflict(context, request.Camera, daemonResult, wanted));
+                }
+
                 return;
             }
 
@@ -128,8 +138,90 @@ internal static class SnapCommand
                                        or UnauthorizedAccessException
                                        or InvalidDataException)
         {
-            context.WriteError($"Error: {Describe(ex)}");
+            context.WriteError($"Error: {WithOpenHint(context, ex, Describe(ex))}");
         }
+    }
+
+    /// <summary>
+    ///     Appends the hint about the capture format to the message of a failure to open a camera.
+    /// </summary>
+    /// <param name="context">The context whose capture options say whether the user already chose a format.</param>
+    /// <param name="exception">The failure.</param>
+    /// <param name="message">The message of the failure.</param>
+    /// <returns>
+    ///     The message, followed by the hint when the camera could not be opened and no capture option was given;
+    ///     otherwise the message unchanged.
+    /// </returns>
+    /// <remarks>
+    ///     Without a capture option a camera opens at its highest resolution that offers at least 15 frames per
+    ///     second, which several high-resolution cameras on one USB hub may not afford together. The hint names the
+    ///     remedy so that an agent or user does not have to guess. It is shown for both routes of <c>snap</c> and
+    ///     for <c>open</c>.
+    /// </remarks>
+    internal static string WithOpenHint(Context context, Exception exception, string message)
+    {
+        var openFailed = exception is CameraOpenException
+                         || exception is DaemonRequestException { Kind: DaemonErrorKind.CameraOpen };
+        var optionGiven = context.CaptureWidth != null || context.CaptureHeight != null || context.Fps != null;
+        return openFailed && !optionGiven
+            ? $"{message} Without a capture option the camera opens at its highest resolution that offers at " +
+              "least 15 fps, which several cameras on one USB hub may not afford together: ask for a smaller " +
+              "capture format, for example --capture-width 1280 --capture-height 720."
+            : message;
+    }
+
+    /// <summary>
+    ///     Describes a snap whose capture options were ignored because the camera was already open in another format.
+    /// </summary>
+    /// <param name="context">The context with the capture options as the user gave them.</param>
+    /// <param name="camera">The camera as the user named it.</param>
+    /// <param name="result">The answer of the daemon, whose camera carries the open format.</param>
+    /// <param name="wanted">The format that the capture options would have selected.</param>
+    /// <returns>The warning text, which names the open format and how to change it.</returns>
+    private static string DescribeConflict(Context context, string camera, DaemonSnapResult result, CameraFormat wanted)
+    {
+        var open = DescribeFormat(result.Camera.Format);
+        return $"Camera {camera} is already open in {open}, so the capture options of this snap were ignored " +
+               $"(they select {DescribeFormat(wanted)}); the picture was taken in the open format. The capture format " +
+               $"is decided when a camera is opened: run 'agentvision close --camera {camera}', then " +
+               $"'agentvision open --camera {camera}{DescribeCaptureOptions(context)}'.";
+    }
+
+    /// <summary>
+    ///     Writes the capture options of the context the way they are typed on the command line.
+    /// </summary>
+    /// <param name="context">The context with the options.</param>
+    /// <returns>Each given option with a leading space, for example <c> --capture-width 1280 --fps 30</c>.</returns>
+    private static string DescribeCaptureOptions(Context context)
+    {
+        var text = new StringBuilder();
+        if (context.CaptureWidth is { } width)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" --capture-width {width}");
+        }
+
+        if (context.CaptureHeight is { } height)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" --capture-height {height}");
+        }
+
+        if (context.Fps is { } fps)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" --fps {fps}");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    ///     Describes a capture format for a message.
+    /// </summary>
+    /// <param name="format">The format.</param>
+    /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
+    internal static string DescribeFormat(CameraFormat format)
+    {
+        var rate = format.FramesPerSecond.ToString("0.###", CultureInfo.InvariantCulture);
+        return $"{format.Width}x{format.Height} {format.PixelFormat} {rate} fps";
     }
 
     /// <summary>
@@ -161,8 +253,8 @@ internal static class SnapCommand
         // Options that were not given keep the defaults of the library
         var options = new CameraOpenOptions
         {
-            Width = context.Width,
-            Height = context.Height,
+            Width = context.CaptureWidth,
+            Height = context.CaptureHeight,
             FramesPerSecond = context.Fps
         };
         if (context.WarmupMilliseconds is { } warmup)

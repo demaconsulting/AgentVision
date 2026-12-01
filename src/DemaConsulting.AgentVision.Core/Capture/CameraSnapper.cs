@@ -43,8 +43,13 @@ public sealed record SnapRequest(string Camera, string OutputPath)
     public CropRectangle? Crop { get; init; }
 
     /// <summary>
-    ///     Gets the format request, warm-up, and timeouts. The defaults suit a typical webcam.
+    ///     Gets the format request (the capture size and frame rate), warm-up, and timeouts. The defaults suit a
+    ///     typical webcam.
     /// </summary>
+    /// <remarks>
+    ///     The capture format is decided when a camera is opened. For a one-shot snapshot, which opens the camera
+    ///     itself, the request always applies; the background daemon applies it only to a camera it opens.
+    /// </remarks>
     public CameraOpenOptions Options { get; init; } = new();
 }
 

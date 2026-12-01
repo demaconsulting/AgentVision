@@ -26,11 +26,13 @@ N/A - standard test environment.
 uses (including a path with quotes), is written and read back equal. This scenario is tested by the test of the same
 name.
 
-**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v`, `cmd`, `camera`, `fps`, and `warmupMs`, and
-leaves out the members that are null. This scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
+**DaemonProtocol_Serialize_Request_UsesDocumentedNames**: The line has `v` (2), `cmd`, `camera`, `captureWidth`,
+`captureHeight`, `fps`, and `warmupMs`, has no `width` or `height`, and leaves out the members that are null. This
+scenario is tested by `DaemonProtocol_Serialize_Request_UsesDocumentedNames`.
 
-**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Responses with a ping, status, open, close, snap, and error
-payload are written and read back. This scenario is tested by `DaemonProtocol_ParseResponse_EveryPayload_RoundTrips`.
+**DaemonProtocol_ParseResponse_EveryPayload_RoundTrips**: Responses with a ping, status, open, close, snap (with and
+without a requested format), and error payload are written and read back. This scenario is tested by
+`DaemonProtocol_ParseResponse_EveryPayload_RoundTrips`.
 
 **DaemonProtocol_DaemonError_EveryKind_RoundTripsAndUnknownIsInternal**: Every kind maps to its camel-case text and
 back; an unknown text and a number are internal errors. This scenario is tested by
@@ -44,8 +46,12 @@ with a mistyped member are refused. This scenario is tested by the test of the s
 **DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored**: A request with members from the future is read. This scenario
 is tested by `DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored`.
 
-**DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope**: A version 2 snap whose crop has another type is read as
-its envelope only. This scenario is tested by `DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope`.
+**DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope**: A version 1 open with the former `width` and `height`
+members is read as its envelope only, with no capture size. This scenario is tested by
+`DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope`.
+
+**DaemonProtocol_ProtocolVersion_IsTwo**: The protocol version is 2, and a new request and a new response carry it.
+This scenario is tested by `DaemonProtocol_ProtocolVersion_IsTwo`.
 
 **DaemonProtocol_ParseRequest_ExemptCommandAtOtherVersion_IsParsed**: Ping and shutdown at version 99 are read in full.
 **DaemonProtocol_TryReadEnvelope_ValidAndInvalidLines_ReportsVersionAndOk**: The envelope of a response with an unknown

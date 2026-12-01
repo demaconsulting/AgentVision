@@ -54,21 +54,43 @@ scenario is tested by `CameraSelector_SelectCamera_NoCameras_MessageSaysNone`.
 **CameraSelector_SelectCamera_EmptyOrNull_ThrowsArgumentException**: An empty selector, a null selector, and a null list
 are rejected. This scenario is tested by `CameraSelector_SelectCamera_EmptyOrNull_ThrowsArgumentException`.
 
-**CameraSelector_SelectFormat_NoRequest_PrefersHdJpeg**: Of 4K, full HD in two pixel formats, and VGA, the full HD JPEG
-is chosen. This scenario is tested by `CameraSelector_SelectFormat_NoRequest_PrefersHdJpeg`.
+**CameraSelector_SelectFormat_NoRequest_PrefersHighestResolutionJpeg**: Of 4K in two pixel formats, full HD, and VGA,
+the 4K JPEG is chosen: the highest resolution, in the compressed format, with no upper limit. This scenario is tested by
+`CameraSelector_SelectFormat_NoRequest_PrefersHighestResolutionJpeg`.
 
-**CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate**: Full HD at 5 frames per second loses to 720p
-at 30. This scenario is tested by `CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate`.
+**CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate**: 4K at 5 frames per second loses to full HD at
+30. This scenario is tested by `CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate`.
 
-**CameraSelector_SelectFormat_Only4kFormats_ChoosesSmallestAtLeast15Fps**: A camera with only large sizes gets its
-smallest size that is fast enough. This scenario is tested by
-`CameraSelector_SelectFormat_Only4kFormats_ChoosesSmallestAtLeast15Fps`.
+**CameraSelector_SelectFormat_NoRequest_ResolutionBeatsHigherRate**: Full HD at 60 frames per second loses to 4K at 30,
+because the resolution counts before the rate once the rate is high enough. This scenario is tested by
+`CameraSelector_SelectFormat_NoRequest_ResolutionBeatsHigherRate`.
+
+**CameraSelector_SelectFormat_NoRequest_FifteenFpsIsEnoughAndJustBelowIsNot**: 4K at exactly 15 frames per second is
+chosen over VGA at 30, and 4K at 14.9 is not. This scenario is tested by
+`CameraSelector_SelectFormat_NoRequest_FifteenFpsIsEnoughAndJustBelowIsNot`.
+
+**CameraSelector_SelectFormat_NoRequest_SameResolutionPrefersHigherRateThenJpeg**: At one resolution the highest frame
+rate wins, and at the same rate JPEG wins over YUYV. This scenario is tested by
+`CameraSelector_SelectFormat_NoRequest_SameResolutionPrefersHigherRateThenJpeg`.
+
+**CameraSelector_SelectFormat_NoRequest_OnlySlowFormats_HighestRateWins**: When no format reaches 15 frames per second
+the highest rate wins, and the larger size among equal rates. This scenario is tested by
+`CameraSelector_SelectFormat_NoRequest_OnlySlowFormats_HighestRateWins`.
+
+**CameraSelector_SelectFormat_NoRequest_UnknownRate_CountsAsFastEnough**: A format whose rate is not reported counts as
+fast enough, so that its larger size is chosen. This scenario is tested by
+`CameraSelector_SelectFormat_NoRequest_UnknownRate_CountsAsFastEnough`.
+
+**CameraSelector_SelectFormat_Only4kFormats_ChoosesHighestAtLeast15Fps**: A camera with only large sizes gets its
+largest size that is fast enough, because there is no longer a size limit. This scenario is tested by
+`CameraSelector_SelectFormat_Only4kFormats_ChoosesHighestAtLeast15Fps`.
 
 **CameraSelector_SelectFormat_ExactRequest_ReturnsExact**, **CameraSelector_SelectFormat_AbsentSize_ReturnsNearest**,
 **CameraSelector_SelectFormat_OnlyWidth_IgnoresHeight**, **CameraSelector_SelectFormat_Fps_PrefersNotBelowThenClosest**,
 and **CameraSelector_SelectFormat_OnlyFps_KeepsDefaultSizePolicy**: The exact size is chosen when offered; the nearest
 size when not; an unspecified height does not count; a requested rate prefers the closest rate that is not below it; a
-rate request alone leaves the size to the default policy. Each scenario is tested by the test of the same name.
+rate request alone leaves the size to the default policy (the largest size that reaches the rate). Each scenario is
+tested by the test of the same name.
 
 **CameraSelector_SelectFormat_UnusableFormatsPresent_AreSkipped**: A larger 16-bit format is skipped for a usable one.
 This scenario is tested by `CameraSelector_SelectFormat_UnusableFormatsPresent_AreSkipped`.

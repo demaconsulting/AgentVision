@@ -477,7 +477,7 @@ public class CliSubsystemTests
         var path = Path.Combine(Path.GetTempPath(), $"cli_snap_{Guid.NewGuid()}.png");
         var args = new[]
         {
-            "snap", "--camera", "99", "--output", path, "--crop", "0,0,10,10", "--width", "640", "--height", "480",
+            "snap", "--camera", "99", "--output", path, "--crop", "0,0,10,10", "--capture-width", "640", "--capture-height", "480",
             "--fps", "30", "--warmup", "100"
         };
         var originalOut = Console.Out;
@@ -499,8 +499,8 @@ public class CliSubsystemTests
             Assert.Equal("99", context.Camera);
             Assert.Equal(path, context.OutputFile);
             Assert.NotNull(context.Crop);
-            Assert.Equal(640, context.Width);
-            Assert.Equal(480, context.Height);
+            Assert.Equal(640, context.CaptureWidth);
+            Assert.Equal(480, context.CaptureHeight);
             Assert.Equal(30, context.Fps);
             Assert.Equal(100, context.WarmupMilliseconds);
             Assert.Equal(1, context.ExitCode);

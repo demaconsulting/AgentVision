@@ -47,11 +47,13 @@ sections:
           - id: AgentVisionCore-Capture-FormatSelection
             title: >-
               The Capture subsystem shall open a camera with the format that comes closest to the requested size and
-              frame rate, with a sensible default when nothing is requested, and shall reject invalid options.
+              frame rate, with the highest resolution that offers at least 15 frames per second when nothing is
+              requested, and shall reject invalid options.
             justification: |
               The selector chooses the format, the options say what was asked, and the opener passes the choice
               to the device. A request that the camera cannot meet exactly still gives a picture, and a request
-              that makes no sense is refused before any camera is touched.
+              that makes no sense is refused before any camera is touched. The format is an open-time decision, so
+              the default is the sharpest fast picture.
             children:
               - AgentVisionCore-CameraSelector-FormatDefault
               - AgentVisionCore-CameraSelector-FormatBestMatch

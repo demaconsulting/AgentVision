@@ -82,10 +82,15 @@ decode, crop, and save step as internal members, and its own `Snap` uses them. T
 members for cameras that are already open, so a picture taken through the daemon passes the same checks and has the
 same bytes as a one-shot snapshot.
 
-**Format policy.** `CameraSelector` ranks the formats that can be converted to a picture. Without a request the
-default is the largest size not above 1920x1080 with at least 15 frames per second, then the highest rate, then JPEG,
-YUYV, NV12, UYVY, RGB24, RGB32, ARGB32, PNG in that order. With a request the nearest size wins, then the frame rate
-that is not below the request, then the same pixel-format order. A requested size that the camera lacks never fails.
+**Format policy.** `CameraSelector` ranks the formats that can be converted to a picture. The capture format is an
+open-time decision: a camera keeps the format it was opened with, and a crop or scale afterwards can only discard
+detail. Without a request the default is the highest resolution that offers at least 15 frames per second (a camera that
+reports no rate counts as fast enough), then the highest rate, then JPEG, YUYV, NV12, UYVY, RGB24, RGB32, ARGB32, PNG in
+that order; there is no upper limit on the size, and when no format reaches 15 frames per second the highest rate wins,
+then the highest resolution. With a request the nearest size wins, then the frame rate that is not below the request,
+then the same pixel-format order. A requested size that the camera lacks never fails. The default can be too much for
+the USB bandwidth of a hub that serves several cameras; the tool hints at a smaller capture format when a camera cannot
+be opened.
 
 **Disposal.** `CameraSession.Dispose` is idempotent. It marks the session closed, wakes waiting snapshots (which then
 throw `ObjectDisposedException`), disposes the device handle (which stops the camera and returns when no callback can

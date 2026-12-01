@@ -44,8 +44,8 @@ public class DaemonProtocolTests
             {
                 Command = DaemonProtocol.OpenCommand,
                 Camera = "Integrated Webcam",
-                Width = 1280,
-                Height = 720,
+                CaptureWidth = 1280,
+                CaptureHeight = 720,
                 FramesPerSecond = 29.97,
                 WarmUpMilliseconds = 500
             },
@@ -89,8 +89,8 @@ public class DaemonProtocolTests
         {
             Command = DaemonProtocol.OpenCommand,
             Camera = "0",
-            Width = 640,
-            Height = 480,
+            CaptureWidth = 640,
+            CaptureHeight = 480,
             FramesPerSecond = 30,
             WarmUpMilliseconds = 250
         };
@@ -99,9 +99,13 @@ public class DaemonProtocolTests
         var line = DaemonProtocol.Serialize(request);
 
         // Assert: the names are the ones of the protocol, and null members are left out
-        Assert.Contains("\"v\":1", line, StringComparison.Ordinal);
+        Assert.Contains("\"v\":2", line, StringComparison.Ordinal);
         Assert.Contains("\"cmd\":\"open\"", line, StringComparison.Ordinal);
         Assert.Contains("\"camera\":\"0\"", line, StringComparison.Ordinal);
+        Assert.Contains("\"captureWidth\":640", line, StringComparison.Ordinal);
+        Assert.Contains("\"captureHeight\":480", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"width\"", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"height\"", line, StringComparison.Ordinal);
         Assert.Contains("\"fps\":30", line, StringComparison.Ordinal);
         Assert.Contains("\"warmupMs\":250", line, StringComparison.Ordinal);
         Assert.DoesNotContain("output", line, StringComparison.Ordinal);
@@ -132,6 +136,11 @@ public class DaemonProtocolTests
             new DaemonResponse { Ok = true, Open = new DaemonOpenResult(summary, true) },
             new DaemonResponse { Ok = true, Close = new DaemonCloseResult([summary]) },
             new DaemonResponse { Ok = true, Snap = new DaemonSnapResult("C:\\a.png", 20, 16, summary, false) },
+            new DaemonResponse
+            {
+                Ok = true,
+                Snap = new DaemonSnapResult("C:\\a.png", 20, 16, summary, false, new CameraFormat(32, 24, "YUYV", 15))
+            },
             DaemonResponse.Failure(DaemonErrorKind.CameraNotFound, "Camera 'x' was not found.")
         };
 
@@ -185,13 +194,13 @@ public class DaemonProtocolTests
     [InlineData("[1,2]")]
     [InlineData("\"ping\"")]
     [InlineData("{}")]
-    [InlineData("{\"v\":1}")]
+    [InlineData("{\"v\":2}")]
     [InlineData("{\"cmd\":\"ping\"}")]
     [InlineData("{\"v\":\"one\",\"cmd\":\"ping\"}")]
-    [InlineData("{\"v\":1,\"cmd\":5}")]
-    [InlineData("{\"v\":1,\"cmd\":\"\"}")]
-    [InlineData("{\"v\":1,\"cmd\":\"open\",\"width\":\"wide\"}")]
-    [InlineData("{\"v\":1,\"cmd\":\"snap\",\"crop\":[1,2,3,4]}")]
+    [InlineData("{\"v\":2,\"cmd\":5}")]
+    [InlineData("{\"v\":2,\"cmd\":\"\"}")]
+    [InlineData("{\"v\":2,\"cmd\":\"open\",\"captureWidth\":\"wide\"}")]
+    [InlineData("{\"v\":2,\"cmd\":\"snap\",\"crop\":[1,2,3,4]}")]
     public void DaemonProtocol_ParseRequest_Malformed_ThrowsProtocolException(string line)
     {
         // Arrange / Act / Assert: empty lines, non-JSON, non-objects, a missing or mistyped envelope, and bad members
@@ -205,7 +214,7 @@ public class DaemonProtocolTests
     public void DaemonProtocol_ParseRequest_UnknownMembers_AreIgnored()
     {
         // Arrange: a request with members of a future version
-        const string line = "{\"v\":1,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
+        const string line = "{\"v\":2,\"cmd\":\"open\",\"camera\":\"2\",\"hdr\":true,\"extra\":{\"a\":[1,2]}}";
 
         // Act: read it
         var request = DaemonProtocol.ParseRequest(line);
@@ -216,23 +225,36 @@ public class DaemonProtocolTests
     }
 
     /// <summary>
+    ///     Test that this library speaks protocol version 2, the version that renamed the capture options.
+    /// </summary>
+    [Fact]
+    public void DaemonProtocol_ProtocolVersion_IsTwo()
+    {
+        // Arrange / Act / Assert: the constant, and the version that a new request and response carry
+        Assert.Equal(2, DaemonProtocol.ProtocolVersion);
+        Assert.Equal(2, new DaemonRequest().Version);
+        Assert.Equal(2, new DaemonResponse().Version);
+    }
+
+    /// <summary>
     ///     Test that a request of another version is read as its envelope only, because its options may mean something
     ///     else there.
     /// </summary>
     [Fact]
     public void DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope()
     {
-        // Arrange: a version 2 snap with an option whose type is not the one of version 1
-        const string line = "{\"v\":2,\"cmd\":\"snap\",\"camera\":\"0\",\"crop\":\"10,10,5,5\"}";
+        // Arrange: a version 1 open with the old width member, which version 2 renamed to captureWidth
+        const string line = "{\"v\":1,\"cmd\":\"open\",\"camera\":\"0\",\"width\":640,\"height\":480}";
 
         // Act: read it
         var request = DaemonProtocol.ParseRequest(line);
 
         // Assert: it is understood well enough to be refused, and nothing else is trusted
-        Assert.Equal(2, request.Version);
-        Assert.Equal("snap", request.Command);
+        Assert.Equal(1, request.Version);
+        Assert.Equal("open", request.Command);
         Assert.Null(request.Camera);
-        Assert.Null(request.Crop);
+        Assert.Null(request.CaptureWidth);
+        Assert.Null(request.CaptureHeight);
     }
 
     /// <summary>
@@ -273,7 +295,7 @@ public class DaemonProtocolTests
 
             // Act: write and read
             var line = DaemonProtocol.Serialize(request);
-            var parsed = DaemonProtocol.ParseRequest("{\"v\":1,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
+            var parsed = DaemonProtocol.ParseRequest("{\"v\":2,\"cmd\":\"open\",\"camera\":\"0\",\"fps\":29.97}");
 
             // Assert: the point is on the wire in both directions
             Assert.Contains("\"fps\":29.97", line, StringComparison.Ordinal);

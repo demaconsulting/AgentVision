@@ -78,6 +78,22 @@ sections:
             tests:
               - DaemonSubsystem_VersionMismatch_OtherVersion_RefusedExceptPingAndShutdown
 
+          - id: AgentVisionCore-Daemon-CaptureFormatConflict
+            title: >-
+              The Daemon subsystem shall take the picture of a snap whose capture options select another format than the
+              one an open camera streams in, shall report the format that the options would have selected, and shall
+              neither reopen the camera nor report a conflict when the options select the open format or are absent.
+            justification: |
+              The capture format is decided when a camera is opened, so a hot camera cannot follow the capture options
+              of a later snap. The picture that the camera can deliver is still wanted, and the client needs the
+              requested format to tell the user how to change the open format. Comparing the selection instead of the
+              raw numbers keeps a request for a size that the open format already is from raising a false alarm.
+            children:
+              - AgentVisionCore-DaemonRequestHandler-CaptureFormatConflict
+              - AgentVisionCore-DaemonProtocol-Version
+            tests:
+              - DaemonSubsystem_CaptureFormatConflict_SnapWithOtherFormat_ReportsRequestedFormatOverThePipe
+
           - id: AgentVisionCore-Daemon-SingleInstance
             title: >-
               The Daemon subsystem shall allow one running daemon per endpoint: a second server of a live endpoint shall

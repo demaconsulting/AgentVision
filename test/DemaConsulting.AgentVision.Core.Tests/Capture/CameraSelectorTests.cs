@@ -196,24 +196,24 @@ public class CameraSelectorTests
     }
 
     /// <summary>
-    ///     Test that without a request the default is the largest size within full HD, with a usable frame rate,
-    ///     in the preferred pixel format.
+    ///     Test that without a request the default is the highest resolution with a usable frame rate, in the preferred
+    ///     pixel format.
     /// </summary>
     [Fact]
-    public void CameraSelector_SelectFormat_NoRequest_PrefersHdJpeg()
+    public void CameraSelector_SelectFormat_NoRequest_PrefersHighestResolutionJpeg()
     {
-        // Arrange: a camera with 4K, full HD in two pixel formats, and VGA
+        // Arrange: a camera with 4K in two pixel formats, full HD, and VGA
         var camera = WithFormats(
+            new CameraFormat(3840, 2160, "YUYV", 30),
             new CameraFormat(3840, 2160, "JPEG", 30),
-            new CameraFormat(1920, 1080, "YUYV", 30),
             new CameraFormat(1920, 1080, "JPEG", 30),
             new CameraFormat(640, 480, "JPEG", 30));
 
         // Act: choose without a request
         var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
 
-        // Assert: full HD JPEG, not 4K and not the raw format
-        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), format);
+        // Assert: the highest resolution in the compressed format; there is no upper limit
+        Assert.Equal(new CameraFormat(3840, 2160, "JPEG", 30), format);
     }
 
     /// <summary>
@@ -222,23 +222,126 @@ public class CameraSelectorTests
     [Fact]
     public void CameraSelector_SelectFormat_NoRequest_SkipsFormatsBelowMinimumRate()
     {
-        // Arrange: full HD at 5 fps and 720p at 30 fps
+        // Arrange: 4K at 5 fps and 1080p at 30 fps
         var camera = WithFormats(
-            new CameraFormat(1920, 1080, "JPEG", 5),
-            new CameraFormat(1280, 720, "JPEG", 30));
+            new CameraFormat(3840, 2160, "JPEG", 5),
+            new CameraFormat(1920, 1080, "JPEG", 30));
 
         // Act: choose without a request
         var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
 
         // Assert: the fast format wins
-        Assert.Equal(new CameraFormat(1280, 720, "JPEG", 30), format);
+        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), format);
     }
 
     /// <summary>
-    ///     Test that a camera that only offers sizes above full HD gets its smallest size that is fast enough.
+    ///     Test that a larger size at 30 frames per second beats a smaller size at 60, because the resolution comes
+    ///     before the rate once the rate is high enough.
     /// </summary>
     [Fact]
-    public void CameraSelector_SelectFormat_Only4kFormats_ChoosesSmallestAtLeast15Fps()
+    public void CameraSelector_SelectFormat_NoRequest_ResolutionBeatsHigherRate()
+    {
+        // Arrange: 4K at 30 fps and full HD at 60 fps
+        var camera = WithFormats(
+            new CameraFormat(1920, 1080, "JPEG", 60),
+            new CameraFormat(3840, 2160, "JPEG", 30));
+
+        // Act: choose without a request
+        var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
+
+        // Assert: 4K at 30 fps
+        Assert.Equal(new CameraFormat(3840, 2160, "JPEG", 30), format);
+    }
+
+    /// <summary>
+    ///     Test that the exact rate gate is 15 frames per second: 15 is fast enough, below it is not.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectFormat_NoRequest_FifteenFpsIsEnoughAndJustBelowIsNot()
+    {
+        // Arrange: 4K at exactly 15 fps, and 4K-like at 14.9 fps (larger) next to VGA at 30 fps
+        var atGate = WithFormats(
+            new CameraFormat(3840, 2160, "JPEG", 15),
+            new CameraFormat(640, 480, "JPEG", 30));
+        var belowGate = WithFormats(
+            new CameraFormat(3840, 2160, "JPEG", 14.9),
+            new CameraFormat(640, 480, "JPEG", 30));
+
+        // Act: choose without a request
+        var chosenAtGate = CameraSelector.SelectFormat(atGate, new CameraOpenOptions());
+        var chosenBelowGate = CameraSelector.SelectFormat(belowGate, new CameraOpenOptions());
+
+        // Assert: 15 fps passes the gate, 14.9 fps does not
+        Assert.Equal(new CameraFormat(3840, 2160, "JPEG", 15), chosenAtGate);
+        Assert.Equal(new CameraFormat(640, 480, "JPEG", 30), chosenBelowGate);
+    }
+
+    /// <summary>
+    ///     Test that at the same resolution the higher frame rate wins, and at the same rate too the compressed pixel
+    ///     format.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectFormat_NoRequest_SameResolutionPrefersHigherRateThenJpeg()
+    {
+        // Arrange: one size at three rates, and the highest rate in two pixel formats
+        var camera = WithFormats(
+            new CameraFormat(1920, 1080, "YUYV", 30),
+            new CameraFormat(1920, 1080, "JPEG", 20),
+            new CameraFormat(1920, 1080, "YUYV", 60),
+            new CameraFormat(1920, 1080, "JPEG", 60));
+
+        // Act: choose without a request
+        var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
+
+        // Assert: the highest rate, in JPEG
+        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 60), format);
+    }
+
+    /// <summary>
+    ///     Test that a camera that offers only slow formats gets its fastest one, and the highest resolution among
+    ///     the fastest.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectFormat_NoRequest_OnlySlowFormats_HighestRateWins()
+    {
+        // Arrange: nothing reaches 15 fps
+        var camera = WithFormats(
+            new CameraFormat(3840, 2160, "JPEG", 5),
+            new CameraFormat(1920, 1080, "JPEG", 10),
+            new CameraFormat(1280, 720, "JPEG", 10),
+            new CameraFormat(640, 480, "JPEG", 7));
+
+        // Act: choose without a request
+        var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
+
+        // Assert: the highest rate; at that rate the larger size
+        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 10), format);
+    }
+
+    /// <summary>
+    ///     Test that a camera that reports no frame rate counts as fast enough, so that its largest size is chosen.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectFormat_NoRequest_UnknownRate_CountsAsFastEnough()
+    {
+        // Arrange: a camera that reports no rate for its large format, next to a small fast one
+        var camera = WithFormats(
+            new CameraFormat(1920, 1080, "JPEG", 0),
+            new CameraFormat(640, 480, "JPEG", 30));
+
+        // Act: choose without a request
+        var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
+
+        // Assert: the large format
+        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 0), format);
+    }
+
+    /// <summary>
+    ///     Test that a camera that only offers sizes above full HD opens at its highest resolution, because the old
+    ///     limit of 1920x1080 is gone.
+    /// </summary>
+    [Fact]
+    public void CameraSelector_SelectFormat_Only4kFormats_ChoosesHighestAtLeast15Fps()
     {
         // Arrange: a camera with only large formats
         var camera = WithFormats(
@@ -249,8 +352,8 @@ public class CameraSelectorTests
         // Act: choose without a request
         var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions());
 
-        // Assert: the smallest fast size
-        Assert.Equal(new CameraFormat(2592, 1944, "JPEG", 30), format);
+        // Assert: the largest fast size
+        Assert.Equal(new CameraFormat(3840, 2160, "JPEG", 30), format);
     }
 
     /// <summary>
@@ -331,21 +434,22 @@ public class CameraSelectorTests
     }
 
     /// <summary>
-    ///     Test that a frame rate request alone keeps the default size policy.
+    ///     Test that a frame rate request alone keeps the default size policy: the highest resolution that reaches the rate.
     /// </summary>
     [Fact]
     public void CameraSelector_SelectFormat_OnlyFps_KeepsDefaultSizePolicy()
     {
-        // Arrange: full HD at 30 fps and VGA at 60 fps
+        // Arrange: full HD at 30 fps, VGA at 60 fps, and HD at 60 fps
         var camera = WithFormats(
             new CameraFormat(1920, 1080, "JPEG", 30),
+            new CameraFormat(1280, 720, "JPEG", 60),
             new CameraFormat(640, 480, "JPEG", 60));
 
         // Act: choose 60 fps
         var format = CameraSelector.SelectFormat(camera, new CameraOpenOptions { FramesPerSecond = 60 });
 
-        // Assert: the only format that reaches 60 fps
-        Assert.Equal(new CameraFormat(640, 480, "JPEG", 60), format);
+        // Assert: the largest format that reaches 60 fps
+        Assert.Equal(new CameraFormat(1280, 720, "JPEG", 60), format);
     }
 
     /// <summary>

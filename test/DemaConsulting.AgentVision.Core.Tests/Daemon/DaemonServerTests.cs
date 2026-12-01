@@ -220,7 +220,7 @@ public class DaemonServerTests
 
         // Act: send text that is not a request, and a request with no command
         var garbage = await RawPipe.ExchangeAsync(daemon.Endpoint, "this is not json");
-        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1}");
+        var noCommand = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2}");
 
         // Assert: both are answered with an invalid-request error, and the daemon still answers
         Assert.Equal(DaemonErrorKind.InvalidRequest, DaemonProtocol.ParseResponse(garbage!).Error!.ErrorKind);
@@ -264,7 +264,7 @@ public class DaemonServerTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
         await using (var leaving = await ConnectRawAsync(daemon.Endpoint))
         {
-            await leaving.WriteAsync("{\"v\":1,\"cmd\":\"sn"u8.ToArray(), TestContext.Current.CancellationToken);
+            await leaving.WriteAsync("{\"v\":2,\"cmd\":\"sn"u8.ToArray(), TestContext.Current.CancellationToken);
             await leaving.FlushAsync(TestContext.Current.CancellationToken);
         }
 

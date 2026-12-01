@@ -32,11 +32,13 @@ sections:
               - id: AgentVisionCore-DaemonProtocol-Commands
                 title: >-
                   The DaemonProtocol shall carry the requests of every command (ping, status, open, close, snap, and
-                  shutdown) with their options, and every kind of response payload, unchanged through a JSON line, and
-                  shall ignore members that it does not know.
+                  shutdown) with their options, including the capture width and capture height as captureWidth and
+                  captureHeight, and every kind of response payload, including the requested format of a snap, unchanged
+                  through a JSON line, and shall ignore members that it does not know.
                 justification: |
                   The commands are the whole interface of the daemon. Ignoring unknown members lets a newer client
-                  add an option without breaking an older daemon.
+                  add an option without breaking an older daemon. The capture options carry the names of the
+                  command-line options, so that a request reads like the command that caused it.
                 tests:
                   - DaemonProtocol_ParseRequest_SerializedRequest_RoundTrips
                   - DaemonProtocol_ParseResponse_EveryPayload_RoundTrips
@@ -71,13 +73,16 @@ sections:
 
               - id: AgentVisionCore-DaemonProtocol-Version
                 title: >-
-                  The DaemonProtocol shall name its version in every message, and shall read a request of another
+                  The DaemonProtocol shall name its version (version 2, which renamed the capture options and added the
+                  requested format to the answer of a snap) in every message, and shall read a request of another
                   version as its envelope only, because the other members may mean something else in that version.
                 justification: |
-                  The meaning of the options can change between versions. Reading only the envelope of a foreign request
-                  lets the daemon refuse it precisely, without acting on options that it might misunderstand.
+                  The meaning of the options can change between versions, as it did when the capture options were
+                  renamed. Reading only the envelope of a foreign request lets the daemon refuse it precisely, without
+                  acting on options that it might misunderstand.
                 tests:
                   - DaemonProtocol_ParseRequest_OtherVersion_KeepsOnlyEnvelope
+                  - DaemonProtocol_ProtocolVersion_IsTwo
 
               - id: AgentVisionCore-DaemonProtocol-FrozenEnvelope
                 title: >-

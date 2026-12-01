@@ -2,7 +2,7 @@ package AgentVisionCore_DaemonRequestHandler {
     private import SoftwareItemMetadata::*;
 
     part def DaemonRequestHandler {
-        doc /* Turns one request of the daemon protocol into one response with no input or output of its own: answers ping, status, open, close, snap, and shutdown, takes pictures with the steps of the one-shot snapshot, and turns every failure of a request into an error response. */
+        doc /* Turns one request of the daemon protocol into one response with no input or output of its own: answers ping, status, open, close, snap, and shutdown, takes pictures with the steps of the one-shot snapshot, reports the format that the capture options of a snap would have selected when a camera is already open in another one, and turns every failure of a request into an error response. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Core/Daemon/DaemonRequestHandler.cs");
@@ -21,6 +21,9 @@ package AgentVisionCore_DaemonRequestHandler {
 
     // A picture is validated, cropped, and saved with the shared steps of the one-shot snapshot, so it is identical.
     dependency DaemonRequestHandlerUsesCameraSnapper from DaemonRequestHandler to AgentVisionCore_CameraSnapper::CameraSnapper;
+
+    // A snap whose capture options select another format than the open one is detected with the selector of the format.
+    dependency DaemonRequestHandlerUsesCameraSelector from DaemonRequestHandler to AgentVisionCore_CameraSelector::CameraSelector;
 
     // The failures of the sessions and the frames are mapped to error kinds.
     dependency DaemonRequestHandlerUsesCameraSession from DaemonRequestHandler to AgentVisionCore_CameraSession::CameraSession;

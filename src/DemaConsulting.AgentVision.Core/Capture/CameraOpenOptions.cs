@@ -50,21 +50,28 @@ public sealed record CameraOpenOptions
     public static readonly TimeSpan MaxDuration = TimeSpan.FromHours(1);
 
     /// <summary>
-    ///     Gets the requested frame width in pixels, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture width in pixels, or <see langword="null"/> for no preference.
     /// </summary>
-    /// <remarks>When set, it must be positive.</remarks>
+    /// <remarks>
+    ///     When set, it must be positive. The capture format is decided when a camera is opened: the value has no
+    ///     effect on a camera that is already open. With no preference at all, the camera opens at its highest
+    ///     resolution that offers at least 15 frames per second.
+    /// </remarks>
     public int? Width { get; init; }
 
     /// <summary>
-    ///     Gets the requested frame height in pixels, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture height in pixels, or <see langword="null"/> for no preference.
     /// </summary>
-    /// <remarks>When set, it must be positive.</remarks>
+    /// <remarks>When set, it must be positive. Like <see cref="Width"/>, it applies only when a camera is opened.</remarks>
     public int? Height { get; init; }
 
     /// <summary>
     ///     Gets the requested frame rate in frames per second, or <see langword="null"/> for no preference.
     /// </summary>
-    /// <remarks>When set, it must be a positive, finite number.</remarks>
+    /// <remarks>
+    ///     When set, it must be a positive, finite number. Like <see cref="Width"/>, it applies only when a camera
+    ///     is opened.
+    /// </remarks>
     public double? FramesPerSecond { get; init; }
 
     /// <summary>

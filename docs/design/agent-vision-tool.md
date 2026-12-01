@@ -81,7 +81,8 @@ temporary file paths.
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias
   for `--results`), `--depth <n>`, and `--log <file>`; the `snap`, `open`, and `close` commands also take
   `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>` and
-  `--crop <x,y,w,h>`, and the `snap` and `open` commands take `--width <px>`, `--height <px>`, `--fps <n>`, and
+  `--crop <x,y,w,h>`, and the `snap` and `open` commands take `--capture-width <px>`, `--capture-height <px>`,
+  `--fps <n>`, and
   `--warmup <ms>`. The hidden argument `--daemon` makes the process the background daemon and is not part of the public
   contract. Returns exit code 0 for success and 1 for failures. The `cameras` command returns 0 also when no camera is
   found; the `snap` command returns 0 only when the picture was saved; `stop`, `status`, and `close --all` return 0 also

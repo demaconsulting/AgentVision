@@ -57,8 +57,10 @@ exit code is 1, and no file exists. The result does not depend on the machine. T
 `Program_Run_SnapCommand_RunsSnap`.
 
 **Program_Run_Help_ListsSnapAndOptions**: `Program.Run` is called with a context from `["--help"]`; the usage text
-contains the `snap` command and the options `--camera`, `--output`, `--crop`, `--width`, `--height`, `--fps`, and
-`--warmup`, and exit code is 0. This scenario is tested by `Program_Run_Help_ListsSnapAndOptions`.
+contains the `snap` command and the options `--camera`, `--output`, `--crop`, `--capture-width`, `--capture-height`,
+`--fps`, and
+`--warmup` (and not the former `--width` and `--height`), and exit code is 0. This scenario is tested by
+`Program_Run_Help_ListsSnapAndOptions`.
 
 **Program_Run_NoCommand_DisplaysGuidance**: `Program.Run` is called with an empty argument array;
 the output names the usage text (`agentvision --help`) and the help topics (`agentvision help`),

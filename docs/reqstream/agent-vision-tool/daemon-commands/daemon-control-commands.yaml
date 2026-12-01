@@ -60,18 +60,21 @@ sections:
 
               - id: AgentVisionTool-DaemonControlCommands-Open
                 title: >-
-                  The DaemonControlCommands class shall open the chosen camera in the daemon with the requested size,
-                  frame rate, and warm-up when the `open` command runs, shall report the camera and its format, and
+                  The DaemonControlCommands class shall open the chosen camera in the daemon with the requested capture
+                  size, frame rate, and warm-up when the `open` command runs, shall report the camera and its format,
                   shall report an already open camera as it is, without opening it again and with a note that the
-                  format options were not applied.
+                  capture options were not applied and how to change them, and shall add the hint to ask for a smaller
+                  capture format to the error of a camera that cannot be opened when no capture option was given.
                 justification: |
-                  Opening ahead of time is the purpose of the command. Opening an open camera again is not an error
-                  but must not change a camera that other pictures depend on, and the user must learn why the options
-                  had no effect.
+                  Opening ahead of time is the purpose of the command, and it is where the capture format is decided.
+                  Opening an open camera again is not an error but must not change a camera that other pictures depend
+                  on, and the user must learn why the options had no effect and how to change the format. A camera
+                  that fails to open at the default (highest) resolution may only need a smaller capture format.
                 tests:
                   - DaemonControlCommands_Open_Camera_OpensItInDaemonAndReportsFormat
                   - DaemonControlCommands_Open_WithFormatOptions_DaemonOpensThatFormat
                   - DaemonControlCommands_Open_TwiceWithOtherFormat_ReportsAlreadyOpenAndKeepsFormat
+                  - DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem
                   - DaemonControlCommands_Open_ContextWithoutCamera_ThrowsInvalidOperationException
 
               - id: AgentVisionTool-DaemonControlCommands-Close

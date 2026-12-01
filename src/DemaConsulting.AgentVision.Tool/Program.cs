@@ -249,9 +249,9 @@ internal static class Program
         context.WriteLine("  --output <file>            The file to write: .png, .jpg, .jpeg, or .bmp (required)");
         context.WriteLine("  --crop <x,y,w,h>           Keep only this region of the picture, in pixels");
         context.WriteLine("");
-        context.WriteLine("Options of the snap and open commands:");
-        context.WriteLine("  --width <px>               Prefer this frame width");
-        context.WriteLine("  --height <px>              Prefer this frame height");
+        context.WriteLine("Options of the snap and open commands (the capture format is decided when a camera is opened):");
+        context.WriteLine("  --capture-width <px>       Capture at this width (default: the highest resolution that offers at least 15 fps)");
+        context.WriteLine("  --capture-height <px>      Capture at this height");
         context.WriteLine("  --fps <n>                  Prefer this frame rate");
         context.WriteLine("  --warmup <ms>              Discard frames for this long after the camera starts (default: 1000)");
         context.WriteLine("");

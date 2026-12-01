@@ -44,7 +44,9 @@ argument is not listed in the usage text.
 **Crop**: `CropRectangle?` — The region supplied after `--crop` as `x,y,w,h`, or `null`. The type is the library's
 value type; the Context only parses it.
 
-**Width**, **Height**: `int?` — The sizes supplied after `--width` and `--height`, from 1; `null` when not given.
+**CaptureWidth**, **CaptureHeight**: `int?` — The capture sizes supplied after `--capture-width` and
+`--capture-height`, from 1; `null` when not given. They are the capture format that a camera is opened with, and they
+replace the former `--width` and `--height`, which are no longer arguments.
 
 **Fps**: `double?` — The frame rate supplied after `--fps`, a finite number above 0 read with the invariant culture;
 `null` when not given.
@@ -72,10 +74,12 @@ supplied via `--depth`.
 
 Delegates to the private `ArgumentParser` helper to parse flags and the commands `cameras`, `snap`, `start`, `stop`,
 `status`, `open`, and `close` (positional words, recognized by an ordinal comparison, that may stand among the options
-and may be given only once), the options `--camera`, `--output`, `--crop`, `--width`, `--height`, `--fps`, and
+and may be given only once), the options `--camera`, `--output`, `--crop`, `--capture-width`, `--capture-height`,
+`--fps`, and
 `--warmup`, the flag `--all`, and the hidden flag `--daemon`. After the last argument the parser checks that the
 commands and options belong together with one table: each option has the commands that accept it (`--camera` the `snap`,
-`open`, and `close` commands; `--output` and `--crop` `snap`; `--width`, `--height`, `--fps`, and `--warmup` `snap` and
+`open`, and `close` commands; `--output` and `--crop` `snap`; `--capture-width`, `--capture-height`, `--fps`, and
+`--warmup` `snap` and
 `open`; `--all` `close`), at most one command is given, an option is not given without a command that accepts it, and a
 command has what it requires: `snap` the camera and the output file, `open` the camera, and `close` exactly one of
 `--camera` and `--all` (the requirements are skipped when help or the version was asked for, so that `snap --help`
@@ -98,6 +102,14 @@ arguments; throws `InvalidOperationException` if the log file cannot be opened.
 - *Postconditions*: `_hasErrors` is true; message is on stderr in red (unless `Silent`) and in
   the log file (if open).
 
+**WriteWarning**: Writes a warning that does not make the run fail.
+
+- *Parameters*: `string message` — the warning, without the `Warning:` prefix.
+- *Returns*: `void`.
+- *Preconditions*: None.
+- *Postconditions*: `_hasErrors` is unchanged, so `ExitCode` is unchanged; the line `Warning: {message}` is on stderr
+  in yellow (unless `Silent`) and in the log file (if open).
+
 **Dispose**: Disposes the log file writer.
 
 - *Parameters*: None.
@@ -108,22 +120,20 @@ arguments; throws `InvalidOperationException` if the log file cannot be opened.
 
 #### Error Handling
 
-`Create` throws `ArgumentException` ("Unsupported argument '{arg}'") for any unrecognized flag
-or command, or missing required value, and ("The '{command}' command can be given only once")
-when a command is repeated. It also throws `ArgumentException` for an
-invalid option value (a `--crop` that is not four integers `x,y,width,height` with `x` and `y` not negative and
-`width` and `height` positive; a `--width`, `--height` below 1; a `--fps` that is not a number above 0; a
-`--warmup` outside 0 to 60000), for two different commands ("Only one command can be given: use either 'snap' or
-'cameras'", the two named in a fixed order), for an option without a command that accepts it ("{option} can be used only
-with the 'snap' command", or "... the 'snap' or 'open' command", or "... the 'snap', 'open', or 'close' command"),
-for a command without its options ("The 'snap' command requires --camera <index|id|name>", "... requires --output
-<file>", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires --camera <index|id|name>
-or --all", or "... takes either --camera <index|id|name> or --all, not both"), and for the hidden `--daemon`
-argument with a command or a command option. It throws `InvalidOperationException`
-("Failed to open log file '{path}': {detail}") when the `--log` file cannot be opened. Both
-exceptions propagate to `Program.Main`.
+`Create` throws `ArgumentException` ("Unsupported argument '{arg}'") for any unrecognized flag or command, or missing
+required value, and ("The '{command}' command can be given only once") when a command is repeated. It also throws
+`ArgumentException` for an invalid option value (a `--crop` that is not four integers `x,y,width,height` with `x` and
+`y` not negative and `width` and `height` positive; a `--capture-width`, `--capture-height` below 1; a `--fps` that is
+not a number above 0; a `--warmup` outside 0 to 60000), for two different commands ("Only one command can be given: use
+either 'snap' or 'cameras'", the two named in a fixed order), for an option without a command that accepts it ("{option}
+can be used only with the 'snap' command", or "... the 'snap' or 'open' command", or "... the 'snap', 'open', or 'close'
+command"), for a command without its options ("The 'snap' command requires --camera <index|id|name>", "... requires
+--output <file>", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires --camera
+<index|id|name> or --all", or "... takes either --camera <index|id|name> or --all, not both"), and for the hidden
+`--daemon` argument with a command or a command option. It throws `InvalidOperationException` ("Failed to open log file
+'{path}': {detail}") when the `--log` file cannot be opened. Both exceptions propagate to `Program.Main`.
 
-`WriteLine` and `WriteError` do not throw; they write to whichever output channels are
+`WriteLine`, `WriteWarning`, and `WriteError` do not throw; they write to whichever output channels are
 available.
 
 `Dispose` does not throw; any disposal errors are silently ignored.

@@ -121,19 +121,37 @@ sections:
 
       - id: AgentVisionCore-System-FormatRequest
         title: >-
-          The library shall let a caller request a frame size and frame rate, shall open the camera with the
-          format that comes closest to the request, and shall choose a sensible format when nothing is requested.
+          The library shall let a caller request a capture size and frame rate when a camera is opened, shall open the
+          camera with the format that comes closest to the request, and shall open the highest resolution that offers
+          at least 15 frames per second when nothing is requested.
         tags: [system]
         justification: |
           Cameras offer many formats, and which one is right depends on the use: a small picture is enough to
-          read a gauge, a large one is needed for text. A request that the camera cannot meet exactly must still
-          give a picture, and a caller that states no wish must get a format that is fast, bright, and not
-          needlessly large.
+          read a gauge, a large one is needed for text and for looking at a detail after a region is chosen. A request
+          that the camera cannot meet exactly must still give a picture, and a caller that states no wish must get the
+          sharpest picture that is still fast: the capture format is decided once, when the camera is opened, and a
+          later crop or scale can only discard detail, never add it. Several high-resolution cameras on one USB hub
+          may not open together, so the request must stay available as the remedy.
         children:
           - AgentVisionCore-Capture-FormatSelection
         tests:
           - AgentVisionCore_Capture_FakeCamera_RequestedFormat_IsOpened
           - AgentVisionCore_Capture_FakeCamera_NoRequest_OpensDefaultFormat
+
+      - id: AgentVisionCore-System-CaptureFormatConflict
+        title: >-
+          The library shall take the picture of a snap that asks for another capture format than the one the camera is
+          open in, and shall report the format that the request would have selected, without opening the camera again.
+        tags: [system]
+        justification: |
+          A hot camera keeps its format until it is closed, so the capture options of a later snap cannot apply. Failing
+          the snap would waste a picture that is available, and ignoring the options silently would hide why the picture
+          is not the size that was asked for. Completing the snap and reporting the requested format lets the caller
+          warn, and tell the user to close and open the camera, without losing anything.
+        children:
+          - AgentVisionCore-Daemon-CaptureFormatConflict
+        tests:
+          - AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat
 
       - id: AgentVisionCore-System-WarmUp
         title: >-
@@ -267,9 +285,9 @@ sections:
 
       - id: AgentVisionCore-System-DaemonProtocol
         title: >-
-          The library shall let a client and the daemon talk through a versioned protocol of one JSON line per request
-          and per response, and shall refuse requests of another protocol version while still letting any version
-          recognize and stop the daemon.
+          The library shall let a client and the daemon talk through a versioned protocol (currently version 2) of one
+          JSON line per request and per response, and shall refuse requests of another protocol version while still
+          letting any version recognize and stop the daemon.
         tags: [system]
         justification: |
           The daemon and its client may come from different releases, for example after a tool update while a daemon

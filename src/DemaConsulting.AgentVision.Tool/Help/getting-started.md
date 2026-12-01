@@ -108,7 +108,9 @@ the small lock and log files of the daemon. It looks at the video capture device
    supports. It exits 0 when there is no camera too; see [[cameras]].
 5. **Save a picture.** The command that [[#snap]] prints saves one
    picture of a camera to a file. Use the index or the `Id` that `cameras`
-   shows; see [[snap]] for cropping, sizes, and the warm-up.
+   shows; see [[snap]] for cropping, the capture format, and the warm-up. By
+   default a camera opens at its highest resolution that offers 15 frames per
+   second or more; ask for less with `--capture-width` and `--capture-height`.
 6. **Make it fast.** Opening a camera takes several seconds. The commands
    that [[#daemon]] prints start a background daemon that keeps the
    camera open, so that every later `snap` is almost instant, and then stop

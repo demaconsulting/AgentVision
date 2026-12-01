@@ -70,13 +70,19 @@ they do.
 | `--all` | `close` | Close every open camera, instead of `--camera`. |
 | `--output <file>` | `snap` | Required. The picture file: `.png`, `.jpg`, `.jpeg`, or `.bmp`. |
 | `--crop <x,y,w,h>` | `snap` | Keep only this region of the picture, in pixels. |
-| `--width <px>`, `--height <px>` | `snap`, `open` | Prefer this picture size. |
-| `--fps <n>` | `snap`, `open` | Prefer this frame rate. |
+| `--capture-width <px>`, `--capture-height <px>` | `snap`, `open` | Capture at this size; default: the highest. |
+| `--fps <n>` | `snap`, `open` | Prefer this capture frame rate. |
 | `--warmup <ms>` | `snap`, `open` | Discard the frames of the first milliseconds, 0 to 60000; default 1000. |
 
-`close` needs exactly one of `--camera` and `--all`. The environment variable
+`close` needs exactly one of `--camera` and `--all`. The capture format is decided
+when a camera is opened, so the capture options matter for `open` and for a
+`snap` that opens the camera; for a camera that is already open they only
+cause a warning from `snap`. The environment variable
 `AGENTVISION_INSTANCE` selects a separate daemon for all commands that use it;
 see [[daemon]].
+
+**Warnings.** A warning is printed as `Warning: ...` on the error channel. It
+does not change the exit code. `--silent` hides it and `--log` keeps it.
 
 **Order.** `--version`, when all arguments are valid, prints only the
 version and skips everything else. Without it, the tool prints a banner,

@@ -92,7 +92,11 @@ public sealed class DaemonToolHardwareSmokeTests : IDisposable
             var start = scope.Run(out var startOutput, "start");
             var processId = DaemonProcessScope.ParseProcessId(startOutput);
             var firstTimer = Stopwatch.GetTimestamp();
-            var first = scope.Run(out var firstOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "first.png"));
+            // The first snap opens the camera, so it names the capture format (a small one keeps the test light); the
+            // later snaps use the camera as it is open
+            var first = scope.Run(
+                out var firstOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "first.png"),
+                "--capture-width", "640", "--capture-height", "480");
             var firstTime = Stopwatch.GetElapsedTime(firstTimer);
             var secondTimer = Stopwatch.GetTimestamp();
             var second = scope.Run(out var secondOutput, "snap", "--camera", camera.Id, "--output", Path.Combine(folder, "second.png"));

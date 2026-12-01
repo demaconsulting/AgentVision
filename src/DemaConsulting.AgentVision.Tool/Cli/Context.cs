@@ -129,14 +129,14 @@ internal sealed class Context : IDisposable
     public CropRectangle? Crop { get; private init; }
 
     /// <summary>
-    ///     Gets the requested frame width in pixels, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture width in pixels, or <see langword="null"/> for no preference.
     /// </summary>
-    public int? Width { get; private init; }
+    public int? CaptureWidth { get; private init; }
 
     /// <summary>
-    ///     Gets the requested frame height in pixels, or <see langword="null"/> for no preference.
+    ///     Gets the requested capture height in pixels, or <see langword="null"/> for no preference.
     /// </summary>
-    public int? Height { get; private init; }
+    public int? CaptureHeight { get; private init; }
 
     /// <summary>
     ///     Gets the requested frame rate in frames per second, or <see langword="null"/> for no preference.
@@ -203,8 +203,8 @@ internal sealed class Context : IDisposable
             Camera = parser.Camera,
             OutputFile = parser.OutputFile,
             Crop = parser.Crop,
-            Width = parser.Width,
-            Height = parser.Height,
+            CaptureWidth = parser.CaptureWidth,
+            CaptureHeight = parser.CaptureHeight,
             Fps = parser.Fps,
             WarmupMilliseconds = parser.WarmupMilliseconds,
             ResultsFile = parser.ResultsFile,
@@ -361,14 +361,14 @@ internal sealed class Context : IDisposable
         public CropRectangle? Crop { get; private set; }
 
         /// <summary>
-        ///     Gets the requested frame width.
+        ///     Gets the requested capture width.
         /// </summary>
-        public int? Width { get; private set; }
+        public int? CaptureWidth { get; private set; }
 
         /// <summary>
-        ///     Gets the requested frame height.
+        ///     Gets the requested capture height.
         /// </summary>
-        public int? Height { get; private set; }
+        public int? CaptureHeight { get; private set; }
 
         /// <summary>
         ///     Gets the requested frame rate.
@@ -491,8 +491,8 @@ internal sealed class Context : IDisposable
             yield return ("--camera", Camera != null, [SnapName, OpenName, CloseName]);
             yield return ("--output", OutputFile != null, [SnapName]);
             yield return ("--crop", Crop != null, [SnapName]);
-            yield return ("--width", Width != null, [SnapName, OpenName]);
-            yield return ("--height", Height != null, [SnapName, OpenName]);
+            yield return ("--capture-width", CaptureWidth != null, [SnapName, OpenName]);
+            yield return ("--capture-height", CaptureHeight != null, [SnapName, OpenName]);
             yield return ("--fps", Fps != null, [SnapName, OpenName]);
             yield return ("--warmup", WarmupMilliseconds != null, [SnapName, OpenName]);
             yield return ("--all", All, [CloseName]);
@@ -592,12 +592,12 @@ internal sealed class Context : IDisposable
                     Crop = GetRequiredCropArgument(arg, args, index);
                     return index + 1;
 
-                case "--width":
-                    Width = GetRequiredIntArgument(arg, args, index, "a width in pixels");
+                case "--capture-width":
+                    CaptureWidth = GetRequiredIntArgument(arg, args, index, "a capture width in pixels");
                     return index + 1;
 
-                case "--height":
-                    Height = GetRequiredIntArgument(arg, args, index, "a height in pixels");
+                case "--capture-height":
+                    CaptureHeight = GetRequiredIntArgument(arg, args, index, "a capture height in pixels");
                     return index + 1;
 
                 case "--fps":
@@ -767,6 +767,33 @@ internal sealed class Context : IDisposable
 
         // Write to log file if logging is enabled
         _logWriter?.WriteLine(message);
+    }
+
+    /// <summary>
+    ///     Writes a warning to the error console and log file (if logging is enabled).
+    /// </summary>
+    /// <param name="message">The warning to write, without the <c>Warning:</c> prefix.</param>
+    /// <remarks>
+    ///     The line is written as <c>Warning: ...</c> to stderr, in yellow. Unlike <see cref="WriteError"/> a warning
+    ///     does not change <see cref="ExitCode"/>: the command succeeded, and the warning only tells the user about
+    ///     something that was ignored or may surprise them. Stderr output is suppressed when <see cref="Silent"/> is
+    ///     <c>true</c>, but the line is still written to the log file when one is open.
+    /// </remarks>
+    public void WriteWarning(string message)
+    {
+        var line = $"Warning: {message}";
+
+        // Write to error console unless silent mode is enabled; the exit code stays as it is
+        if (!Silent)
+        {
+            var previousColor = Console.ForegroundColor;
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.Error.WriteLine(line);
+            Console.ForegroundColor = previousColor;
+        }
+
+        // Write to log file if logging is enabled
+        _logWriter?.WriteLine(line);
     }
 
     /// <summary>

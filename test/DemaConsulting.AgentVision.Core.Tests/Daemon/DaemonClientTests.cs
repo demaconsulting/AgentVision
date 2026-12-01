@@ -35,7 +35,7 @@ public class DaemonClientTests
     /// <summary>
     ///     The version that the scripted daemons pretend to speak.
     /// </summary>
-    private const int OtherVersion = 2;
+    private const int OtherVersion = 1;
 
     /// <summary>
     ///     Test that a client reports a missing daemon at once, from the lock file, without trying to connect.
@@ -149,8 +149,8 @@ public class DaemonClientTests
     /// </summary>
     /// <param name="answer">What the scripted daemon answers.</param>
     [Theory]
-    [InlineData("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"no\"}}")]
-    [InlineData("{\"v\":2,\"ok\":true,\"status\":{\"cameras\":[]}}")]
+    [InlineData("{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"no\"}}")]
+    [InlineData("{\"v\":1,\"ok\":true,\"status\":{\"cameras\":[]}}")]
     public void DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy(string answer)
     {
         // Arrange: a daemon that answers as another version would
@@ -170,20 +170,45 @@ public class DaemonClientTests
     }
 
     /// <summary>
-    ///     Test that the version in the message is the version of the daemon.
+    ///     Test that the version in the message is the version of the daemon: a daemon of protocol version 1, which
+    ///     is what a daemon of the previous release speaks, is refused with both versions named.
     /// </summary>
     [Fact]
-    public void DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2()
+    public void DaemonClient_GetStatus_DaemonOfVersion1_MessageNamesBothVersionsAndRemedy()
     {
-        // Arrange: a daemon of version 2
+        // Arrange: a daemon of version 1, as an older AgentVision left running
         using var folder = new TempDirectory();
         var endpoint = TestDaemon.NewEndpoint(folder);
-        using var daemon = new ScriptedDaemon(endpoint, _ => "{\"v\":2,\"ok\":true}");
+        using var daemon = new ScriptedDaemon(endpoint, _ => "{\"v\":1,\"ok\":true}");
 
-        // Act / Assert: the message names version 2 and version 1
+        // Act / Assert: the message names version 1 (the daemon), version 2 (the client), and the remedy
         var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).GetStatus());
         Assert.Contains($"version {OtherVersion}", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("version 1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("version 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a snap through a client of this version is refused with the remedy by a daemon of protocol
+    ///     version 1, which would not understand the renamed capture options.
+    /// </summary>
+    [Fact]
+    public void DaemonClient_Snap_DaemonOfVersion1_ThrowsProtocolExceptionWithRemedy()
+    {
+        // Arrange: a version 1 daemon that refuses the request as the old handler did
+        using var folder = new TempDirectory();
+        var endpoint = TestDaemon.NewEndpoint(folder);
+        using var daemon = new ScriptedDaemon(
+            endpoint,
+            _ => "{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\",\"message\":\"The daemon speaks protocol version 1.\"}}");
+
+        // Act: snap with capture options
+        var request = new SnapRequest("0", folder.File("a.png")) { Options = new CameraOpenOptions { Width = 640 } };
+        var exception = Assert.Throws<DaemonProtocolException>(() => new DaemonClient(endpoint).Snap(request));
+
+        // Assert: the remedy is to stop and start the daemon
+        Assert.Contains("agentvision stop", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("agentvision start", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -193,14 +218,14 @@ public class DaemonClientTests
     [Fact]
     public void DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork()
     {
-        // Arrange: a daemon of version 2 whose payloads have another shape
+        // Arrange: a daemon of version 1 whose payloads have another shape
         using var folder = new TempDirectory();
         var endpoint = TestDaemon.NewEndpoint(folder);
         using var daemon = new ScriptedDaemon(
             endpoint,
             request => request.Contains("\"ping\"", StringComparison.Ordinal)
-                ? "{\"v\":2,\"ok\":true,\"ping\":\"strange\"}"
-                : "{\"v\":2,\"ok\":true,\"close\":42}");
+                ? "{\"v\":1,\"ok\":true,\"ping\":\"strange\"}"
+                : "{\"v\":1,\"ok\":true,\"close\":42}");
         var client = new DaemonClient(endpoint);
 
         // Act: ping and shut down

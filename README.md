@@ -97,8 +97,8 @@ agentvision cameras
 # Save one picture of a camera (by index, identifier, or name) to a file
 agentvision snap --camera 0 --output frame.png
 
-# Keep only a region (x,y,width,height), prefer a size and frame rate, and warm up for 2 seconds
-agentvision snap --camera 0 --output region.jpg --crop 100,50,400,300 --width 1280 --height 720 --fps 30 --warmup 2000
+# Capture at a smaller format, keep only a region (x,y,width,height), and warm up for 2 seconds
+agentvision snap --camera 0 --output region.jpg --crop 100,50,400,300 --capture-width 1280 --capture-height 720 --fps 30 --warmup 2000
 
 # Keep the cameras open in a background daemon, so that every picture is fast
 agentvision start
@@ -182,9 +182,26 @@ must exist.
 | `--camera <camera>` | Required. The index, identifier, or name of the camera |
 | `--output <file>` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
 | `--crop <x,y,w,h>` | Keep only this region: left edge, top edge, width, and height, in pixels |
-| `--width <px>`, `--height <px>` | Prefer a picture of this size; the closest format of the camera is used |
-| `--fps <n>` | Prefer this frame rate |
+| `--capture-width <px>`, `--capture-height <px>` | Capture at this size; the closest format is used |
+| `--fps <n>` | Prefer this capture frame rate |
 | `--warmup <ms>` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
+
+### Choosing the Capture Format
+
+The capture format is an open-time decision: it is chosen when a camera is opened and stays the same for as long as the
+camera is open. With no capture option, the camera opens at the highest resolution that it offers at 15 frames per
+second or more (at the same resolution the higher frame rate wins, then compressed JPEG; a camera that cannot reach 15
+frames per second opens in its fastest format). There is no upper limit, so a 4K camera opens at 4K.
+
+A high default resolution has a cost: several high-resolution cameras on one USB hub may not open together, because the
+hub cannot carry all of their data. When a camera fails to open and no capture option was given, the error message
+says so. Ask for a smaller capture format to fix it, for example
+`agentvision snap --camera 1 --output frame.png --capture-width 1280 --capture-height 720`.
+
+When a daemon holds a camera open, `snap` and `open` cannot change its format: the capture options of a `snap` for an
+open camera in another format do not apply. The picture is still taken, in the open format, and the tool prints a
+warning on standard error (the exit code stays 0) that names the open format and how to change it: run
+`agentvision close --camera <camera>`, then `agentvision open --camera <camera>` with the capture options.
 
 A problem, such as an unknown camera, a camera that another program holds, a camera that delivers no frame within 5
 seconds after the warm-up, an unsupported extension, a missing folder, or a crop outside the picture, prints
@@ -240,12 +257,14 @@ the command; your numbers depend on the camera and the machine.
 | `open --camera <camera>` | Open a camera in the daemon ahead of time, so that the first `snap` is fast |
 | `close --camera <camera>` or `close --all` | Close one camera, or every camera, and keep the daemon running |
 
-`open` also takes `--width`, `--height`, `--fps`, and `--warmup`. These options (and the same options of `snap`) apply
-only when the daemon opens the camera; a camera that is already open keeps its format until you `close` it. The daemon
-writes the picture files, so `snap` turns a relative `--output` into an absolute path first. When a daemon exists but
-does not answer, `snap` fails with a message and does not open the camera behind its back. There is no idle time-out:
-the daemon runs until `agentvision stop`, until you sign out, or until the machine restarts. A running daemon locks the
-program files of the tool, so run `agentvision stop` before you update or rebuild it.
+`open` also takes `--capture-width`, `--capture-height`, `--fps`, and `--warmup`. These options (and the same options of
+`snap`) apply only when the daemon opens the camera; a camera that is already open keeps its format until you `close`
+it, and a `snap` that asks for another format prints a warning (see
+[Choosing the Capture Format](#choosing-the-capture-format)). The daemon writes the picture files, so `snap` turns a
+relative `--output` into an absolute path first. When a daemon exists but does not answer, `snap` fails with a message
+and does not open the camera behind its back. There is no idle time-out: the daemon runs until `agentvision stop`, until
+you sign out, or until the machine restarts. A running daemon locks the program files of the tool, so run
+`agentvision stop` before you update or rebuild it.
 
 ### Security and IPC
 
@@ -255,8 +274,9 @@ The daemon is reached through a local named pipe (a Unix domain socket on Linux)
   daemon, and both the daemon and its clients use `PipeOptions.CurrentUserOnly`, so that other accounts are refused.
 - Nothing listens on a network port. The daemon runs with your rights and writes the files that you name, so it can
   write any path that you could write yourself; treat it like the tool itself.
-- The messages are versioned JSON lines. A daemon that speaks another protocol version is reported with the advice to
-  run `agentvision stop` and then `agentvision start`.
+- The messages are versioned JSON lines (protocol version 2). A daemon that speaks another protocol version, for example
+  one that was started before an update, is reported with the advice to run `agentvision stop` and then
+  `agentvision start`.
 - A lock file in the `AgentVision` folder of your local application data folder makes sure that only one daemon runs
   per user and instance, and lets `start` recognize and replace the stale endpoint of a daemon that crashed. The daemon
   writes its problems to `daemon.log` in the same folder.
@@ -295,7 +315,9 @@ using DemaConsulting.AgentVision.Core.Imaging;
 
 var opener = new CameraOpener();
 
-// Open by the index that `agentvision cameras` prints, by identifier, or by name; open as many cameras as you like
+// Open by the index that `agentvision cameras` prints, by identifier, or by name; open as many cameras as you like.
+// The capture format is decided here: without Width, Height, and FramesPerSecond the camera opens at its highest
+// resolution that offers at least 15 frames per second
 using var session = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720 });
 
 // The first snapshot waits for the warm-up (1 s by default); later ones return at once
@@ -334,7 +356,7 @@ pwsh ./build.ps1 -All -Hardware
 | `start` | Start the background daemon that keeps cameras open; see [Running the Daemon](#running-the-daemon) |
 | `stop` | Stop the daemon and close its cameras |
 | `status` | Show the daemon and the cameras it holds open |
-| `open` | Open a camera in the daemon (`--camera`, optionally `--width`, `--height`, `--fps`, `--warmup`) |
+| `open` | Open a camera in the daemon (`--camera`, and optionally the capture options and `--warmup`) |
 | `close` | Close one camera (`--camera`) or every camera (`--all`) in the daemon |
 | `snap` | Save one picture of a camera to a file; see [Saving a Picture](#saving-a-picture) |
 | `cameras` | List the available cameras and the formats they support |
@@ -351,7 +373,8 @@ pwsh ./build.ps1 -All -Hardware
 | `--log <file>` | Write output to log file |
 
 The command options are an error without a command that accepts them: `snap` takes `--camera`, `--output`, `--crop`,
-`--width`, `--height`, `--fps`, and `--warmup`; `open` takes `--camera`, `--width`, `--height`, `--fps`, and `--warmup`;
+`--capture-width`, `--capture-height`, `--fps`, and `--warmup`; `open` takes `--camera`, `--capture-width`,
+`--capture-height`, `--fps`, and `--warmup`;
 and `close` takes `--camera` or `--all`. The environment variable `AGENTVISION_INSTANCE` selects a separate daemon for
 every command that uses one.
 

@@ -264,8 +264,8 @@ public class ContextTests
     {
         // Act: create a context from the snap command with every option
         using var context = Context.Create(
-            ["snap", "--camera", "Desk Camera", "--output", "frame.png", "--crop", "10,20,30,40", "--width", "1280",
-             "--height", "720", "--fps", "29.97", "--warmup", "500"]);
+            ["snap", "--camera", "Desk Camera", "--output", "frame.png", "--crop", "10,20,30,40", "--capture-width", "1280",
+             "--capture-height", "720", "--fps", "29.97", "--warmup", "500"]);
 
         // Assert: the command and every option are recorded, and there is no error
         Assert.True(context.Snap);
@@ -273,8 +273,8 @@ public class ContextTests
         Assert.Equal("Desk Camera", context.Camera);
         Assert.Equal("frame.png", context.OutputFile);
         Assert.Equal(new CropRectangle(10, 20, 30, 40), context.Crop);
-        Assert.Equal(1280, context.Width);
-        Assert.Equal(720, context.Height);
+        Assert.Equal(1280, context.CaptureWidth);
+        Assert.Equal(720, context.CaptureHeight);
         Assert.Equal(29.97, context.Fps);
         Assert.Equal(500, context.WarmupMilliseconds);
         Assert.Equal(0, context.ExitCode);
@@ -292,8 +292,8 @@ public class ContextTests
         // Assert: the optional options are not set
         Assert.True(context.Snap);
         Assert.Null(context.Crop);
-        Assert.Null(context.Width);
-        Assert.Null(context.Height);
+        Assert.Null(context.CaptureWidth);
+        Assert.Null(context.CaptureHeight);
         Assert.Null(context.Fps);
         Assert.Null(context.WarmupMilliseconds);
     }
@@ -362,8 +362,8 @@ public class ContextTests
     [InlineData("--camera", "0")]
     [InlineData("--output", "frame.png")]
     [InlineData("--crop", "0,0,1,1")]
-    [InlineData("--width", "640")]
-    [InlineData("--height", "480")]
+    [InlineData("--capture-width", "640")]
+    [InlineData("--capture-height", "480")]
     [InlineData("--fps", "30")]
     [InlineData("--warmup", "100")]
     public void Context_Create_SnapOptionWithoutSnap_ThrowsArgumentException(string option, string value)
@@ -427,11 +427,11 @@ public class ContextTests
     /// <param name="option">The option.</param>
     /// <param name="value">An invalid value.</param>
     [Theory]
-    [InlineData("--width", "0")]
-    [InlineData("--width", "-5")]
-    [InlineData("--width", "wide")]
-    [InlineData("--height", "0")]
-    [InlineData("--height", "1.5")]
+    [InlineData("--capture-width", "0")]
+    [InlineData("--capture-width", "-5")]
+    [InlineData("--capture-width", "wide")]
+    [InlineData("--capture-height", "0")]
+    [InlineData("--capture-height", "1.5")]
     [InlineData("--warmup", "-1")]
     [InlineData("--warmup", "60001")]
     [InlineData("--warmup", "soon")]
@@ -470,8 +470,8 @@ public class ContextTests
     [InlineData("--camera")]
     [InlineData("--output")]
     [InlineData("--crop")]
-    [InlineData("--width")]
-    [InlineData("--height")]
+    [InlineData("--capture-width")]
+    [InlineData("--capture-height")]
     [InlineData("--fps")]
     [InlineData("--warmup")]
     public void Context_Create_SnapOptionWithoutValue_ThrowsArgumentException(string option)
@@ -801,6 +801,86 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that WriteWarning writes a "Warning:" line to stderr and leaves the exit code at zero.
+    /// </summary>
+    [Fact]
+    public void Context_WriteWarning_NotSilent_WritesWarningLineToStderrAndKeepsExitCode()
+    {
+        // Arrange: capture stderr and stdout
+        var originalError = Console.Error;
+        var originalOut = Console.Out;
+        try
+        {
+            using var errWriter = new StringWriter();
+            using var outWriter = new StringWriter();
+            Console.SetError(errWriter);
+            Console.SetOut(outWriter);
+            using var context = Context.Create([]);
+
+            // Act: write a warning
+            context.WriteWarning("Something was ignored.");
+
+            // Assert: the line is on stderr only, with its prefix, and nothing counts as an error
+            Assert.Equal("Warning: Something was ignored." + Environment.NewLine, errWriter.ToString());
+            Assert.Equal(string.Empty, outWriter.ToString());
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+            Console.SetOut(originalOut);
+        }
+    }
+
+    /// <summary>
+    ///     Test that WriteWarning is suppressed on the console by --silent but still reaches the log file, with the
+    ///     exit code at zero.
+    /// </summary>
+    [Fact]
+    public void Context_WriteWarning_SilentWithLog_SuppressesConsoleButLogsWarning()
+    {
+        // Arrange: stderr is captured and a log file is named
+        var originalError = Console.Error;
+        var logFile = Path.GetTempFileName();
+        try
+        {
+            using var errWriter = new StringWriter();
+            Console.SetError(errWriter);
+
+            // Act: write a warning in silent mode
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                context.WriteWarning("Something was ignored.");
+                Assert.Equal(0, context.ExitCode);
+            }
+
+            // Assert: nothing on stderr, the line in the log
+            Assert.Equal(string.Empty, errWriter.ToString());
+            Assert.Contains("Warning: Something was ignored.", File.ReadAllText(logFile));
+        }
+        finally
+        {
+            Console.SetError(originalError);
+            File.Delete(logFile);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the capture options of the previous release, --width and --height, are no longer arguments.
+    /// </summary>
+    /// <param name="option">The removed option.</param>
+    [Theory]
+    [InlineData("--width")]
+    [InlineData("--height")]
+    public void Context_Create_RemovedWidthAndHeightOptions_AreUnsupportedArguments(string option)
+    {
+        // Act & Assert: the old names are rejected like any unknown argument
+        var exception = Assert.Throws<ArgumentException>(
+            () => Context.Create(["snap", "--camera", "0", "--output", "frame.png", option, "640"]));
+        Assert.Contains($"Unsupported argument '{option}'", exception.Message);
+    }
+
+    /// <summary>
     ///     Test creating a context with --log flag pointing to an invalid path throws InvalidOperationException.
     /// </summary>
     [Fact]
@@ -854,13 +934,13 @@ public class ContextTests
     {
         // Act: create a context from the open command with every option that it accepts
         using var context = Context.Create(
-            ["open", "--camera", "Desk Camera", "--width", "640", "--height", "480", "--fps", "15", "--warmup", "0"]);
+            ["open", "--camera", "Desk Camera", "--capture-width", "640", "--capture-height", "480", "--fps", "15", "--warmup", "0"]);
 
         // Assert: the command and every option are recorded
         Assert.True(context.Open);
         Assert.Equal("Desk Camera", context.Camera);
-        Assert.Equal(640, context.Width);
-        Assert.Equal(480, context.Height);
+        Assert.Equal(640, context.CaptureWidth);
+        Assert.Equal(480, context.CaptureHeight);
         Assert.Equal(15, context.Fps);
         Assert.Equal(0, context.WarmupMilliseconds);
     }
@@ -907,7 +987,7 @@ public class ContextTests
     /// <param name="expected">What the message must contain.</param>
     [Theory]
     [InlineData("open", "The 'open' command requires --camera")]
-    [InlineData("open --width 640", "The 'open' command requires --camera")]
+    [InlineData("open --capture-width 640", "The 'open' command requires --camera")]
     [InlineData("close", "requires --camera <index|id|name> or --all")]
     [InlineData("close --camera 0 --all", "either --camera <index|id|name> or --all, not both")]
     public void Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException(string arguments, string expected)
@@ -926,7 +1006,8 @@ public class ContextTests
     [Theory]
     [InlineData("start --output frame.png", "--output can be used only with the 'snap' command")]
     [InlineData("status --camera 0", "--camera can be used only with the 'snap', 'open', or 'close' command")]
-    [InlineData("stop --width 640", "--width can be used only with the 'snap' or 'open' command")]
+    [InlineData("stop --capture-width 640", "--capture-width can be used only with the 'snap' or 'open' command")]
+    [InlineData("close --camera 0 --capture-height 480", "--capture-height can be used only with the 'snap' or 'open' command")]
     [InlineData("open --camera 0 --output frame.png", "--output can be used only with the 'snap' command")]
     [InlineData("open --camera 0 --crop 0,0,1,1", "--crop can be used only with the 'snap' command")]
     [InlineData("close --camera 0 --warmup 5", "--warmup can be used only with the 'snap' or 'open' command")]

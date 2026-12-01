@@ -44,8 +44,9 @@ given snapper otherwise.
 - *Postconditions*: As above. With the snapper, the camera is closed before the method returns.
 
 The method maps the options to a `SnapRequest`: the camera and output file; the crop; a `CameraOpenOptions` with the
-width, height, and frame rate, and, only when `--warmup` was given, the warm-up in milliseconds (options that were not
-given keep the library defaults; `BuildOpenOptions` does the mapping and is shared with the `open` command). It then
+capture width, capture height, and frame rate, and, only when `--warmup` was given, the warm-up in milliseconds (options
+that were not given keep the library defaults; `BuildOpenOptions` does the mapping and is shared with the `open`
+command). It then
 chooses the route. When a process holds the lock of the endpoint, the daemon is used: the output path is resolved
 against the working directory of the command (the daemon runs in another directory and writes the file itself), and
 `DaemonClient.Snap` takes the picture. Otherwise `CameraSnapper.Snap` takes it in this process. A daemon that is
@@ -53,10 +54,32 @@ unreachable, speaks another protocol version, or refuses the request is an error
 a second process that opened the camera would fail or fight the daemon for it. Both routes write the result line from
 the path as the user typed it, so the output is the same.
 
+The capture format is decided when a camera is opened. The route through this process opens the camera itself, so the
+capture options always apply and nothing can conflict. The daemon applies them only to a camera that it opens; when the
+answer carries a `RequestedFormat` (the camera was already open in another format than the options select), the picture
+was taken anyway and the command writes the usual line first and then a warning through `Context.WriteWarning`. The
+warning names the camera as the user typed it, the open format, the format the options would have selected, and the
+two commands that change the format: `agentvision close --camera <camera>`, then `agentvision open --camera <camera>`
+followed by the capture options the user gave (`DescribeConflict`, `DescribeCaptureOptions`). The exit code stays 0.
+
+**WithOpenHint**: Appends the hint about the capture format to the message of a failure to open a camera, when the
+exception is a `CameraOpenException` or a `DaemonRequestException` of kind `cameraOpen` and no capture option was given.
+Without a capture option a camera opens at its highest resolution that offers at least 15 frames per second, which
+several cameras on one USB hub may not afford together; the hint names that cause and `--capture-width` and
+`--capture-height` as the remedy. The `open` command shares the method.
+
+**DescribeFormat**: Formats a `CameraFormat` as `1280x720 JPEG 30 fps`; the `open` and `status` commands share it.
+
 Output, on success:
 
 ```text
 Saved frame.png (1280x720) from Integrated Webcam
+```
+
+On a conflict the error channel additionally receives, for example:
+
+```text
+Warning: Camera 1 is already open in 1920x1080 JPEG 30 fps, so the capture options of this snap were ignored (they select 640x480 YUYV 30 fps); the picture was taken in the open format. The capture format is decided when a camera is opened: run 'agentvision close --camera 1', then 'agentvision open --camera 1 --capture-width 640 --capture-height 480'.
 ```
 
 ### Error Handling
@@ -71,7 +94,8 @@ parameter names), `ArgumentException` (unsupported extension, a
 name that several cameras share, a crop outside the picture, an invalid option), `IOException` (also a missing
 folder), `UnauthorizedAccessException`, and `InvalidDataException` (a damaged frame). Each is written as
 `Error: <message>` through `Context.WriteError`, which sets the exit code to 1 and writes to the error channel, the
-log file, and, unless `--silent` is given, the console. The runtime appends ` (Parameter '<name>')` to the message of
+log file, and, unless `--silent` is given, the console; a failure to open a camera, when no capture option was given,
+has the hint of `WithOpenHint` appended. The runtime appends ` (Parameter '<name>')` to the message of
 an `ArgumentException`; the name is a parameter of the library and means nothing on the command line, so it is removed.
 Any other exception is a defect: it propagates to `Program.Main`, which writes it to stderr as an unexpected error and
 re-throws it, as for the other commands.
@@ -82,10 +106,12 @@ re-throws it, as for the other commands.
   AgentVisionCore library (see *Capture Design*): the camera work and its errors.
 - **DaemonEndpoint**, **DaemonClient**, and the **DaemonException** types of the AgentVisionCore library (see *Daemon
   Design*): the lock probe that says whether a daemon runs, and the picture through it.
-- **Context** — the options (`Camera`, `OutputFile`, `Crop`, `Width`, `Height`, `Fps`, `WarmupMilliseconds`) and the
-  output channels `WriteLine` and `WriteError`, which honor `--silent` and `--log`.
+- **Context** — the options (`Camera`, `OutputFile`, `Crop`, `CaptureWidth`, `CaptureHeight`, `Fps`,
+  `WarmupMilliseconds`) and the output channels `WriteLine`, `WriteWarning`, and `WriteError`, which honor `--silent`
+  and `--log`.
 
 ### Callers
 
 - **Program** — calls `Run(context)` when the `snap` command is given.
-- **DaemonControlCommands** — calls `BuildOpenOptions` to map the format options of the `open` command.
+- **DaemonControlCommands** — calls `BuildOpenOptions` to map the capture options of the `open` command, and
+  `WithOpenHint` and `DescribeFormat`.

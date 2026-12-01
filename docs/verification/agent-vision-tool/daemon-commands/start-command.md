@@ -54,7 +54,8 @@ reports it. This scenario is tested by `StartCommand_Run_LockHeldOnlyByPassingPr
 **StartCommand_Run_SpawnerFails_ReportsErrorAndExitCodeOne**, and
 **StartCommand_Run_DaemonOfOtherVersion_ReportsErrorWithRemedy**: A process that ended with exit code 3 (the error names
 the code and shows the log), a process that never serves (the error names the time limit), a spawner that throws (the
-error says that the daemon could not be started), and a daemon that answers as version 2 (the error names both versions
+error says that the daemon could not be started), and a daemon that answers as version 1, the protocol of the previous
+release (the error names both versions
 and `agentvision stop` and `agentvision start`); each exits 1. Each scenario is tested by the test of the same name.
 **StartCommand_Run_NullArguments_ThrowsArgumentNullException** checks the four null arguments.
 

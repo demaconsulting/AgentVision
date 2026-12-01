@@ -210,7 +210,7 @@ public class DaemonControlCommandsTests
         // Act: open camera 0 with the small format
         var result = CommandCapture.Run(
             context => DaemonControlCommands.Open(context, daemon.Endpoint),
-            "open", "--camera", "Desk Camera", "--width", "32", "--height", "24", "--fps", "15", "--warmup", "0");
+            "open", "--camera", "Desk Camera", "--capture-width", "32", "--capture-height", "24", "--fps", "15", "--warmup", "0");
 
         // Assert: the small format was opened and reported
         Assert.Equal(0, result.ExitCode);
@@ -232,13 +232,40 @@ public class DaemonControlCommandsTests
         // Act: open it again and ask for the small format
         var result = CommandCapture.Run(
             context => DaemonControlCommands.Open(context, daemon.Endpoint),
-            "open", "--camera", "0", "--width", "32", "--height", "24");
+            "open", "--camera", "0", "--capture-width", "32", "--capture-height", "24");
 
         // Assert: no error, no second device, the old format, and a hint on how to change it
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("Already open: camera 0: Desk Camera (64x48 JPEG 30 fps)", result.Output);
-        Assert.Contains("close it and open it again", result.Output);
+        Assert.Contains("--capture-width", result.Output);
+        Assert.Contains("agentvision close --camera 0", result.Output);
         Assert.Equal(1, daemon.Source.OpenCount);
+    }
+
+    /// <summary>
+    ///     Test that a camera that cannot be opened gets the hint about the capture format when no capture option was
+    ///     given, and no hint when one was.
+    /// </summary>
+    [Fact]
+    public void DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem()
+    {
+        // Arrange: a daemon whose cameras cannot be opened (the bandwidth of the USB hub is used up)
+        using var daemon = TestDaemon.Start(
+            new FakeCameraSource([DeskCamera, SideCamera]) { OpenFailure = new IOException("Not enough USB bandwidth.") });
+
+        // Act: open without and with a capture option
+        var plain = CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint), "open", "--camera", "0");
+        var chosen = CommandCapture.Run(
+            context => DaemonControlCommands.Open(context, daemon.Endpoint),
+            "open", "--camera", "0", "--capture-width", "32");
+
+        // Assert: both fail; only the first names the remedy
+        Assert.Equal(1, plain.ExitCode);
+        Assert.Contains("--capture-width 1280 --capture-height 720", plain.Error);
+        Assert.Contains("USB hub", plain.Error);
+        Assert.Equal(1, chosen.ExitCode);
+        Assert.DoesNotContain("USB hub", chosen.Error);
     }
 
     /// <summary>
@@ -421,12 +448,12 @@ public class DaemonControlCommandsTests
     [Fact]
     public void DaemonControlCommands_Status_DaemonOfOtherVersion_ReportsErrorWithRemedy()
     {
-        // Arrange: a daemon that answers every request as version 2
+        // Arrange: a daemon that answers every request as version 1, the protocol of the previous release
         var endpoint = IdleEndpoint(out var folder);
         using var _ = folder;
         var answer = DaemonProtocol.Serialize(new DaemonResponse
         {
-            Version = 2,
+            Version = 1,
             Ok = false,
             Error = DaemonError.Create(DaemonErrorKind.ProtocolVersion, "other version")
         });

@@ -179,7 +179,7 @@ public class SnapCommandTests
             // Act: ask for the small format and a region of it
             var result = RunCommand(
                 source,
-                "snap", "--camera", "0", "--output", path, "--width", "32", "--height", "24", "--fps", "15",
+                "snap", "--camera", "0", "--output", path, "--capture-width", "32", "--capture-height", "24", "--fps", "15",
                 "--crop", "4,2,8,6", "--warmup", "20");
 
             // Assert: the small format was opened and the file holds only the region
@@ -611,6 +611,182 @@ public class SnapCommandTests
     }
 
     /// <summary>
+    ///     Test that a snap that names another capture format than the one the daemon holds a camera open in still saves
+    ///     the picture, exits 0, and warns on stderr with the open format and the way to change it.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonCameraOpenInOtherFormat_SavesPictureAndWarnsOnStderr()
+    {
+        // Arrange: a daemon whose camera 0 is opened by a first snap in its default (largest) format
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            var path = Path.Combine(folder, "second.png");
+            RunRouted(
+                CreateSource(), daemon.Endpoint, "snap", "--camera", "0", "--output", Path.Combine(folder, "first.png"), "--warmup", "0");
+
+            // Act: snap again and ask for the small format
+            var result = RunRouted(
+                CreateSource(),
+                daemon.Endpoint,
+                "snap", "--camera", "0", "--output", path, "--capture-width", "32", "--capture-height", "24");
+
+            // Assert: the picture is in the open format, the result line is the usual one, and the warning is on stderr
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal($"Saved {path} (64x48) from Desk Camera", result.Output.TrimEnd());
+            Assert.Equal((64, 48), ReadSize(path));
+            Assert.StartsWith("Warning: ", result.Error);
+            Assert.Contains("already open in 64x48 JPEG 30 fps", result.Error);
+            Assert.Contains("32x24 JPEG 15 fps", result.Error);
+            Assert.Contains("agentvision close --camera 0", result.Error);
+            Assert.Contains("agentvision open --camera 0 --capture-width 32 --capture-height 24", result.Error);
+            Assert.Equal(1, daemon.Source.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that no warning is written when the capture options select the format that is open, when none is given,
+    ///     and when the snap itself opens the camera with them.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonNoConflict_WritesNoWarning()
+    {
+        // Arrange: a daemon, and a folder for the pictures
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            string Snap(string name, params string[] options) =>
+                RunRouted(
+                    CreateSource(),
+                    daemon.Endpoint,
+                    ["snap", "--camera", "0", "--output", Path.Combine(folder, name), "--warmup", "0", .. options]).Error;
+
+            // Act: the first snap opens the camera in the small format with the options; then ask for that format again,
+            // for nothing, and for the size that selects the same format
+            var opening = Snap("a.png", "--capture-width", "32", "--capture-height", "24");
+            var same = Snap("b.png", "--capture-width", "32", "--capture-height", "24");
+            var none = Snap("c.png");
+            var widthOnly = Snap("d.png", "--capture-width", "32");
+
+            // Assert: no warning in any of them
+            Assert.Equal(string.Empty, opening + same + none + widthOnly);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that --silent suppresses the warning on the console, that --log keeps it, and that the exit code stays 0.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_ConflictWarning_SilentSuppressesAndLogKeeps()
+    {
+        // Arrange: a daemon whose camera is open in the large format, and a log file
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            RunRouted(
+                CreateSource(), daemon.Endpoint, "snap", "--camera", "0", "--output", Path.Combine(folder, "a.png"), "--warmup", "0");
+            var log = Path.Combine(folder, "snap.log");
+
+            // Act: snap with the small format, silently, into a log
+            var result = RunRouted(
+                CreateSource(),
+                daemon.Endpoint,
+                "snap", "--camera", "0", "--output", Path.Combine(folder, "b.png"), "--capture-width", "32", "--silent", "--log", log);
+
+            // Assert: nothing on the console, success, and the warning in the log
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(string.Empty, result.Output + result.Error);
+            Assert.Contains("Warning: ", File.ReadAllText(log));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the in-process route opens the camera itself, so that its capture options always apply and no
+    ///     warning can arise, and that it prints the same line as a daemon that opens the camera with the same options.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes()
+    {
+        // Arrange: a daemon that has not opened the camera, and an endpoint that nobody serves
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        using var idle = new TempFolder();
+        try
+        {
+            var path = Path.Combine(folder, "frame.png");
+            var arguments = new[] { "snap", "--camera", "0", "--output", path, "--capture-width", "32", "--capture-height", "24", "--warmup", "0" };
+
+            // Act: take the picture through the daemon and in this process
+            var viaDaemon = RunRouted(CreateSource(), daemon.Endpoint, arguments);
+            var local = CreateSource();
+            var inProcess = RunRouted(local, idle.NewEndpoint(), arguments);
+
+            // Assert: both opened the small format, print the same line, and warn about nothing
+            Assert.Equal(new CameraFormat(32, 24, "JPEG", 15), daemon.Source.LastFormat);
+            Assert.Equal(new CameraFormat(32, 24, "JPEG", 15), local.LastFormat);
+            Assert.Equal(inProcess.Output, viaDaemon.Output);
+            Assert.Equal(string.Empty, viaDaemon.Error + inProcess.Error);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a camera that cannot be opened without a capture option gets the hint about the capture format
+    ///     on both routes, and that no hint is given when the user already chose a format.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem()
+    {
+        // Arrange: a source and a daemon whose camera cannot be opened (the bandwidth of the USB hub is used up)
+        var folder = CreateFolder();
+        var failing = new FakeCameraSource([DeskCamera]) { OpenFailure = new IOException("Not enough USB bandwidth.") };
+        using var daemon = TestDaemon.Start(new FakeCameraSource([DeskCamera]) { OpenFailure = new IOException("Not enough USB bandwidth.") });
+        using var idle = new TempFolder();
+        try
+        {
+            var path = Path.Combine(folder, "a.png");
+
+            // Act: snap in process and through the daemon, without and with a capture option
+            var inProcess = RunRouted(failing, idle.NewEndpoint(), "snap", "--camera", "0", "--output", path);
+            var viaDaemon = RunRouted(CreateSource(), daemon.Endpoint, "snap", "--camera", "0", "--output", path);
+            var withOption = RunRouted(failing, idle.NewEndpoint(), "snap", "--camera", "0", "--output", path, "--capture-width", "640");
+
+            // Assert: the hint names the remedy for the first two and is absent from the third
+            foreach (var result in new[] { inProcess, viaDaemon })
+            {
+                Assert.Equal(1, result.ExitCode);
+                Assert.Contains("--capture-width 1280 --capture-height 720", result.Error);
+                Assert.Contains("USB hub", result.Error);
+            }
+
+            Assert.Equal(1, withOption.ExitCode);
+            Assert.DoesNotContain("USB hub", withOption.Error);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that a relative output path is made absolute before it is sent, because the daemon runs elsewhere, and
     ///     that the printed line keeps the path as it was typed.
     /// </summary>
@@ -688,12 +864,12 @@ public class SnapCommandTests
     [Fact]
     public void SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack()
     {
-        // Arrange: a daemon that answers every request with a protocol version error
+        // Arrange: a daemon that answers every request with a protocol version error, as a version 1 daemon would
         using var folder = new TempFolder();
         var endpoint = folder.NewEndpoint();
         var answer = DaemonProtocol.Serialize(new DaemonResponse
         {
-            Version = 2,
+            Version = 1,
             Ok = false,
             Error = DaemonError.Create(DaemonErrorKind.ProtocolVersion, "other version")
         });

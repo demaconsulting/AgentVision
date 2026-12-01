@@ -168,14 +168,14 @@ name in scripts, because the index can change when cameras are attached or remov
 is an error that asks for the `Id`. `--output` takes the file to write. The extension chooses the format: `.png`,
 `.jpg` or `.jpeg`, and `.bmp`. An existing file is overwritten, and the folder must exist.
 
-### Cropping, Size, Frame Rate, and Warm-Up
+### Cropping, Capture Format, and Warm-Up
 
 ```bash
 # Keep the region that starts at x=100, y=50 and is 400 by 300 pixels
 agentvision snap --camera 0 --output region.jpg --crop 100,50,400,300
 
-# Prefer a 1280 by 720 picture at 30 frames per second
-agentvision snap --camera "Integrated Webcam" --output hd.png --width 1280 --height 720 --fps 30
+# Capture at 1280 by 720 and 30 frames per second instead of the highest resolution
+agentvision snap --camera "Integrated Webcam" --output hd.png --capture-width 1280 --capture-height 720 --fps 30
 
 # Let the camera settle for 2 seconds
 agentvision snap --camera 0 --output steady.png --warmup 2000
@@ -183,13 +183,37 @@ agentvision snap --camera 0 --output steady.png --warmup 2000
 
 - `--crop <x,y,w,h>` takes four whole numbers: the left edge, the top edge, the width, and the height, in pixels. The
   position must not be negative, the size must be positive, and the region must lie inside the picture.
-- `--width`, `--height`, and `--fps` are preferences: the tool opens the format of the camera that comes closest. The
-  line that the tool prints shows the size of the saved picture, after cropping.
+- `--capture-width`, `--capture-height`, and `--fps` choose the capture format. They are preferences: the tool opens the
+  format of the camera that comes closest. The line that the tool prints shows the size of the saved picture, after
+  cropping.
 - `--warmup <ms>` sets how long frames are discarded after the camera starts, from 0 to 60000. The default is 1000.
   Most cameras deliver dark or badly exposed frames at first. Raise the value for a camera that needs longer, or use 0
   to take the first frame.
 
 All values are checked before the camera is touched, so a wrong command fails at once.
+
+### The Capture Format Is an Open-Time Decision
+
+A camera streams in one format (size, pixel format, and frame rate) from the moment it is opened until it is closed.
+That format is chosen when the camera is opened, from the capture options if you give them, and otherwise by this
+default: the highest resolution that the camera offers at 15 frames per second or more; at the same resolution the
+higher frame rate, and then the compressed JPEG format, because it needs the least USB bandwidth. A camera that cannot
+reach 15 frames per second opens in its fastest format. There is no upper limit, so a 4K camera opens at 4K.
+
+- **USB bandwidth.** The default is as sharp as the camera can be, and that is a lot of data. Several high-resolution
+  cameras on one USB hub may not open together, because the hub cannot carry the data of all of them; the second or
+  third camera then fails to open. When a camera cannot be opened and you gave no capture option, the error message ends
+  with that hint. Ask for a smaller capture format, for example `--capture-width 1280 --capture-height 720`; with a
+  daemon, give the options to `open`.
+- **A camera that is already open.** With a daemon, a hot camera keeps its format, so the capture options of a later
+  `snap` cannot apply. The `snap` still takes the picture, in the open format, and prints a warning on standard error
+  (the exit code stays 0) that starts with `Warning: Camera 1 is already open in 1920x1080 JPEG 30 fps` and says which
+  format the options would have selected. The warning names the way to change the format: run
+  `agentvision close --camera <camera>`, then `agentvision open --camera <camera>` with the capture options. Options
+  that select the format that is already open (or no options) never cause a warning. `--silent` hides the warning, and
+  `--log <file>` keeps it.
+- **Without a daemon.** `snap` opens the camera itself, so the capture options always apply and there is nothing to warn
+  about.
 
 ### Snap Command Errors
 
@@ -197,7 +221,9 @@ A problem prints `Error: ...` with the reason on standard error, writes no file,
 code 1. Typical messages:
 
 - The camera was not found. The message lists the cameras that are available.
-- The camera cannot be opened, for example because another program holds it. Close that program and try again.
+- The camera cannot be opened, for example because another program holds it, or because several high-resolution
+  cameras share one USB hub. Close that program, or capture at a smaller format with `--capture-width` and
+  `--capture-height`.
 - The `VideoForWindows` entry of a camera (usually named `Default`) did not open the device within 15 seconds. That
   legacy backend is often unsupported; use the `DirectShow` or `MediaFoundation` entry of the same camera.
 - Every picture is a placeholder image (for example a dark blue screen with a crossed camera icon). Check the
@@ -251,7 +277,7 @@ age of the newest frame:
 ```text
 AgentVision daemon is running.
   Process:   1234
-  Protocol:  1
+  Protocol:  2
   Started:   2026-01-15 09:30:00 (up 00:12:34)
 Open cameras: 1
 
@@ -275,14 +301,15 @@ daemon keeps running:
 
 ```bash
 agentvision open --camera 1
-agentvision open --camera 1 --width 1280 --height 720 --fps 30
+agentvision open --camera 1 --capture-width 1280 --capture-height 720 --fps 30
 agentvision close --camera 1
 agentvision close --all
 ```
 
 `open` waits for the first frame and prints `Opened camera 1: <name> (1280x720 JPEG 30 fps)`. It needs a running daemon
 and does not start one; without a daemon it exits 1 and tells you to run `start`. Opening a camera that is already open
-is not an error: the command prints `Already open: ...` and shows the format in use. `close` needs exactly one of
+is not an error: the command prints `Already open: ...`, shows the format in use, and, when you gave capture options,
+says that they apply only when a camera is opened. `close` needs exactly one of
 `--camera <camera>` and `--all`. Closing a camera that is not open exits 1 with `Error: Camera '...' is not open.`;
 `close --all` is safe to repeat and exits 0 also when nothing is open or no daemon runs.
 
@@ -291,8 +318,9 @@ is not an error: the command prints `Already open: ...` and shows the format in 
 - When a daemon runs, `snap` asks it for the picture, and the printed line is the same as without a daemon.
 - The daemon writes the picture file, so the tool turns a relative `--output` into an absolute path, relative to your
   current folder, before it sends the request. The daemon can write every path that your account can write.
-- `--width`, `--height`, `--fps`, and `--warmup` apply only when the daemon opens the camera. A camera that is already
-  open keeps its format; close it and open it again to change that.
+- `--capture-width`, `--capture-height`, `--fps`, and `--warmup` apply only when the daemon opens the camera. A camera
+  that is already open keeps its format: the `snap` still completes and prints a warning (see *The Capture Format Is an
+  Open-Time Decision*); close the camera and open it again to change the format.
 - `--crop` is checked against the picture that the camera really delivers, as without a daemon.
 - If the daemon does not answer, `snap` fails with a message. It does not fall back to opening the camera itself,
   because that would fight the daemon for the camera.
@@ -340,8 +368,8 @@ The daemon is a local service of your account and is built to refuse everybody e
   account created.
 - **Your rights.** The daemon runs with your rights and writes the files that you name in `--output`. Treat it like the
   tool itself: anything that can run commands as you can use it, and nothing else can.
-- **Versioned protocol.** The tool and the daemon exchange single JSON lines that carry a protocol version. A request
-  with another version is refused with a message that names both versions.
+- **Versioned protocol.** The tool and the daemon exchange single JSON lines that carry a protocol version (currently
+  2). A request with another version is refused with a message that names both versions.
 - **One daemon per user and instance.** A lock file that the operating system releases when the process ends makes sure
   that only one daemon serves an endpoint, so a second `start` never takes over a running daemon.
 - **State folder.** The lock file `daemon.lock` and the log file `daemon.log` (with the instance name added, such as
@@ -373,7 +401,8 @@ The daemon is a local service of your account and is built to refuse everybody e
   the operating system when the process ends. `agentvision start` recognizes that no daemon holds the lock, removes the
   stale Unix socket file if there is one, and starts a new daemon, so no manual cleanup is needed. `agentvision status`
   and `agentvision stop` report that the daemon is not running in this state, and exit 0.
-- **A mismatched protocol version.** After you update the tool while a daemon of the old version still runs, commands
+- **A mismatched protocol version.** After you update the tool while a daemon of the old version still runs (a daemon
+  of an earlier release speaks protocol version 1), commands
   report that the daemon speaks another protocol version than the client. Run `agentvision stop` and then
   `agentvision start`. `stop` ends a daemon of another version too, so it is the way out of the mismatch.
 - **The daemon does not answer.** A command that waits for the daemon fails with
@@ -558,8 +587,11 @@ using var session = new CameraOpener().Open("0", options);
 | `FirstFrameTimeout` | 5 s | How long the first snapshot waits for a frame after the warm-up |
 | `StaleFrameTimeout` | 5 s | Age of the newest frame at which the camera counts as disconnected |
 
-Without a request, the library chooses the largest size that is not above 1920x1080 and offers at least 15 frames per
-second, then the highest frame rate, and JPEG when the camera offers it (it needs the least USB bandwidth). The warm-up
+Without a request, the library chooses the highest resolution that offers at least 15 frames per second (a camera that
+reports no rate counts as fast enough), then the highest frame rate, and JPEG when the camera offers it (it needs the
+least USB bandwidth). There is no upper limit on the size, so a 4K camera opens at 4K; when no format reaches 15 frames
+per second, the fastest format wins. The format is decided when the camera is opened, so open several high-resolution
+cameras on one USB hub with a smaller `Width` and `Height` if they fail to open together. The warm-up
 exists because most webcams deliver dark or unfocused frames for a moment after they start while exposure and white
 balance settle; frames inside the warm-up are never served. Durations must not be negative or longer than one hour.
 
@@ -773,8 +805,8 @@ The options of the `snap`, `open`, and `close` commands are an error without a c
 | `--all` | `close` | Close every open camera, instead of `--camera` |
 | `--output <file>` | `snap` | Required. The picture file (`.png`, `.jpg`, `.jpeg`, or `.bmp`) |
 | `--crop <x,y,w,h>` | `snap` | Keep only this region, in pixels |
-| `--width <px>`, `--height <px>` | `snap`, `open` | Prefer a picture of this size |
-| `--fps <n>` | `snap`, `open` | Prefer this frame rate |
+| `--capture-width <px>`, `--capture-height <px>` | `snap`, `open` | Capture at this size (default: the highest) |
+| `--fps <n>` | `snap`, `open` | Prefer this capture frame rate |
 | `--warmup <ms>` | `snap`, `open` | Discard the frames of the first milliseconds, 0 to 60000 (default: 1000) |
 
 The environment variable `AGENTVISION_INSTANCE` selects a separate daemon for every command that uses one; see

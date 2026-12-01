@@ -71,7 +71,8 @@ sections:
                   beats a confusing failure, and the old daemon must remain stoppable.
                 tests:
                   - DaemonClient_GetStatus_OtherProtocolVersion_ThrowsProtocolExceptionWithRemedy
-                  - DaemonClient_GetStatus_DaemonOfVersion2_MessageNamesVersion2
+                  - DaemonClient_GetStatus_DaemonOfVersion1_MessageNamesBothVersionsAndRemedy
+                  - DaemonClient_Snap_DaemonOfVersion1_ThrowsProtocolExceptionWithRemedy
                   - DaemonClient_PingAndShutdown_DaemonOfOtherVersion_StillWork
 
               - id: AgentVisionCore-DaemonClient-RemoteError

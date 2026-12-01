@@ -115,8 +115,8 @@ and a name in other letter case, and all three sessions belong to it. This scena
 
 **AgentVisionCore_Capture_FakeCamera_RequestedFormat_IsOpened** and
 **AgentVisionCore_Capture_FakeCamera_NoRequest_OpensDefaultFormat**: A request for 1280x720 at 60 frames per second
-opens that format; without a request the largest size not above full HD is opened. Each scenario is tested by the test
-of the same name.
+opens that format; without a request the highest resolution that offers at least 15 frames per second (4K here) is
+opened. Each scenario is tested by the test of the same name.
 
 **AgentVisionCore_Capture_FakeCamera_WarmUp_DarkFramesAreNotServed**: A frame delivered during the warm-up is not
 served; the frame delivered after it is. This scenario is tested by
@@ -158,8 +158,14 @@ the camera for a client; three snaps (PNG, JPEG, and a cropped PNG) take the new
 again, and only one device was ever opened. This scenario is tested by
 `AgentVisionCore_Daemon_FakeCamera_HotSnapAfterOpen_ReturnsWithoutReopening`.
 
+**AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat**: A daemon over a
+camera with a 64x48 and a 32x24 format opens the camera without a request (64x48); a snap that asks for 32x24 is
+answered with the picture of the open format and the requested format 32x24, and a snap without capture options reports
+no requested format; only one device was ever opened. This scenario is tested by
+`AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat`.
+
 **AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion**: Hand-written lines are sent to a daemon:
-a version 1 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
+a version 2 ping gets one JSON line that starts with the version and the success flag and names the process; a version 7
 status gets a protocol-version error in the same form. This scenario is tested by
 `AgentVisionCore_DaemonProtocol_WireLine_AnswersPingAndRefusesOtherVersion`.
 

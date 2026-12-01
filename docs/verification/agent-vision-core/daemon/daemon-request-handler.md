@@ -21,6 +21,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - A snap of an open camera opens nothing; a snap of a closed camera opens it and keeps it; a lost camera is replaced
   once.
 - A snapped file has exactly the bytes of the one-shot snapshot.
+- A snap with capture options that select another format than the open one succeeds and reports the requested format;
+  a snap that opens the camera, has no capture options, or selects the open format reports none.
 - Every documented failure has its kind, an invalid snap request opens no camera and writes no file, and an unexpected
   failure is an internal error that is logged; the handler answers the next request in every case.
 - Another protocol version is refused except for ping and shutdown; shutdown closes the cameras and refuses later work.
@@ -54,6 +56,16 @@ scenario is tested by the test of the same name.
 **DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot**: Seven cases (PNG, JPEG, `.jpeg`, and BMP,
 with and without a crop) give files whose bytes equal those of the one-shot snapshot. This scenario is tested by the
 test of the same name.
+
+**DaemonRequestHandler_Handle_Snap_HotCameraOtherCaptureFormat_SucceedsAndReportsRequestedFormat**,
+**DaemonRequestHandler_Handle_Snap_HotCameraSameFormatSelected_ReportsNoConflict**,
+**DaemonRequestHandler_Handle_Snap_ColdCameraWithCaptureOptions_OpensRequestedFormatWithoutConflict**, and
+**DaemonRequestHandler_Handle_Snap_CaptureOptions_SameFormatAndFileAsOneShotSnapshot**: A camera with a 64x48 and a
+32x24 format is open in the large one; a snap that asks for 32x24 succeeds, reports the small format as requested, and
+leaves the camera in the large one with a single device. Five requests that select the open format (none, the exact
+size, the width alone, the frame rate alone, and a size far above both) report no format. A cold snap with the small
+size opens the small format and reports nothing, and its file has exactly the bytes of the one-shot snapshot with the
+same options on the same camera. Each scenario is tested by the test of the same name.
 
 **DaemonRequestHandler_Handle_Snap_InvalidRequest_IsRejectedBeforeAnyCameraOpens**: A relative path, a missing output, a
 missing camera, an unsupported extension, a negative width, and an empty crop are invalid requests that open no device

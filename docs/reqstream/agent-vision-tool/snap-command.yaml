@@ -13,8 +13,8 @@ sections:
           - id: AgentVisionTool-SnapCommand-Snap
             title: >-
               The SnapCommand class shall save one picture of the chosen camera to the output file, with the crop,
-              picture size, frame rate, and warm-up that were requested, and report the saved file, its size, and
-              the camera.
+              capture size, capture frame rate, and warm-up that were requested, and report the saved file, its size,
+              and the camera.
             justification: |
               This is the purpose of the command. The options must reach the library unchanged and the options
               that were not given must keep the library defaults, so that the picture is the one that was asked
@@ -24,6 +24,36 @@ sections:
               - SnapCommand_Run_FakeCamera_SavesFileAndReportsIt
               - SnapCommand_Run_CameraByName_SavesFileAndClosesCamera
               - SnapCommand_Run_WithCropAndFormat_PassesOptions
+
+          - id: AgentVisionTool-SnapCommand-CaptureConflict
+            title: >-
+              The SnapCommand class shall, when the daemon reports that the capture options of a snap select another
+              format than the one the camera is open in, still print the usual result line, write a warning through the
+              context that names the open format, the format that was requested, and the commands that change it
+              (`close`, then `open` with the capture options), and leave the exit code at 0; the snap in this process,
+              which opens the camera itself, shall never warn.
+            justification: |
+              The picture was taken, so the command succeeds, but its size is not the one the user asked for, and
+              the reason and the remedy must be said where the user looks. The in-process route opens the camera with
+              the options, so nothing can conflict there, and the result line is the same on both routes.
+            tests:
+              - SnapCommand_Run_DaemonCameraOpenInOtherFormat_SavesPictureAndWarnsOnStderr
+              - SnapCommand_Run_DaemonNoConflict_WritesNoWarning
+              - SnapCommand_Run_ConflictWarning_SilentSuppressesAndLogKeeps
+              - SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes
+
+          - id: AgentVisionTool-SnapCommand-OpenHint
+            title: >-
+              The SnapCommand class shall append the hint to ask for a smaller capture format (naming `--capture-width`
+              and `--capture-height` and the USB hub) to the error of a camera that cannot be opened when no capture
+              option was given, on the in-process route and through the daemon, and shall not append it when a capture
+              option was given.
+            justification: |
+              Without a capture option a camera opens at its highest resolution, which several cameras on one USB hub
+              may not afford together. The failure then looks like a broken camera; the hint names the cause and the
+              remedy. A user who already chose a format has nothing to learn from it.
+            tests:
+              - SnapCommand_Run_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem
 
           - id: AgentVisionTool-SnapCommand-Errors
             title: >-

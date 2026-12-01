@@ -258,7 +258,7 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
-    ///     Test that without a request a sensible default format is opened.
+    ///     Test that without a request the highest resolution that is fast enough is opened.
     /// </summary>
     [Fact]
     public void AgentVisionCore_Capture_FakeCamera_NoRequest_OpensDefaultFormat()
@@ -281,8 +281,8 @@ public class AgentVisionCoreTests
         // Act: open without a request
         using var session = new CameraOpener(source).Open("0", new CameraOpenOptions { WarmUp = TimeSpan.Zero });
 
-        // Assert: full HD, the largest size that is not above full HD
-        Assert.Equal(new CameraFormat(1920, 1080, "JPEG", 30), session.Format);
+        // Assert: 4K, the highest resolution that offers at least 15 frames per second
+        Assert.Equal(new CameraFormat(3840, 2160, "JPEG", 30), session.Format);
     }
 
     /// <summary>
@@ -535,6 +535,31 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a snap that asks for another capture format than the one a hot camera streams in still returns the
+    ///     picture and tells the caller which format the request would have selected, without opening the camera again.
+    /// </summary>
+    [Fact]
+    public async Task AgentVisionCore_Daemon_FakeCamera_SnapWithOtherCaptureFormat_SucceedsAndReportsRequestedFormat()
+    {
+        // Arrange: a daemon over a camera with a large and a small format, opened without a request (the large one)
+        await using var daemon = TestDaemon.Start(TestCameras.TwoFormatStreamingSource());
+        using var folder = new TempDirectory();
+        daemon.Client.Open("0", TestCameras.QuickOptions());
+
+        // Act: snap asking for the small format, then asking for nothing
+        var conflicting = daemon.Client.Snap(
+            new SnapRequest("0", folder.File("a.png")) { Options = new CameraOpenOptions { Width = 32, Height = 24 } });
+        var plain = daemon.Client.Snap(new SnapRequest("0", folder.File("b.png")));
+
+        // Assert: the picture came from the open format, the request's format is reported, the camera was opened once
+        Assert.Equal(new CameraFormat(64, 48, "JPEG", 30), conflicting.Camera.Format);
+        Assert.Equal(new CameraFormat(32, 24, "JPEG", 30), conflicting.RequestedFormat);
+        Assert.True(File.Exists(folder.File("a.png")));
+        Assert.Null(plain.RequestedFormat);
+        Assert.Single(daemon.Source.Devices);
+    }
+
+    /// <summary>
     ///     Test the wire protocol of the daemon as another program would use it: one JSON line out, one JSON line in,
     ///     with a version, and a refusal of another version.
     /// </summary>
@@ -545,13 +570,13 @@ public class AgentVisionCoreTests
         await using var daemon = TestDaemon.Start(TestCameras.StreamingSource());
 
         // Act: send hand-written lines
-        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":1,\"cmd\":\"ping\"}");
+        var ping = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":2,\"cmd\":\"ping\"}");
         var other = await RawPipe.ExchangeAsync(daemon.Endpoint, "{\"v\":7,\"cmd\":\"status\"}");
 
         // Assert: the answers are single JSON lines that carry the version, and the other version is refused
-        Assert.StartsWith("{\"v\":1,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":true,\"ping\":{", ping, StringComparison.Ordinal);
         Assert.Contains("\"processId\":" + Environment.ProcessId, ping, StringComparison.Ordinal);
-        Assert.StartsWith("{\"v\":1,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
+        Assert.StartsWith("{\"v\":2,\"ok\":false,\"error\":{\"kind\":\"protocolVersion\"", other, StringComparison.Ordinal);
     }
 
     /// <summary>

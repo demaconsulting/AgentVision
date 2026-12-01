@@ -32,10 +32,11 @@ decode, crop, and save steps as `CameraSnapper`.
 **Ping** and **Status**: Answer with the version, process id, and start time, and (for status) the open cameras from the
 registry, each with its format, index, open time, frames received, last frame age in seconds, and state.
 
-**Open**: Requires `camera`. Builds the options (the defaults, with the width, height, frame rate, and warm-up of the
-request), gets or opens the camera, and for a camera that was just opened waits for its first frame, so that the answer
-means "ready". A camera that fails before its first frame is evicted. A camera that was already open is reported as it
-is (`alreadyOpen`), and the new options are ignored.
+**Open**: Requires `camera`. Builds the options (the defaults, with the capture width, capture height, frame rate, and
+warm-up of the request), gets or opens the camera, and for a camera that was just opened waits for its first frame, so
+that the answer means "ready". A camera that fails before its first frame is evicted. A camera that was already open is
+reported as it is (`alreadyOpen`), and the new options are ignored: the capture format is decided when a camera is
+opened.
 
 **Close**: With `all`, closes every camera and always succeeds; with `camera`, closes that camera and reports a camera
 that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, or neither, is an invalid request.
@@ -50,7 +51,14 @@ that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, 
      and open the camera again once; when a session cannot deliver a frame (timeout or disconnect), evict it, as the
      one-shot snapshot would close its camera.
   4. Decode, crop, and save with `CameraSnapper.SaveFrame`.
-  5. Answer with the file as requested, its size, the camera, and whether the snap had to open the camera.
+  5. Find a capture-format conflict (`FindFormatConflict`): when the camera was already open and the request names a
+     capture width, capture height, or frame rate, select the format that `CameraSelector.SelectFormat` would choose
+     for the request on that camera; when it differs from the format the session streams in, it is the requested
+     format. The selection is compared, not the raw numbers, so a request that the open format already satisfies is no
+     conflict. A camera that this snap opened, a request without capture options, and a camera that was replaced after
+     a disconnect never conflict.
+  6. Answer with the file as requested, its size, the camera, whether the snap had to open the camera, and the requested
+     format of a conflict (absent otherwise). The snap succeeds in every case; the client decides about the warning.
 
 **Shutdown**: Marks the shutdown as requested, shuts the registry down (closing every camera and refusing new ones), and
 answers with the cameras that were closed.
@@ -67,7 +75,8 @@ The mapping is by exception type, most specific first: `CameraNotFoundException`
 #### Dependencies
 
 - **CameraRegistry**, **DaemonProtocol** (the records and error kinds).
-- **CameraSnapper** (the shared steps and `SnapRequest`), **CameraSession**, **CameraFrame**, **CameraOpenOptions**, and
+- **CameraSnapper** (the shared steps and `SnapRequest`), **CameraSelector** (the format of a request, for the conflict
+  check), **CameraSession**, **CameraFrame**, **CameraOpenOptions**, and
   the exceptions of the Capture subsystem; **CameraInfo** and **CameraFormat** of the Cameras subsystem.
 
 #### Callers

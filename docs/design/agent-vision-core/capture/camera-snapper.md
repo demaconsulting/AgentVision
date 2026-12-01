@@ -13,7 +13,9 @@ pictures keep a `CameraSession` instead. It also owns the request and result val
 
 - **source** (private read-only field): the `ICameraSource` that lists and opens the cameras.
 - **SnapRequest** (record): `Camera` (selector text), `OutputPath`, `Crop` (`CropRectangle?`), and `Options`
-  (`CameraOpenOptions`, default options when not set).
+  (`CameraOpenOptions`, default options when not set). The size and frame rate of the options are the capture format:
+  the one-shot snapshot opens the camera itself, so they always apply; the daemon applies them only to a camera that it
+  opens.
 - **SnapResult** (record): `OutputPath`, `Width` and `Height` of the saved picture, the `Camera`, and the `Format` that
   the camera streamed in.
 

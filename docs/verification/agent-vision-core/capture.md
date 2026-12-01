@@ -58,7 +58,8 @@ and by a name in other letter case; all three devices belong to that camera. Thi
 `CaptureSubsystem_Selection_IndexIdName_ReachDeviceOfSameCamera`.
 
 **CaptureSubsystem_FormatSelection_RequestAndDefault_PassChosenFormatToSource**: A camera with three sizes is opened
-once with a request for 1280x720 and once without a request; the source receives 1280x720 and 1920x1080. This scenario
+once with a request for 1280x720 and once without a request; the source receives 1280x720 and 1920x1080 (the highest
+resolution of the camera). This scenario
 is tested by `CaptureSubsystem_FormatSelection_RequestAndDefault_PassChosenFormatToSource`.
 
 **CaptureSubsystem_WarmUp_FramesBeforeWarmUp_AreNotServed**: A camera with a short warm-up on a manual clock delivers a

@@ -50,11 +50,17 @@ console is empty and the log file holds the status. This scenario is tested by t
 **DaemonControlCommands_Open_Camera_OpensItInDaemonAndReportsFormat**,
 **DaemonControlCommands_Open_WithFormatOptions_DaemonOpensThatFormat**, and
 **DaemonControlCommands_Open_TwiceWithOtherFormat_ReportsAlreadyOpenAndKeepsFormat**: Opening camera 0 reports
-`Opened camera 0: Desk Camera (64x48 JPEG 30 fps)` and opens one device; the size, rate, and warm-up reach the daemon,
-which opens the small format; opening it again with another size reports that it is already open, in the old format,
-with the note that options apply only when a camera is opened, and opens no second device. Each scenario is tested by
+`Opened camera 0: Desk Camera (64x48 JPEG 30 fps)` and opens one device; the capture size, rate, and warm-up reach the
+daemon, which opens the small format; opening it again with another size reports that it is already open, in the old
+format, with the note that the capture options apply only when a camera is opened and the `close` and `open` commands
+that change them, and opens no second device. Each scenario is tested by
 the test of the same name. **DaemonControlCommands_Open_ContextWithoutCamera_ThrowsInvalidOperationException** checks
 the context without the camera.
+
+**DaemonControlCommands_Open_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem**: A daemon whose cameras cannot be
+opened answers `open --camera 0` with an error that ends with the hint about `--capture-width 1280 --capture-height 720`
+and the USB hub, and `open --camera 0 --capture-width 32` with an error without it; both exit 1. This scenario is tested
+by the test of the same name.
 
 **DaemonControlCommands_Open_NoDaemon_ReportsErrorWithStartHintAndExitsOne**,
 **DaemonControlCommands_Open_UnknownCamera_ReportsErrorAndDaemonSurvives**, and

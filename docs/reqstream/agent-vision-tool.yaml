@@ -221,20 +221,45 @@ sections:
 
       - id: AgentVisionTool-System-SnapOptions
         title: >-
-          The tool shall let the `snap` command choose the crop, the picture size, the frame rate, and the warm-up
-          with the `--crop`, `--width`, `--height`, `--fps`, and `--warmup` options, and shall reject missing
-          required options and invalid values with an error message and a non-zero exit code.
+          The tool shall let the `snap` command choose the crop, the capture size, the capture frame rate, and the
+          warm-up with the `--crop`, `--capture-width`, `--capture-height`, `--fps`, and `--warmup` options, shall not
+          accept the former `--width` and `--height` options, and shall reject missing required options and invalid
+          values with an error message and a non-zero exit code.
         tags: [system]
         justification: |
           The defaults suit a typical webcam, but an agent often needs a region of the picture, a particular
-          size, or a longer warm-up for a camera that settles slowly. A wrong option must fail at once with a
-          message that names it, before a camera is switched on.
+          capture format (for example a smaller one when several cameras share a USB hub), or a longer warm-up for a
+          camera that settles slowly. The capture options carry the word "capture" because they decide how the camera
+          is opened and not the size of the saved picture. A wrong option must fail at once with a message that
+          names it, before a camera is switched on.
         children:
           - AgentVisionTool-Context-Snap
           - AgentVisionTool-Context-SnapValidation
         tests:
           - AgentVisionTool_Snap_InvalidCrop_ReportsErrorAndExitsNonZero
           - AgentVisionTool_Snap_MissingOutput_ReportsErrorAndExitsNonZero
+          - AgentVisionTool_Snap_RemovedWidthAndHeightOptions_ReportUnsupportedArgumentAndExitNonZero
+          - AgentVisionTool_Snap_CaptureOptions_AreAcceptedBeforeCameraLookup
+
+      - id: AgentVisionTool-System-CaptureFormatWarning
+        title: >-
+          The tool shall take the picture of a `snap` that asks for another capture format than the one a camera of the
+          daemon is open in, shall write a warning to the error channel that names the open format and how to change
+          it, and shall exit with code 0; and shall hint at a smaller capture format when a camera cannot be opened and
+          no capture option was given.
+        tags: [system]
+        justification: |
+          The capture format is decided when a camera is opened, so a hot camera ignores the capture options of a later
+          snap. The picture is still wanted, so the command succeeds; the warning on the error channel keeps the output
+          of scripts unchanged and tells the user to close and open the camera. Because the default capture format is
+          the highest resolution, several high-resolution cameras on one USB hub may fail to open together, and the
+          hint names the remedy at the moment the user needs it.
+        children:
+          - AgentVisionTool-Context-Warning
+          - AgentVisionTool-SnapCommand-CaptureConflict
+          - AgentVisionTool-SnapCommand-OpenHint
+        tests:
+          - AgentVisionTool_Snap_CaptureFormatConflict_WarnsOnStderrAndExitsZero
 
       - id: AgentVisionTool-System-DefaultBehavior
         title: >-
@@ -337,9 +362,9 @@ sections:
 
       - id: AgentVisionTool-System-Open
         title: >-
-          The tool shall open a camera in the running daemon, with the requested format options, when run with the
-          `open` command, and shall report an error with exit code 1, and the way to start the daemon, when no daemon
-          runs or the camera cannot be opened.
+          The tool shall open a camera in the running daemon, with the requested capture options (`--capture-width`,
+          `--capture-height`, and `--fps`), when run with the `open` command, and shall report an error with exit code
+          1, and the way to start the daemon, when no daemon runs or the camera cannot be opened.
         tags: [system]
         justification: |
           Paying the start-up time of a camera ahead of the first picture lets an agent choose the moment. The daemon

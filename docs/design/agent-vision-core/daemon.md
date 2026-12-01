@@ -60,8 +60,8 @@ and reaches pictures through the Imaging subsystem; nothing in it knows a captur
   limit of 108 characters.
 
 **Wire protocol**: The commands and their members. Every request has the version `v` and the command `cmd`; every
-response has `v`, `ok`, and (on failure) `error`. The open options are the optional members `width`, `height`, `fps`,
-and `warmupMs`.
+response has `v`, `ok`, and (on failure) `error`. The open options are the optional members `captureWidth`,
+`captureHeight`, `fps`, and `warmupMs`. They apply only when the daemon opens the camera.
 
 | Command | Request members | Success payload (member of the response) |
 | --- | --- | --- |
@@ -69,12 +69,15 @@ and `warmupMs`.
 | `status` | none | `status`: ping data and the open cameras |
 | `open` | `camera`, open options | `open`: the camera and `alreadyOpen` |
 | `close` | `camera`, or `all` | `close`: the cameras that were closed |
-| `snap` | `camera`, absolute `output`, `crop`, open options | `snap`: file, size, camera, `openedNow` |
+| `snap` | `camera`, absolute `output`, `crop`, options | `snap`: file, size, camera, `openedNow`, `requestedFormat` |
 | `shutdown` | none | `close`: the cameras that were closed |
 
+The `requestedFormat` of a `snap` answer is present only when the open options of the request select another format
+than the one the camera is open in.
+
 An error has a `kind` (`cameraNotFound`, `cameraOpen`, `cameraDisconnected`, `cameraTimeout`, `invalidRequest`, `io`,
-`image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 1; `ping` and `shutdown` are
-accepted at any version.
+`image`, `protocolVersion`, or `internal`) and a `message` for a person. The version is 2 (version 1 named the capture
+options `width` and `height` and had no `requestedFormat`); `ping` and `shutdown` are accepted at any version.
 
 **Files**: The lock file `daemon[-{instance}].lock` and the log file `daemon[-{instance}].log` in the `AgentVision`
 folder of the per-user application data folder. The daemon holds the lock exclusively for its whole life; the log file

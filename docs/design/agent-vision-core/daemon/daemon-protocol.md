@@ -12,10 +12,11 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 
 #### Data Model
 
-- **ProtocolVersion** (const, 1) and **MaxLineBytes** (const, 65536).
+- **ProtocolVersion** (const, 2) and **MaxLineBytes** (const, 65536).
 - **Commands** (consts): `ping`, `status`, `open`, `close`, `snap`, `shutdown`.
 - **DaemonRequest** (record): `Version` (`v`), `Command` (`cmd`), and the optional `Camera`, `Output`, `Crop`
-  (`CropRectangle?`), `Width`, `Height`, `FramesPerSecond` (`fps`), `WarmUpMilliseconds` (`warmupMs`), and `All`.
+  (`CropRectangle?`), `CaptureWidth` (`captureWidth`), `CaptureHeight` (`captureHeight`), `FramesPerSecond` (`fps`),
+  `WarmUpMilliseconds` (`warmupMs`), and `All`.
 - **DaemonResponse** (record): `Version` (`v`), `Ok`, `Error`, and at most one payload: `Ping`, `Status`, `Open`,
   `Close`, or `Snap`. Null members are not written.
 - **DaemonError** (record): `Kind` (text, camel case) and `Message`; `ErrorKind` maps the text to `DaemonErrorKind` and
@@ -23,7 +24,8 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 - **DaemonErrorKind** (enum): `CameraNotFound`, `CameraOpen`, `CameraDisconnected`, `CameraTimeout`, `InvalidRequest`,
   `Io`, `Image`, `ProtocolVersion`, `Internal`.
 - **Payload records**: `DaemonPingResult`, `DaemonStatusResult`, `DaemonCameraStatus`, `DaemonCameraSummary`,
-  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult`.
+  `DaemonOpenResult`, `DaemonCloseResult`, `DaemonSnapResult` (which carries `RequestedFormat`, the format that the
+  capture options of the snap would have selected, only when it differs from the open format of the camera).
 - **Exceptions**: `DaemonException` (base), `DaemonNotRunningException`, `DaemonProtocolException`, and
   `DaemonRequestException` (with the `DaemonErrorKind`).
 - **JSON options**: camel-case names, case-insensitive reading, null members omitted, no indentation, relaxed escaping
@@ -34,7 +36,7 @@ protocol, and the exception types of the daemon (`DaemonException`, `DaemonNotRu
 **Serialize** (request and response): Writes the JSON text of a message, which never contains a line feed.
 
 **ParseRequest**: Reads the envelope first with a JSON document: the line must be an object with a numeric `v` and a
-text `cmd`. When the version is not 1 and the command is not `ping` or `shutdown`, it returns a request with only the
+text `cmd`. When the version is not 2 and the command is not `ping` or `shutdown`, it returns a request with only the
 envelope filled, because the other members may mean something else in that version. Otherwise it reads the whole
 request; unknown members are ignored.
 

@@ -22,8 +22,8 @@ examples:
     kind: snippet
     language: shell
     save-as: open-format.sh
-    description: Open it in a 1280 by 720 format. Needs a camera.
-    content: '{{tool}} open --camera 1 --width 1280 --height 720 --fps 30'
+    description: Open it at 1280 by 720 and 30 frames per second instead of the highest resolution. Needs a camera.
+    content: '{{tool}} open --camera 1 --capture-width 1280 --capture-height 720 --fps 30'
   - name: no-daemon
     kind: command
     language: shell
@@ -51,15 +51,23 @@ choose, for example while you set up the scene.
 | Option | Meaning |
 | --- | --- |
 | `--camera <camera>` | Required. The camera: its index, `Id`, or name. |
-| `--width <px>`, `--height <px>` | Prefer this picture size. |
-| `--fps <n>` | Prefer this frame rate. |
+| `--capture-width <px>`, `--capture-height <px>` | Capture at this size; default: the highest. |
+| `--fps <n>` | Prefer this capture frame rate. |
 | `--warmup <ms>` | Discard the frames of the first milliseconds. |
 
+**Capture format.** Opening a camera decides its capture format for as long as
+it stays open. Without capture options the camera opens at its highest
+resolution that offers 15 frames per second or more. That can be a lot of data:
+several high-resolution cameras on one USB hub may not open together. If a
+camera fails to open, the error says so; open it with a smaller format, as
+the command that [[#open-format]] prints, for example
+`--capture-width 1280 --capture-height 720`.
+
 **Already open.** Opening a camera that is open again is not an error. The
-command says `Already open: ...` and shows the format in use. The size and
-rate options apply only when a camera is opened, so close it with [[close]]
-and open it again to change them. The command that [[#open-format]] prints
-asks for a format.
+command says `Already open: ...` and shows the format in use. The capture
+options and `--warmup` apply only when a camera is opened, so close it with
+[[close]] and open it again to change them. A `snap` that names other capture
+options than the open format only warns about this.
 
 **Errors.** The daemon must run; the command does not start it. Without
 a daemon the command exits 1, as [[#no-daemon]] shows, and the message

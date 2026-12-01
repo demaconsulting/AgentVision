@@ -126,9 +126,14 @@ an integer, a negative position, or a size that is not positive, or an empty cro
 names `--crop` and the expected form. This scenario is tested by
 `Context_Create_SnapCropInvalid_ThrowsArgumentException`.
 
-**Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException**: A `--width` or `--height` that is zero, negative,
-or not an integer, and a `--warmup` that is negative, above 60000, or not an integer, throws an `ArgumentException`
-that names the option. This scenario is tested by `Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException`.
+**Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException**: A `--capture-width` or `--capture-height` that is
+zero, negative, or not an integer, and a `--warmup` that is negative, above 60000, or not an integer, throws an
+`ArgumentException` that names the option. This scenario is tested by
+`Context_Create_SnapIntegerOptionInvalid_ThrowsArgumentException`.
+
+**Context_Create_RemovedWidthAndHeightOptions_AreUnsupportedArguments**: The former `--width` and `--height` options
+with a valid `snap` command line throw an `ArgumentException` that says `Unsupported argument` and names the option.
+This scenario is tested by `Context_Create_RemovedWidthAndHeightOptions_AreUnsupportedArguments`.
 
 **Context_Create_SnapFpsInvalid_ThrowsArgumentException**: A `--fps` that is zero, negative, not a number, not finite,
 or empty throws an `ArgumentException` that names the option. This scenario is tested by
@@ -204,6 +209,16 @@ with a test message; the message appears on standard error. This scenario is tes
 in the log file, confirming errors are always written to the log regardless of `--silent`. This
 scenario is tested by `Context_WriteError_WritesToLogFile`.
 
+**Context_WriteWarning_NotSilent_WritesWarningLineToStderrAndKeepsExitCode**: A non-silent `Context` calls
+`WriteWarning`; standard error receives exactly the line `Warning: <message>`, standard output receives nothing, and
+`ExitCode` stays 0. This scenario is tested by
+`Context_WriteWarning_NotSilent_WritesWarningLineToStderrAndKeepsExitCode`.
+
+**Context_WriteWarning_SilentWithLog_SuppressesConsoleButLogsWarning**: A `Context` created with
+`["--silent", "--log", "<tmp>.log"]` calls `WriteWarning`; standard error receives nothing, the log file holds the
+`Warning:` line, and `ExitCode` stays 0. This scenario is tested by
+`Context_WriteWarning_SilentWithLog_SuppressesConsoleButLogsWarning`.
+
 **Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException**:
 `Context.Create` is called with `["--log", "/invalid/\x00path.log"]`; an
 `InvalidOperationException` is thrown because the log file cannot be opened. This
@@ -214,18 +229,21 @@ scenario is tested by `Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperation
 host is set, and there is no error. This scenario is tested by `Context_Create_DaemonCommand_SetsOnlyThatCommand`.
 
 **Context_Create_OpenCommand_SetsCameraAndFormatOptions** and **Context_Create_CloseCommand_AcceptsCameraOrAll**: The
-`open` command with the camera, width, height, frame rate, and warm-up, and the `close` command with `--camera` and with
+`open` command with the camera, capture width, capture height, frame rate, and warm-up, and the `close` command with
+`--camera` and with
 `--all` (before the command), record every value. Each scenario is tested by the test of the same name.
 
 **Context_Create_CommandWithHelp_DoesNotRequireOptions**: `open --help` and `close --help` are accepted although their
 required options are missing. This scenario is tested by `Context_Create_CommandWithHelp_DoesNotRequireOptions`.
 
-**Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException**: `open`, `open --width 640`, `close`, and
+**Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException**: `open`, `open --capture-width 640`,
+`close`, and
 `close --camera 0 --all` each throw an `ArgumentException` that says what is required or that the two options exclude
 each other. This scenario is tested by `Context_Create_DaemonCommandWithoutRequiredOption_ThrowsArgumentException`.
 
 **Context_Create_OptionWithWrongCommand_ThrowsArgumentExceptionNamingAcceptingCommands**: An option with a command that
-does not accept it, or without a command (`start --output`, `status --camera`, `stop --width`, `open --crop`,
+does not accept it, or without a command (`start --output`, `status --camera`, `stop --capture-width`, `close
+--capture-height`, `open --crop`,
 `close --warmup`, `cameras --all`, `snap ... --all`, and `--all` alone) throws an `ArgumentException` that names the
 option and one, two, or three commands that accept it. This scenario is tested by
 `Context_Create_OptionWithWrongCommand_ThrowsArgumentExceptionNamingAcceptingCommands`.

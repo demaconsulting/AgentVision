@@ -88,6 +88,24 @@ sections:
                 tests:
                   - DaemonRequestHandler_Handle_Snap_SameFrame_IdenticalFileToOneShotSnapshot
 
+              - id: AgentVisionCore-DaemonRequestHandler-CaptureFormatConflict
+                title: >-
+                  The DaemonRequestHandler shall, for a snap whose capture options (capture width, capture height, or
+                  frame rate) select another format than the one an already open camera streams in, still save the
+                  picture from the open camera and report the selected format in the response, and shall report no
+                  format for a camera that the snap opens, for a request without capture options, and for options that
+                  select the open format.
+                justification: |
+                  The capture format is decided when a camera is opened. A hot camera cannot follow a later request, but
+                  its picture is still wanted, and the client needs the requested format to explain why the picture has
+                  another size. Comparing the selected format with the open one, and not the raw numbers, avoids a
+                  warning when the request is already met.
+                tests:
+                  - DaemonRequestHandler_Handle_Snap_HotCameraOtherCaptureFormat_SucceedsAndReportsRequestedFormat
+                  - DaemonRequestHandler_Handle_Snap_HotCameraSameFormatSelected_ReportsNoConflict
+                  - DaemonRequestHandler_Handle_Snap_ColdCameraWithCaptureOptions_OpensRequestedFormatWithoutConflict
+                  - DaemonRequestHandler_Handle_Snap_CaptureOptions_SameFormatAndFileAsOneShotSnapshot
+
               - id: AgentVisionCore-DaemonRequestHandler-ErrorMapping
                 title: >-
                   The DaemonRequestHandler shall answer a request that fails with an error whose kind is that of the

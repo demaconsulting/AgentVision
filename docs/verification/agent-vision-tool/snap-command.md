@@ -23,8 +23,13 @@ with a camera.
 - All unit tests pass with zero failures.
 - A picture of the fake camera is saved with the size of the chosen format, and the command reports the file, size,
   and camera name with exit code 0.
-- The crop, size, frame rate, and warm-up options reach the library: the small format is opened and the file holds
-  only the cropped region.
+- The crop, capture size, frame rate, and warm-up options reach the library: the small format is opened and the file
+  holds only the cropped region.
+- When the daemon holds the camera open in another format than the capture options select, the picture is saved, the
+  result line is unchanged, a warning on the error channel names the open format and the way to change it, and the exit
+  code is 0; `--silent` hides the warning and `--log` keeps it. No other case warns.
+- A camera that cannot be opened without a capture option gives an error with the hint about a smaller capture format,
+  on both routes.
 - An unknown camera, a camera that cannot be opened, a camera that fails, a missing folder, an unsupported extension,
   and a crop outside the picture each give a message that starts with `Error:` on the error channel and exit code 1;
   the message does not show parameter names of the library.
@@ -46,9 +51,9 @@ empty, and the exit code is 0. This scenario is tested by `SnapCommand_Run_FakeC
 one device that was opened was disposed. This scenario is tested by
 `SnapCommand_Run_CameraByName_SavesFileAndClosesCamera`.
 
-**SnapCommand_Run_WithCropAndFormat_PassesOptions**: A width, height, and frame rate of the small format and a crop
-are given; the source opened the small format, the BMP file holds only the 8x6 region, and the output says so. This
-scenario is tested by `SnapCommand_Run_WithCropAndFormat_PassesOptions`.
+**SnapCommand_Run_WithCropAndFormat_PassesOptions**: A capture width, capture height, and frame rate of the small format
+and a crop are given; the source opened the small format, the BMP file holds only the 8x6 region, and the output says
+so. This scenario is tested by `SnapCommand_Run_WithCropAndFormat_PassesOptions`.
 
 **SnapCommand_Run_CameraNotFound_WritesErrorAndExitCodeOne**: Camera 99 is requested; the error output names the
 camera and lists the available one, the exit code is 1, no device was opened, and no file exists. This scenario is
@@ -122,9 +127,34 @@ tested by `SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTy
 unsupported file type each give an error on the error channel, without a parameter name, and the daemon answers a ping
 afterwards. This scenario is tested by `SnapCommand_Run_DaemonReportsErrors_WritesErrorAndDaemonSurvives`.
 
+**SnapCommand_Run_DaemonCameraOpenInOtherFormat_SavesPictureAndWarnsOnStderr**: A first snap through a daemon opens the
+camera in the large format; a second snap with `--capture-width 32 --capture-height 24` writes the usual `Saved` line
+(the picture is 64x48), exits 0, and writes a warning to the error channel that starts with `Warning: `, names the open
+format `64x48 JPEG 30 fps` and the requested `32x24 JPEG 15 fps`, and names `agentvision close --camera 0` and
+`agentvision open --camera 0 --capture-width 32 --capture-height 24`; the daemon's source opened one device. This
+scenario is tested by `SnapCommand_Run_DaemonCameraOpenInOtherFormat_SavesPictureAndWarnsOnStderr`.
+
+**SnapCommand_Run_DaemonNoConflict_WritesNoWarning**: Four snaps through a daemon (the first opens the camera in the
+small format with the capture options; then the same options again, no capture option, and the width alone) write no
+warning. This scenario is tested by `SnapCommand_Run_DaemonNoConflict_WritesNoWarning`.
+
+**SnapCommand_Run_ConflictWarning_SilentSuppressesAndLogKeeps**: A conflicting snap with `--silent` and `--log` writes
+nothing to the console or the error channel, exits 0, and the log file holds the warning. This scenario is tested by
+`SnapCommand_Run_ConflictWarning_SilentSuppressesAndLogKeeps`.
+
+**SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes**: The same snap with capture options of
+the small format is run through a daemon that has not opened the camera and in this process; both sources opened the
+small format, the two result lines are equal, and neither route warns. This scenario is tested by
+`SnapCommand_Run_CaptureOptionsOnColdCamera_SameLineAndNoWarningOnBothRoutes`.
+
+**SnapCommand_Run_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem**: A source whose camera cannot be opened is
+snapped in this process and through a daemon without a capture option, and in this process with one; the first two
+errors end with the hint that names `--capture-width 1280 --capture-height 720` and the USB hub, and the third does not.
+This scenario is tested by `SnapCommand_Run_OpenFailure_HintNamesCaptureOptionsOnlyWithoutThem`.
+
 **SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack**: A scripted daemon answers every
-request with a protocol version error; the error names `agentvision stop`, the exit code is 1, and the local source
-opened no camera. This scenario is tested by
+request (as a version 1 daemon would) with a protocol version error; the error names `agentvision stop`, the exit code
+is 1, and the local source opened no camera. This scenario is tested by
 `SnapCommand_Run_DaemonOfOtherVersion_WritesErrorWithRemedyAndDoesNotFallBack`.
 
 ### Manual Hardware Checklist
@@ -135,8 +165,9 @@ the `snap` command or the capture library, a person checks by hand and records t
 1. `agentvision cameras` lists the camera, and `agentvision snap --camera 0 --output frame.png` exits 0, prints the
    `Saved` line, and writes a picture that is not dark and shows the scene.
 2. The same picture can be taken by the `Id` and by the name of the camera.
-3. `--crop` keeps exactly the requested region, and `--width`, `--height`, and `--fps` give a picture of the closest
-   format; the printed size is the size of the file.
+3. `--crop` keeps exactly the requested region, and `--capture-width`, `--capture-height`, and `--fps` open the closest
+   format; the printed size is the size of the file. Without them the camera opens at its highest resolution that
+   offers 15 frames per second or more (check the size of the printed line against `agentvision cameras`).
 4. `--warmup 0` gives a darker or less settled picture than the default on a camera that needs the warm-up.
 5. While another program holds the camera, the command exits 1 with a message that names the camera, and no file is
    written.

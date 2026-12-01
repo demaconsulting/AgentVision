@@ -51,16 +51,6 @@ internal static class CameraSelector
         ["JPEG", "YUYV", "NV12", "UYVY", "RGB24", "RGB32", "ARGB32", "PNG"];
 
     /// <summary>
-    ///     The widest default frame, in pixels: full HD is plenty for an agent and keeps the transfer light.
-    /// </summary>
-    private const int DefaultMaxWidth = 1920;
-
-    /// <summary>
-    ///     The tallest default frame, in pixels.
-    /// </summary>
-    private const int DefaultMaxHeight = 1080;
-
-    /// <summary>
     ///     The lowest frame rate that the default choice accepts, so that the picture is not stale and the
     ///     camera's exposure settles quickly.
     /// </summary>
@@ -151,10 +141,12 @@ internal static class CameraSelector
     /// <remarks>
     ///     <para>
     ///         Only formats the library can turn into pictures are candidates. Without a request, the choice is
-    ///         the largest size that is not above 1920x1080 and offers at least 15 frames per second, then the
-    ///         highest frame rate, then the preferred pixel format; when no format meets both limits, the nearest
-    ///         one to them is taken, so a camera that offers only 4K still opens (at its smallest size that is
-    ///         fast enough).
+    ///         the highest resolution that offers at least 15 frames per second (a camera that reports no rate
+    ///         counts as fast enough), then the highest frame rate, then the preferred pixel format (compressed
+    ///         JPEG first). There is no upper limit on the size, so a 4K camera opens at 4K; the format is a
+    ///         decision of opening the camera, and a caller that wants less passes a size. When no format reaches
+    ///         15 frames per second, the highest frame rate wins, then the highest resolution, because a slow
+    ///         camera is better served by its fastest mode.
     ///     </para>
     ///     <para>
     ///         With a request, the formats are ranked by how far their size is from the requested width and height
@@ -183,10 +175,12 @@ internal static class CameraSelector
                 $"{string.Join(", ", PixelFormatPreference)}.");
         }
 
-        // Rank every candidate and take the first of the best: ties keep the enumeration order
+        // Rank every candidate and take the first of the best: ties keep the enumeration order. When no candidate
+        // is fast enough, the default policy prefers speed over size, which only the whole list can tell
         var sizeRequested = options.Width != null || options.Height != null;
+        var noneFastEnough = candidates.All(format => RateGate(format, options) != 0);
         return candidates
-            .Select(format => (Format: format, Key: RankKey(format, options, sizeRequested)))
+            .Select(format => (Format: format, Key: RankKey(format, options, sizeRequested, noneFastEnough)))
             .MinBy(entry => entry.Key, KeyComparer.Instance)
             .Format;
     }
@@ -205,8 +199,9 @@ internal static class CameraSelector
     /// <param name="format">The candidate format.</param>
     /// <param name="options">The request.</param>
     /// <param name="sizeRequested">Whether a width or height was requested.</param>
+    /// <param name="noneFastEnough">Whether no candidate passes the rate gate of the default policy.</param>
     /// <returns>The key values, most significant first.</returns>
-    private static double[] RankKey(CameraFormat format, CameraOpenOptions options, bool sizeRequested)
+    private static double[] RankKey(CameraFormat format, CameraOpenOptions options, bool sizeRequested, bool noneFastEnough)
     {
         var area = (double)format.Width * format.Height;
         var preference = PreferenceOf(format);
@@ -234,20 +229,17 @@ internal static class CameraSelector
             return [distance, rateNotBelow, rateDistance, -format.FramesPerSecond, preference];
         }
 
-        // No size requested: the default policy. A rate that is too low for the default is a worse choice than
-        // a larger size, so the rate comes first; then a size within the limits, the largest of those (or the
-        // smallest when everything is larger), then the highest rate
+        // No size requested: the default policy. A rate that is too low is a worse choice than a smaller size,
+        // so the rate gate comes first; then the highest resolution, the highest rate, and the preferred pixel
+        // format. When no candidate passes the gate and no rate was requested, the fastest one wins and the
+        // resolution only breaks ties
         var gate = RateGate(format, options);
-        var withinLimit = format.Width <= DefaultMaxWidth && format.Height <= DefaultMaxHeight;
-        return
-        [
-            gate,
-            rateDistance,
-            withinLimit ? 0 : 1,
-            withinLimit ? -area : area,
-            -format.FramesPerSecond,
-            preference
-        ];
+        if (noneFastEnough && options.FramesPerSecond == null)
+        {
+            return [gate, 0, -format.FramesPerSecond, -area, preference];
+        }
+
+        return [gate, rateDistance, -area, -format.FramesPerSecond, preference];
     }
 
     /// <summary>
