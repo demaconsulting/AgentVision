@@ -348,7 +348,8 @@ public class FlashCapCameraDeviceTests
         Assert.Contains("'Default'", exception.Message);
         Assert.Contains("VideoForWindows backend did not open the device", exception.Message);
         Assert.Contains("legacy backend", exception.Message);
-        Assert.Contains("DirectShow or MediaFoundation", exception.Message);
+        Assert.Contains("select the camera by its index or name", exception.Message);
+        Assert.Contains("Media Foundation or DirectShow", exception.Message);
         Assert.DoesNotContain("A task was canceled", exception.Message);
         Assert.Same(cause, exception.InnerException);
     }

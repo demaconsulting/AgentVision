@@ -57,8 +57,9 @@ Failures to open or start (an exception from FlashCap or a timeout) become `Came
 the message and the FlashCap exception as the inner exception. A timeout, or a task that FlashCap cancels because the
 backend never answers (whose own message, "A task was canceled.", says nothing), is reported as a backend that did not
 open (or start) the device within the open timeout. For the legacy VideoForWindows backend, which needs a window
-message pump that a console application does not have, the message adds that this backend is often unsupported and that
-the DirectShow or MediaFoundation entry of the same camera should be used. Cleanup failures are ignored on purpose: a
+message pump that a console application does not have, the message adds that this backend is often unsupported and is
+not listed, and that the camera should be selected by its index or name, which opens it through the Media Foundation or
+DirectShow backend. Cleanup failures are ignored on purpose: a
 cleanup that
 throws would hide the failure that led to it, and the device is being abandoned. FlashCap gives no unplug event on every
 backend, so a camera that disappears is detected by the session as a silence of frames, not here.

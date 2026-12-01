@@ -251,4 +251,211 @@ public class CameraOpenerTests
         Assert.Equal(new CameraFormat(640, 480, "JPEG", 30), source.LastDevice.Format);
         Assert.Equal(source.LastDevice.Format, session.Format);
     }
+
+    /// <summary>
+    ///     Test that a camera whose preferred backend cannot be opened is opened through its alternative, and that the
+    ///     session reports the backend that opened.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_Open_PreferredBackendFailsToOpen_OpensTheAlternative()
+    {
+        // Arrange: one camera that two backends report; Media Foundation (the preferred one) fails to open
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+
+        // Act: open the camera by index
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+
+        // Assert: DirectShow opened, the session reports it, and the failed backend left no device behind
+        Assert.Equal("DirectShow", session.Camera.Backend);
+        Assert.Equal("DirectShow:desk", session.Camera.Id);
+        var device = Assert.Single(source.Devices);
+        Assert.Equal("DirectShow:desk", device.Camera.Id);
+        Assert.False(device.IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that a failure that is not a library exception (a plain exception of the capture library) also leads to
+    ///     the alternative backend.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_Open_PreferredBackendThrowsPlainException_OpensTheAlternative()
+    {
+        // Arrange: the preferred backend throws an exception that the library does not know
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new IOException("device busy");
+            }
+        };
+
+        // Act: open the camera by name
+        using var session = new CameraOpener(source).Open("Desk Webcam", TestCameras.QuickOptions());
+
+        // Assert: the alternative opened
+        Assert.Equal("DirectShow", session.Camera.Backend);
+    }
+
+    /// <summary>
+    ///     Test that a camera whose preferred backend offers no usable format is opened through its alternative.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_Open_PreferredBackendHasNoUsableFormat_OpensTheAlternative()
+    {
+        // Arrange: Media Foundation only offers a format that cannot be converted, DirectShow offers a JPEG
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(64, 48, "JPEG", 30)]),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", [new CameraFormat(640, 480, "RGB16", 30)])
+        ]);
+
+        // Act: open the camera
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+
+        // Assert: the alternative opened, and the preferred backend was never touched
+        Assert.Equal("DirectShow", session.Camera.Backend);
+        Assert.Equal("DirectShow:desk", Assert.Single(source.Devices).Camera.Id);
+    }
+
+    /// <summary>
+    ///     Test that a camera whose backends all fail gives one exception that names every backend and its reason.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_Open_AllBackendsFail_ThrowsOneExceptionNamingEveryBackend()
+    {
+        // Arrange: both backends of the camera fail, each in its own way
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            throw camera.Backend == "MediaFoundation"
+                ? new CameraOpenException("the first reason.")
+                : new IOException("the second reason");
+        };
+
+        // Act / Assert: one open exception names the camera, both backends in preference order, and both reasons
+        var exception = Assert.Throws<CameraOpenException>(() => new CameraOpener(source).Open("0", TestCameras.QuickOptions()));
+        Assert.Contains("'Desk Webcam'", exception.Message);
+        Assert.Contains("through MediaFoundation (the first reason) or DirectShow (", exception.Message);
+        Assert.Contains("the second reason", exception.Message);
+        Assert.Equal(2, Assert.IsType<AggregateException>(exception.InnerException).InnerExceptions.Count);
+        Assert.Empty(source.Devices);
+    }
+
+    /// <summary>
+    ///     Test that the identifier of one backend entry opens exactly that backend and never falls back.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_Open_ExactBackendEntry_DoesNotFallBack()
+    {
+        // Arrange: Media Foundation fails, and the attempts are recorded
+        var attempts = new List<string>();
+        var failure = new CameraOpenException("Media Foundation says no.");
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            attempts.Add(camera.Backend);
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw failure;
+            }
+        };
+
+        // Act / Assert: selecting the Media Foundation entry by its identifier reports its failure as it is
+        var exception = Assert.Throws<CameraOpenException>(
+            () => new CameraOpener(source).Open("MediaFoundation:desk", TestCameras.QuickOptions()));
+        Assert.Same(failure, exception);
+        Assert.Equal(["MediaFoundation"], attempts);
+        Assert.Empty(source.Devices);
+    }
+
+    /// <summary>
+    ///     Test that a camera whose preferred backend opens but delivers no frame is opened through its alternative, and
+    ///     that the silent device is released.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_OpenWithFirstFrame_PreferredDeliversNoFrame_FallsBackToTheAlternative()
+    {
+        // Arrange: Media Foundation opens but stays silent, DirectShow streams; the first frame is allowed 200 ms, which the streaming backend meets many times over
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.SilentFor = camera => camera.Backend == "MediaFoundation";
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, FirstFrameTimeout = TimeSpan.FromMilliseconds(200) };
+        var camera = new CameraEnumerator(source).Enumerate()[0];
+
+        // Act: open with the first-frame check
+        using var session = new CameraOpener(source).OpenWithFirstFrame(camera, options);
+
+        // Assert: DirectShow is in use and already has a frame, and the silent device was released exactly once
+        Assert.Equal("DirectShow", session.Camera.Backend);
+        Assert.True(session.IsReady);
+        Assert.Equal(2, source.Devices.Count);
+        Assert.Equal("MediaFoundation:desk", source.Devices[0].Camera.Id);
+        Assert.Equal(1, source.Devices[0].DisposeCount);
+        Assert.False(source.Devices[1].IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that a preferred backend that fails while it starts also leads to the alternative.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_OpenWithFirstFrame_PreferredFailsWhileStarting_FallsBackToTheAlternative()
+    {
+        // Arrange: the Media Foundation device reports a failure at once, DirectShow streams
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.FaultOnOpenFor = camera => camera.Backend == "MediaFoundation" ? new IOException("lost") : null;
+        var camera = new CameraEnumerator(source).Enumerate()[0];
+
+        // Act: open with the first-frame check
+        using var session = new CameraOpener(source).OpenWithFirstFrame(camera, TestCameras.QuickOptions());
+
+        // Assert: DirectShow is in use, and the failed device was released
+        Assert.Equal("DirectShow", session.Camera.Backend);
+        Assert.Equal(1, source.Devices[0].DisposeCount);
+    }
+
+    /// <summary>
+    ///     Test that a camera whose backends all stay silent gives one exception that names every backend.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_OpenWithFirstFrame_EveryBackendSilent_ThrowsOneExceptionNamingEveryBackend()
+    {
+        // Arrange: both backends open but never deliver a frame
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.SilentFor = _ => true;
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, FirstFrameTimeout = TimeSpan.FromMilliseconds(1) };
+        var camera = new CameraEnumerator(source).Enumerate()[0];
+
+        // Act / Assert: one open exception names both backends, and both devices were released
+        var exception = Assert.Throws<CameraOpenException>(() => new CameraOpener(source).OpenWithFirstFrame(camera, options));
+        Assert.Contains("MediaFoundation (", exception.Message);
+        Assert.Contains("or DirectShow (", exception.Message);
+        Assert.All(source.Devices, device => Assert.Equal(1, device.DisposeCount));
+        Assert.Equal(2, source.Devices.Count);
+    }
+
+    /// <summary>
+    ///     Test that a camera without an alternative is opened without waiting for a frame, so its failure surfaces at
+    ///     the first snapshot as before.
+    /// </summary>
+    [Fact]
+    public void CameraOpener_OpenWithFirstFrame_NoAlternative_DoesNotWaitForAFrame()
+    {
+        // Arrange: a camera that opens but delivers nothing, and an hour of patience that must not be used
+        var source = TestCameras.Source();
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, FirstFrameTimeout = TimeSpan.FromHours(1) };
+
+        // Act: open with the first-frame check
+        using var session = new CameraOpener(source).OpenWithFirstFrame(source.Cameras[0], options);
+
+        // Assert: the session came back at once, without a frame
+        Assert.False(session.IsReady);
+        Assert.Single(source.Devices);
+    }
 }

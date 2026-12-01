@@ -127,7 +127,9 @@ public sealed class CameraOpener
     ///         backends, and <see cref="CameraEnumerator.Enumerate"/> merges them into one camera: the entry of the
     ///         preferred backend (Media Foundation, then DirectShow), with the others as
     ///         <see cref="CameraInfo.Alternatives"/>. An index or a name selects that camera and opens its preferred
-    ///         entry; the identifier of one backend entry selects exactly that entry. A name that two different
+    ///         entry, falling back to the next backend when that one cannot be opened (see
+    ///         <see cref="Open(CameraInfo, CameraOpenOptions?)"/>); the identifier of one backend entry selects exactly
+    ///         that entry and never falls back. A name that two different
     ///         cameras share is ambiguous and rejected; use the index. The Video for Windows entry (often named
     ///         <c>Default</c>) is not listed, because it cannot be opened.
     ///     </para>
@@ -157,10 +159,22 @@ public sealed class CameraOpener
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is invalid; the message names the option.</exception>
     /// <exception cref="CameraOpenException">
     ///     Thrown when the camera offers no usable format, or cannot be opened or started. The message names the
-    ///     camera; when the capture library failed, its exception is the inner exception.
+    ///     camera; when the capture library failed, its exception is the inner exception. When the camera has
+    ///     <see cref="CameraInfo.Alternatives"/> and every backend failed, the message names every backend with its
+    ///     reason and the inner exception is an <see cref="AggregateException"/> of the failures.
     /// </exception>
     /// <remarks>
-    ///     When this method throws, no camera is left open: a device that could not be started is not leaked.
+    ///     <para>
+    ///         <b>Backend fallback.</b> A camera that several backends report is tried through its preferred entry
+    ///         first. When that entry cannot be opened (the backend fails, times out, or offers no usable format),
+    ///         the next entry of <see cref="CameraInfo.Alternatives"/> is tried, in preference order, and the
+    ///         session reports the entry that actually opened as <see cref="CameraSession.Camera"/>. A camera
+    ///         without alternatives, such as the entry that the identifier of one backend selects, never falls back:
+    ///         its failure is reported as it is.
+    ///     </para>
+    ///     <para>
+    ///         When this method throws, no camera is left open: a device that could not be started is not leaked.
+    ///     </para>
     /// </remarks>
     public CameraSession Open(CameraInfo camera, CameraOpenOptions? options = null)
     {
@@ -168,11 +182,108 @@ public sealed class CameraOpener
         var effective = options ?? new CameraOpenOptions();
         effective.Validate(nameof(options));
 
+        return OpenFirstWorkingEntry(camera, effective, confirmFirstFrame: false);
+    }
+
+    /// <summary>
+    ///     Opens a camera that was described by the enumeration and, when the camera has other backends to fall back
+    ///     to, makes sure that the backend that opened also delivers a frame.
+    /// </summary>
+    /// <param name="camera">The camera to open, as <see cref="CameraEnumerator"/> described it.</param>
+    /// <param name="options">The format request, warm-up, and timeouts; <see langword="null"/> for the defaults.</param>
+    /// <returns>
+    ///     A session that is streaming. For a camera with alternatives, the first frame has already arrived, so the
+    ///     first snapshot of the session returns at once. The caller owns the session and must dispose it.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="camera"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is invalid; the message names the option.</exception>
+    /// <exception cref="CameraOpenException">
+    ///     Thrown when the camera cannot be opened, or (for a camera with alternatives) when no backend both opened and
+    ///     delivered a frame; see <see cref="Open(CameraInfo, CameraOpenOptions?)"/>.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         A backend can open a device and then never deliver a frame (it fails or times out waiting for one).
+    ///         That is the case this method covers: the session is waited on for its first frame, and when that fails
+    ///         (<see cref="CameraTimeoutException"/> or <see cref="CameraDisconnectedException"/>), the session is
+    ///         disposed and the next backend is tried.
+    ///     </para>
+    ///     <para>
+    ///         A camera without alternatives has nowhere to fall back to, so this method does not wait for a frame
+    ///         and behaves exactly like <see cref="Open(CameraInfo, CameraOpenOptions?)"/>; the first snapshot reports
+    ///         the failure. Used by the one-shot snapshot and by the background daemon when it opens a camera.
+    ///     </para>
+    /// </remarks>
+    internal CameraSession OpenWithFirstFrame(CameraInfo camera, CameraOpenOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(camera);
+        var effective = options ?? new CameraOpenOptions();
+        effective.Validate(nameof(options));
+
+        return OpenFirstWorkingEntry(camera, effective, confirmFirstFrame: true);
+    }
+
+    /// <summary>
+    ///     Tries the backend entries of a camera in preference order and returns the first one that works.
+    /// </summary>
+    /// <param name="camera">The camera; its alternatives are the entries to fall back to.</param>
+    /// <param name="options">The validated options.</param>
+    /// <param name="confirmFirstFrame">Whether an entry only counts as working when it also delivers a frame.</param>
+    /// <returns>The session of the first entry that works.</returns>
+    /// <exception cref="CameraOpenException">Thrown when no entry works.</exception>
+    private CameraSession OpenFirstWorkingEntry(CameraInfo camera, CameraOpenOptions options, bool confirmFirstFrame)
+    {
+        // A camera with one entry has nowhere to fall back to: its failure is reported in the source's own words
+        if (camera.Alternatives.Count == 0)
+        {
+            return OpenEntry(camera, options);
+        }
+
+        // The preferred entry first, then the others in preference order; the alternatives were grouped under the
+        // same key, so the session of an alternative still belongs to the same physical camera
+        var failures = new List<(CameraInfo Entry, CameraException Failure)>();
+        foreach (var entry in new[] { camera }.Concat(camera.Alternatives))
+        {
+            CameraSession? session = null;
+            try
+            {
+                session = OpenEntry(entry, options);
+                if (confirmFirstFrame)
+                {
+                    // Waits for the warm-up and the first frame, so an entry that opens but never streams is caught here
+                    session.Snapshot();
+                }
+
+                return session;
+            }
+            catch (CameraException ex)
+            {
+                // This backend does not work; release whatever opened and try the next one
+                session?.Dispose();
+                failures.Add((entry, ex));
+            }
+        }
+
+        var attempts = failures.Select(failure => $"{failure.Entry.Backend} ({failure.Failure.Message.TrimEnd('.', ' ')})").ToList();
+        throw new CameraOpenException(
+            $"Camera '{camera.Name}' could not be opened through {JoinWithOr(attempts)}.",
+            new AggregateException(failures.Select(failure => (Exception)failure.Failure)));
+    }
+
+    /// <summary>
+    ///     Opens exactly one backend entry of a camera.
+    /// </summary>
+    /// <param name="camera">The entry to open.</param>
+    /// <param name="options">The validated options.</param>
+    /// <returns>The session of the entry.</returns>
+    /// <exception cref="CameraOpenException">Thrown when the entry offers no usable format or cannot be opened or started.</exception>
+    private CameraSession OpenEntry(CameraInfo camera, CameraOpenOptions options)
+    {
         // Decide the format first: a camera with nothing usable fails here, before it is touched
-        var format = CameraSelector.SelectFormat(camera, effective);
+        var format = CameraSelector.SelectFormat(camera, options);
 
         // The session exists before the device starts so that it can receive the very first frame
-        var session = new CameraSession(camera, format, effective, _timeProvider);
+        var session = new CameraSession(camera, format, options, _timeProvider);
         try
         {
             var device = _source.Open(camera, format, session.OnFrameArrived, session.OnFaulted)
@@ -194,4 +305,16 @@ public sealed class CameraOpener
                 $"Camera '{camera.Name}' could not be opened: {ex.Message}", ex);
         }
     }
+
+    /// <summary>
+    ///     Joins words into a list that ends with "or".
+    /// </summary>
+    /// <param name="items">The items; at least one.</param>
+    /// <returns>The items separated by commas, with "or" before the last one.</returns>
+    private static string JoinWithOr(IReadOnlyList<string> items) => items.Count switch
+    {
+        1 => items[0],
+        2 => $"{items[0]} or {items[1]}",
+        _ => string.Join(", ", items.Take(items.Count - 1)) + ", or " + items[^1]
+    };
 }

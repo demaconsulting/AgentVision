@@ -41,6 +41,8 @@ frameworks share the cameras one test at a time.
   device of the same camera.
 - A camera that two backends report opens through the preferred backend by index or name, and through exactly the
   named backend by the identifier of one of its entries.
+- When the preferred backend does not open, the one-shot snapshot still takes the picture through the next backend and
+  reports it, while the identifier of the failing backend fails with that backend's own reason.
 - The format request and the default reach the source as the chosen format.
 - A frame that arrives during the warm-up is never served.
 - Two sessions are independent: closing one stops its device only.
@@ -67,6 +69,12 @@ DirectShow both report is opened by index, by name, and by the identifier of its
 belong to the preferred Media Foundation entry, and the third to exactly the DirectShow entry, which carries no
 alternatives. This scenario is tested by
 `CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry`.
+
+**CaptureSubsystem_BackendFallback_FakeSourceFailingFirstBackend_StillSnaps**: A camera that Media Foundation and
+DirectShow both report is snapped by index while Media Foundation fails to open; the picture is written and the result
+names the DirectShow entry. Snapping by the identifier of the Media Foundation entry fails with that backend's own
+reason and writes no file. This scenario is tested by
+`CaptureSubsystem_BackendFallback_FakeSourceFailingFirstBackend_StillSnaps`.
 
 **CaptureSubsystem_Selection_AmbiguousName_RefusedWithGuidanceAndNothingOpened**: Two cameras share a
 name; opening by that name is refused with a message that says to use the index or the identifier, and the source was

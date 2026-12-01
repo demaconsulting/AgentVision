@@ -187,7 +187,9 @@ no entry of the same backend yet. The Video for Windows entry (usually named `De
 listed. `agentvision cameras --all-backends` lists every entry that each backend reports, with the camera that it
 belongs to, and marks the entries that are not listed; use it to check why a camera is listed as it is. The number is
 the index of the camera, the name selects the camera whichever backend reports it (two cameras with one name are an
-error that lists their numbers), and the `Id` of one entry selects exactly that backend. On Linux, cameras are reported
+error that lists their numbers), and the `Id` of one entry selects exactly that backend and never falls back. A camera
+opens through its preferred backend and, when that backend fails to open or delivers no frame, through the next one, so
+a driver problem of one backend does not stop a picture. On Linux, cameras are reported
 through V4L2 and your account needs access to the `/dev/video*` devices, normally through the `video` group. If every
 snapshot shows a placeholder image, check the camera's privacy shutter/switch and the OS camera privacy settings. Run
 `agentvision help cameras` for troubleshooting.

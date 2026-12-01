@@ -32,7 +32,9 @@ Cameras subsystem, and it reaches pictures only through the Imaging subsystem.
 - *Role*: Provider.
 - *Contract*: Takes a selector (index, identifier, or name) or a camera description, and optional
   `CameraOpenOptions`; returns a streaming `CameraSession`. Throws `CameraNotFoundException`, `CameraOpenException`,
-  `ArgumentException`, or `ArgumentOutOfRangeException` as documented, and leaves no camera open when it throws.
+  `ArgumentException`, or `ArgumentOutOfRangeException` as documented, and leaves no camera open when it throws. A
+  camera that several backends report is opened through its preferred backend and, when that cannot be opened, through
+  the next one (`session.Camera` is the entry that opened); selecting one backend by its identifier never falls back.
 - *Constraints*: The caller owns the session and must dispose it.
 
 **CameraSession.Snapshot**: Returns the newest frame.
@@ -95,6 +97,16 @@ then the highest resolution. With a request the nearest size wins, then the fram
 then the same pixel-format order. A requested size that the camera lacks never fails. The default can be too much for
 the USB bandwidth of a hub that serves several cameras; the tool hints at a smaller capture format when a camera cannot
 be opened.
+
+**Backend fallback.** A camera that several backends report arrives as the entry of its preferred backend with the
+other backends as alternatives (the Cameras subsystem decides the order: Media Foundation, then DirectShow). The opener
+tries these entries in order and keeps the first that works; for the one-shot snapshot and the daemon a backend only
+works when it also delivers a first frame (`OpenWithFirstFrame`), because a driver can open a device and never stream.
+A failed attempt is disposed before the next one starts, so a camera is never open twice; every failure is kept and,
+when none works, one `CameraOpenException` names every backend with its reason. The identifier of one backend entry
+selects a camera without alternatives and therefore never falls back. A camera without alternatives is opened without
+waiting for a frame, which keeps `open` of such a camera as fast as before. If a backend proves unreliable for a class
+of devices, the single preference list in `CameraGrouper` is changed; there is no per-device table.
 
 **Disposal.** `CameraSession.Dispose` is idempotent. It marks the session closed, wakes waiting snapshots (which then
 throw `ObjectDisposedException`), disposes the device handle (which stops the camera and returns when no callback can

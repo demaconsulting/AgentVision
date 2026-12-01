@@ -82,9 +82,7 @@ preferred entry: `MediaFoundation`, then `DirectShow`, then `AVFoundation`, then
 the interface class) are one camera, so two cameras of one model stay two cameras.
 An entry without one, such as a V4L2 node, joins a camera of the same name only
 when that camera has no entry of the same backend yet. The Video for Windows entry
-(usually named `Default`) cannot be opened by FlashCap, the capture library of the
-tool, so it is never listed. Linux reports cameras through V4L2, which lists each
-video device node.
+(usually named `Default`) cannot be opened, so it is never listed.
 
 **All backends.** The command that [[#all-backends]] prints lists every entry that
 each backend reports, also the hidden one, and the camera each belongs to. Refer
@@ -94,10 +92,12 @@ to an entry by its `Id`, not by a number.
 matter) is the camera of that name, whichever backend reports it; two cameras with
 one name are an error that lists their numbers and `Id`s. The `Id` of one entry,
 such as the `DirectShow` entry of a camera whose preferred entry is
-`MediaFoundation`, selects exactly that backend. The daemon keeps one hot camera
-for each physical camera, so the number, the name, and the `Id` of any entry all
-reach the same open camera; the `Id` of another entry than the open one is an
-error that says to close it first or to use the number or the name.
+`MediaFoundation`, selects exactly that backend and never falls back. A number or
+name opens the preferred entry and, when that backend fails to open or delivers
+no frame, the next one; `open` and `status` show the backend in use. The daemon
+keeps one hot camera for each physical camera, so the number, the name, and the
+`Id` of any entry all reach the same open camera; the `Id` of another entry than the
+open one is an error that says to close it first or to use the number or the name.
 
 **No camera found.** Check these in order:
 

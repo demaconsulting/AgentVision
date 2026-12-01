@@ -45,6 +45,19 @@ sections:
                   - CameraRegistry_GetOrOpen_BackendIdOfCameraHotThroughAnotherBackend_ThrowsOpenException
                   - CameraRegistry_GetOrOpen_BackendIdFirst_IndexAndNameReuseThatSession
 
+              - id: AgentVisionCore-CameraRegistry-BackendFallback
+                title: >-
+                  The CameraRegistry shall open a camera that several backends report through the first backend that
+                  opens and delivers a frame, shall keep the session of that backend hot, and shall describe the camera
+                  by the backend that is open.
+                justification: |
+                  The daemon is the long-running host, so it must settle which backend works for a camera when it opens
+                  it, not on the first snapshot. Keeping the working backend hot means that later requests are fast and
+                  that the status shows what is really running.
+                tests:
+                  - CameraRegistry_GetOrOpen_PreferredBackendFails_KeepsTheAlternativeHot
+                  - CameraRegistry_GetOrOpen_PreferredBackendSilent_KeepsTheAlternativeHot
+
               - id: AgentVisionCore-CameraRegistry-MultipleCameras
                 title: >-
                   The CameraRegistry shall open different cameras independently and in parallel, so that a slow camera

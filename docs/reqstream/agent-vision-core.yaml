@@ -137,20 +137,26 @@ sections:
           The library shall list one camera for each physical camera, however many capture backends report it, with
           the preferred backend first and the other backends of that camera kept, shall list every backend entry on
           request, shall let a caller select a camera by its index, its name, or the identifier of one of its backend
-          entries, and shall keep one open session for each physical camera.
+          entries, shall keep one open session for each physical camera, and shall open a camera through the next
+          backend when its preferred backend does not work.
         tags: [system]
         justification: |
           A person or an AI agent chooses cameras, not backends. Windows reports one webcam through several capture
           backends, so a list with one entry for each backend shows the same camera several times, shifts the index of
           every later camera, and invites opening one device twice. One entry for each physical camera, chosen by index
           or name, is what the caller means; the identifier of a backend entry is the explicit way to ask for one
-          backend, and the list of every entry shows why a camera is listed as it is.
+          backend, and the list of every entry shows why a camera is listed as it is. Because the caller chose the
+          camera and not the backend, a backend that fails to open or to deliver a frame is replaced by the next one
+          instead of ending the request.
         children:
           - AgentVisionCore-Cameras-PhysicalCameras
           - AgentVisionCore-Capture-PhysicalCameraSelection
           - AgentVisionCore-Daemon-OnePhysicalCamera
+          - AgentVisionCore-Capture-BackendFallback
+          - AgentVisionCore-Daemon-BackendFallback
         tests:
           - AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId
+          - AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther
 
       - id: AgentVisionCore-System-FormatRequest
         title: >-

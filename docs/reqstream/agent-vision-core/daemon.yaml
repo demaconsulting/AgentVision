@@ -62,6 +62,18 @@ sections:
             tests:
               - DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera
 
+          - id: AgentVisionCore-Daemon-BackendFallback
+            title: >-
+              The Daemon subsystem shall open a camera that several backends report through the first backend that
+              opens and delivers a frame and shall keep that backend's session hot.
+            justification: |
+              The daemon keeps cameras open for other processes, so the choice of a working backend is made once, when
+              the camera is opened, and every later request is served from the session that works.
+            children:
+              - AgentVisionCore-CameraRegistry-BackendFallback
+            tests:
+              - DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot
+
           - id: AgentVisionCore-Daemon-Protocol
             title: >-
               The Daemon subsystem shall carry every request and every response as one line of JSON that names its

@@ -81,7 +81,10 @@ public sealed record SnapRequest(string Camera, string OutputPath)
 ///     picture usually means a dark room, a closed privacy shutter, or a covered lens. The picture is saved in any
 ///     case.
 /// </param>
-/// <param name="Camera">The camera that was used.</param>
+/// <param name="Camera">
+///     The camera that was used: the backend entry that actually streamed, which is an entry from
+///     <see cref="CameraInfo.Alternatives"/> when the preferred backend could not be opened or delivered no frame.
+/// </param>
 /// <param name="Format">The format that the camera streamed in, which can differ from the request.</param>
 public sealed record SnapResult(
     string OutputPath,
@@ -160,8 +163,13 @@ public sealed class CameraSnapper
     /// </exception>
     /// <exception cref="DirectoryNotFoundException">Thrown when the folder of the output path does not exist.</exception>
     /// <exception cref="CameraNotFoundException">Thrown when no camera matches the request.</exception>
-    /// <exception cref="CameraOpenException">Thrown when the camera cannot be opened or offers no usable format.</exception>
-    /// <exception cref="CameraTimeoutException">Thrown when the camera delivers no frame in time.</exception>
+    /// <exception cref="CameraOpenException">
+    ///     Thrown when the camera cannot be opened or offers no usable format; for a camera with several backends,
+    ///     when none of them could be opened and delivered a frame (the message names every backend).
+    /// </exception>
+    /// <exception cref="CameraTimeoutException">
+    ///     Thrown when the camera delivers no frame in time (a camera with a second backend tries it first).
+    /// </exception>
     /// <exception cref="CameraDisconnectedException">Thrown when the camera fails while it is used.</exception>
     /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
     /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
@@ -180,8 +188,9 @@ public sealed class CameraSnapper
         var format = CameraSelector.SelectFormat(camera, request.Options);
         CheckCropFitsFormat(request, camera, format);
 
-        // Step 3: open, take one frame, and always close the camera
-        using var session = new CameraOpener(_source).Open(camera, request.Options);
+        // Step 3: open (falling back to another backend of the camera when the preferred one does not open or does
+        // not deliver a frame), take one frame, and always close the camera
+        using var session = new CameraOpener(_source).OpenWithFirstFrame(camera, request.Options);
         var frame = session.Snapshot();
 
         // Step 4: decode, apply the output options against the real size (the camera may deliver another size than it
@@ -196,7 +205,7 @@ public sealed class CameraSnapper
             saved.SourceHeight,
             saved.Region,
             saved.MeanBrightness,
-            camera,
+            session.Camera,
             session.Format);
     }
 

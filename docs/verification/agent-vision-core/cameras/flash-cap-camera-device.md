@@ -29,8 +29,8 @@ N/A - standard test environment. No camera is required.
 - A failing consumer is reported through the fault callback and not thrown into FlashCap.
 - A device that cannot be opened or started gives an open exception that names the camera and carries the cause; a
   device that did not start is disposed.
-- A canceled or timed-out open gives an open exception that says the backend did not open the device, with a hint to use
-  another entry of the camera when the backend is VideoForWindows.
+- A canceled or timed-out open gives an open exception that says the backend did not open the device, with a hint to
+  select the camera by index or name (which uses another backend) when the backend is VideoForWindows.
 
 #### Test Scenarios
 
@@ -62,8 +62,8 @@ tested by `FlashCapCameraDevice_Open_RealFlashCapDescriptorFails_ThrowsCameraOpe
 
 **FlashCapCameraDevice_Open_RealFlashCapVideoForWindowsCanceled_ThrowsCameraOpenWithBackendHint**: A VideoForWindows
 descriptor whose open is canceled gives an open exception that names the camera, says that the VideoForWindows backend
-did not open the device, hints that this legacy backend is often unsupported and that the DirectShow or MediaFoundation
-entry should be used, and keeps the cancellation as inner exception. This scenario is tested by
+did not open the device, hints that this legacy backend is often unsupported and is not listed and that the camera
+should be selected by its index or name, and keeps the cancellation as inner exception. This scenario is tested by
 `FlashCapCameraDevice_Open_RealFlashCapVideoForWindowsCanceled_ThrowsCameraOpenWithBackendHint`.
 
 **FlashCapCameraDevice_Open_RealFlashCapOtherBackendCanceled_ThrowsCameraOpenWithoutHint**: A V4L2 descriptor whose open

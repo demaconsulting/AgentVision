@@ -19,6 +19,8 @@ N/A - standard test environment.
 - Two cameras open in parallel.
 - A camera that two backends report is one session: the index, the name, and the identifier of the open entry reach it,
   and the identifier of another entry is refused without a second open.
+- A camera whose preferred backend does not open, or opens and stays silent, is kept hot through the next backend, and
+  the silent device is released.
 - A camera that is open is found without listing the devices; a camera that was attached later is found.
 - A failed open leaves nothing open and can be retried; invalid options open nothing.
 - Closing one camera stops only its device; closing everything is idempotent and stops every device once; after the
@@ -43,6 +45,13 @@ to use the index or the name, and no second device is opened.
 **CameraRegistry_GetOrOpen_BackendIdFirst_IndexAndNameReuseThatSession**: A camera opened through the identifier of its
 DirectShow entry is found again by index and by name, with its index in the list. Each scenario is tested by the test
 of the same name.
+
+**CameraRegistry_GetOrOpen_PreferredBackendFails_KeepsTheAlternativeHot**: Media Foundation, the preferred backend of
+the camera, fails to open; the camera is opened through DirectShow, a second request by index and one by name reach that
+session, one device exists, and the status shows camera 0 through DirectShow.
+**CameraRegistry_GetOrOpen_PreferredBackendSilent_KeepsTheAlternativeHot**: Media Foundation opens but delivers no frame
+within the first-frame timeout; its device is disposed once and the DirectShow session, which is ready, is kept. Each
+scenario is tested by the test of the same name.
 
 **CameraRegistry_GetOrOpen_AlreadyOpen_ReturnsSameSessionWithoutEnumerating**: Asking again, by index and by name,
 returns the open session and the source is not asked for its cameras again.

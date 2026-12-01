@@ -32,7 +32,10 @@ does not enumerate devices.
   2. Otherwise read the list again (unless the lookup just did), because the camera may be new or the order may have
      changed, and resolve again.
   3. Take the gate of that camera. If another request opened the camera while this one waited, return its session.
-     Otherwise validate the options, open the camera with `CameraOpener`, and store the session.
+     Otherwise validate the options, open the camera with `CameraOpener.OpenWithFirstFrame`, and store the session. A
+     camera that several backends report is opened through its preferred backend and, when that fails to open or
+     delivers no frame, through the next one; the session that works is the one kept hot (a camera without another
+     backend is opened without waiting for a frame, so `open` stays fast for it).
   4. An open session is returned for an index or a name whichever backend it runs on. A request that names the
      identifier of a backend entry (the selector then returns that entry without alternatives) must meet the entry that
      is open: when the open session runs through another backend entry the call throws `CameraOpenException` that names

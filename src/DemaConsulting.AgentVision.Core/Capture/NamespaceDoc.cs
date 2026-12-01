@@ -61,8 +61,11 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///         returns, a name, or the identifier of a backend entry. The list has one camera for each physical camera:
 ///         Windows reports one device through several backends (for example <c>MediaFoundation</c> and
 ///         <c>DirectShow</c>), and those entries are merged into one camera that opens through the preferred backend
-///         (Media Foundation, then DirectShow). The index and the name select the camera; the identifier of one backend
-///         entry selects exactly that backend, which is how to ask for it explicitly. A name that two different cameras
+///         (Media Foundation, then DirectShow). The index and the name select the camera; when its preferred backend
+///         cannot be opened or delivers no frame, the next backend of the same camera is tried, and the session reports
+///         the backend that opened. The identifier of one backend
+///         entry selects exactly that backend and never falls back, which is how to ask for it explicitly. A name that
+///         two different cameras
 ///         share is rejected, and the message lists their indexes; the legacy <c>VideoForWindows</c> entry is not listed
 ///         because it cannot be opened. The daemon keeps one session for each physical camera, so every selector of a
 ///         camera reaches the same session.

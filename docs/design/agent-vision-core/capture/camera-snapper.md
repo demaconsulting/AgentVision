@@ -34,13 +34,15 @@ request and result values, `SnapRequest` and `SnapResult`.
   2. List the cameras, select the camera and the format with `CameraSelector`, and check that a pixel crop fits the
      size of that format; a crop that does not fit fails here, before the camera is touched. Fractions and cells are
      relative to the frame and cannot reach past it, so they are resolved only in step 4.
-  3. Open the camera with `CameraOpener` (the session is declared with a `using`, so it is disposed on every path), and
-     take a snapshot; the first snapshot waits for the warm-up.
+  3. Open the camera with `CameraOpener.OpenWithFirstFrame` (the session is declared with a `using`, so it is disposed
+     on every path), and take a snapshot; the first snapshot waits for the warm-up. A camera that several backends
+     report is opened through its preferred backend and, when that backend fails to open or delivers no frame, through
+     the next one; the result reports the backend that was used.
   4. Decode the frame, apply the output options against the real decoded size (a camera can deliver a size other than
      the one it announced), and save the result by the extension of the output path.
-  5. Return the result, with the size of the frame, the region in full-frame pixels, and the mean brightness of the
+  5. Return the result, with the size of the frame, the region in full-frame pixels, the mean brightness of the
      saved picture (the front-end decides whether a very dark picture deserves a warning; the picture is saved in any
-     case).
+     case), and the camera entry that actually streamed (`session.Camera`, not the entry that was selected).
 
 **ValidateRequest**, **CheckCropFitsFormat**, and **SaveFrame** (internal static): the steps that do not belong to the
 cold path alone. `ValidateRequest` is step 1 (the null checks, the options, the output path, and the output options),
@@ -55,7 +57,8 @@ construction.
 
 Argument problems give the standard argument exceptions (`ArgumentNullException`, `ArgumentException`,
 `ArgumentOutOfRangeException`, `DirectoryNotFoundException`) before the camera is touched. Camera problems give
-`CameraNotFoundException`, `CameraOpenException`, `CameraTimeoutException`, or `CameraDisconnectedException`. A frame
+`CameraNotFoundException`, `CameraOpenException`, `CameraTimeoutException`, or `CameraDisconnectedException`. When a
+camera has several backends and none opens and delivers a frame, one `CameraOpenException` names every backend. A frame
 that cannot be decoded gives `InvalidDataException`, and a file that cannot be written gives `IOException` or
 `UnauthorizedAccessException`. All of them propagate unchanged; the unit never swallows a failure, and the camera is
 closed in every case.

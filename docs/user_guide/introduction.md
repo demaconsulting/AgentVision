@@ -158,6 +158,13 @@ one hot camera for each physical camera, so the index, the name, and the `Id` of
 camera; asking for the `Id` of another entry while the camera is open through its preferred backend is an error that
 says to close the camera first or to use the index or the name.
 
+**Backend fallback.** A camera that an index or a name selects opens through its preferred backend. When that backend
+cannot open the device, has no usable format, or opens it but delivers no frame, the next backend of the same camera is
+tried, so a driver problem of one backend does not stop a picture. `agentvision open` and `agentvision status` show the
+backend that is in use. When every backend fails, the error names each backend with its reason. The `Id` of one backend
+entry asks for exactly that backend and never falls back. If a backend opens but stays silent, the fallback adds its
+first-frame wait (the warm-up plus five seconds at most) before the next backend is tried.
+
 **All backends.** `agentvision cameras --all-backends` lists every entry that each backend reports, also the hidden
 ones, and says which camera each entry belongs to (`0 (preferred entry)`, `0 (alternative to MediaFoundation)`, or
 `not listed (this backend cannot be opened)`). Use it to check why a camera is listed as it is. The entries are not

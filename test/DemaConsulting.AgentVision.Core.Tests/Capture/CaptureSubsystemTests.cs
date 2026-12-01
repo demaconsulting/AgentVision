@@ -482,4 +482,35 @@ public class CaptureSubsystemTests
         Assert.Equal(crop, saved.Region);
         Assert.Equal(File.ReadAllBytes(oneShotPath), File.ReadAllBytes(sharedPath));
     }
+
+    /// <summary>
+    ///     Test that a camera whose preferred backend fails still snaps through the alternative, and that selecting
+    ///     the failing backend by its identifier does not.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_BackendFallback_FakeSourceFailingFirstBackend_StillSnaps()
+    {
+        // Arrange: one camera that two backends report; Media Foundation fails to open
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        var snapper = new CameraSnapper(source);
+
+        // Act: snap by index, and by the identifier of the failing backend
+        var result = snapper.Snap(new SnapRequest("0", folder.File("fallback.png")) { Options = TestCameras.QuickOptions() });
+        var exact = Assert.Throws<CameraOpenException>(
+            () => snapper.Snap(new SnapRequest("MediaFoundation:desk", folder.File("exact.png")) { Options = TestCameras.QuickOptions() }));
+
+        // Assert: the picture exists and came from DirectShow; the exact request failed and wrote nothing
+        Assert.True(File.Exists(folder.File("fallback.png")));
+        Assert.Equal("DirectShow", result.Camera.Backend);
+        Assert.Contains("Media Foundation says no", exact.Message);
+        Assert.False(File.Exists(folder.File("exact.png")));
+    }
 }

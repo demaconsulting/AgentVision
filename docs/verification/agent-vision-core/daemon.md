@@ -46,6 +46,8 @@ test and the manual checks need a machine with a camera that no other program ho
   closing one camera leaves the other hot.
 - A camera that two backends report is one hot camera: the index and the name reach the open session, and the identifier
   of the other backend entry is refused without a second open.
+- When the preferred backend does not open, the other backend of the camera is the hot one, once, and the status names
+  it.
 - The pictures are cropped and saved in the format of the extension, with the size of the crop.
 - A picture that is taken through the daemon, with any region, scale, and grid, is the picture of the one-shot snapshot,
   byte for byte, with the same frame size and region.
@@ -89,6 +91,11 @@ Foundation and DirectShow both report opens it by index; opening it by name find
 DirectShow entry by its identifier is refused with a message that names Media Foundation and says to use the index or
 the name, one device was opened, and the status shows one camera. This scenario is tested by
 `DaemonSubsystem_PhysicalCamera_BackendEntriesOfOneCamera_ShareOneHotCamera`.
+
+**DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot**: A daemon over one camera that
+two backends report, where Media Foundation fails to open, opens the camera by index and finds it open by name; one
+DirectShow device runs and the status shows the DirectShow entry. This scenario is tested by
+`DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot`.
 
 **DaemonSubsystem_Protocol_RawJsonLine_ReturnsJsonLine**: A hand-written status line gets one line of JSON that starts
 with the version and the success flag and carries a status payload. This scenario is tested by

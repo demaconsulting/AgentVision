@@ -210,7 +210,10 @@ internal sealed class CameraRegistry : IDisposable
             }
 
             options.Validate(nameof(options));
-            var session = new CameraOpener(_source, _timeProvider).Open(camera, options);
+
+            // A camera that several backends report falls back to the next backend when the preferred one does not
+            // open or delivers no frame; the entry that works is the one that stays hot
+            var session = new CameraOpener(_source, _timeProvider).OpenWithFirstFrame(camera, options);
             entry.Options = options;
             entry.Session = session;
             return new OpenedCamera(session, index, AlreadyOpen: false);

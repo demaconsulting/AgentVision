@@ -76,6 +76,20 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
     public Exception? FaultOnOpen { get; set; }
 
     /// <summary>
+    ///     Gets or sets a function that gives the failure that the device of one particular camera reports at once, or
+    ///     <see langword="null"/> for a camera that does not fail. It models one backend of a physical camera that opens
+    ///     but fails while it starts, while the other backends work.
+    /// </summary>
+    public Func<CameraInfo, Exception?>? FaultOnOpenFor { get; set; }
+
+    /// <summary>
+    ///     Gets or sets a function that says whether the device of one particular camera never delivers a frame by
+    ///     itself, although <see cref="FrameFactory"/> is set (the test can still emit by hand). It models one backend
+    ///     that opens but stays silent, while the other backends stream.
+    /// </summary>
+    public Func<CameraInfo, bool>? SilentFor { get; set; }
+
+    /// <summary>
     ///     Gets or sets the function that makes the frame with the given running number; when set, every opened
     ///     device streams frames made by it, one every few milliseconds, until it is disposed.
     /// </summary>
@@ -147,13 +161,13 @@ internal sealed class FakeCameraSource(IReadOnlyList<CameraInfo> cameras) : ICam
         }
 
         // A camera that fails while it starts reports it before the open returns
-        if (FaultOnOpen is { } failure)
+        if ((FaultOnOpen ?? FaultOnOpenFor?.Invoke(camera)) is { } failure)
         {
             device.Fault(failure);
         }
 
         // A streaming camera: deliver a frame every few milliseconds until the device is disposed
-        if (FrameFactory is { } factory)
+        if (FrameFactory is { } factory && !(SilentFor?.Invoke(camera) ?? false))
         {
             _ = Task.Factory.StartNew(
                 () =>

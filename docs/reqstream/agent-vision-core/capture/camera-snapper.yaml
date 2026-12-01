@@ -120,3 +120,15 @@ sections:
                   - CameraSnapper_ValidateRequest_GoodAndBadRequests_AcceptedAndRejected
                   - CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_AcceptedAndRejected
                   - CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize
+
+              - id: AgentVisionCore-CameraSnapper-BackendFallback
+                title: >-
+                  The CameraSnapper shall take the picture of a camera that several backends report through the first
+                  backend that opens and delivers a frame, and shall report that backend as the camera of the result.
+                justification: |
+                  A one-shot snapshot pays the whole start-up, so a driver that opens but never delivers a frame must
+                  not end the request while another backend of the same webcam works. The result names the backend that
+                  was used, so that a person can tell why a picture came through DirectShow instead of Media Foundation.
+                tests:
+                  - CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt
+                  - CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth

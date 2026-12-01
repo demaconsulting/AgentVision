@@ -197,6 +197,36 @@ public class DaemonSubsystemTests
     }
 
     /// <summary>
+    ///     Test that a daemon keeps the other backend of a camera hot when the preferred backend does not open, and that
+    ///     the status shows the backend that runs.
+    /// </summary>
+    [Fact]
+    public async Task DaemonSubsystem_BackendFallback_FakeSourceFailingFirstBackend_KeepsTheAlternativeHot()
+    {
+        // Arrange: a daemon over one camera that two backends report, where Media Foundation fails to open
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        await using var daemon = TestDaemon.Start(source);
+
+        // Act: open the camera by index, ask for it by name, and read the status
+        var byIndex = daemon.Client.Open("0", TestCameras.QuickOptions());
+        var byName = daemon.Client.Open("desk webcam", TestCameras.QuickOptions());
+        var status = daemon.Client.GetStatus();
+
+        // Assert: one DirectShow device is hot, the name reached it, and the status names the backend that runs
+        Assert.False(byIndex.AlreadyOpen);
+        Assert.True(byName.AlreadyOpen);
+        Assert.Single(source.Devices);
+        Assert.Equal("DirectShow:desk", Assert.Single(status.Cameras).Camera.Id);
+    }
+
+    /// <summary>
     ///     Test that a request is one JSON line and the answer is one JSON line with the version, the success flag, and
     ///     the payload.
     /// </summary>

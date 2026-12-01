@@ -63,6 +63,24 @@ sections:
             tests:
               - CaptureSubsystem_Selection_BackendEntriesOfOneCamera_OpenPreferredOrExactEntry
 
+          - id: AgentVisionCore-Capture-BackendFallback
+            title: >-
+              The Capture subsystem shall, when the preferred backend of a camera that several backends report cannot
+              be opened or delivers no frame, open and snap the camera through the next backend, shall name every
+              backend in the failure when none works, and shall not fall back when the identifier of one backend entry
+              selected the camera.
+            justification: |
+              The caller asked for a camera, so a backend that fails must not decide the outcome while another backend
+              of the same webcam works. The opener tries the entries and the snapper uses that behavior for the one-shot
+              picture. Naming a backend by its identifier is the explicit request for that backend, so it is never
+              replaced by another.
+            children:
+              - AgentVisionCore-CameraOpener-BackendFallback
+              - AgentVisionCore-CameraOpener-FallbackFailureMessage
+              - AgentVisionCore-CameraSnapper-BackendFallback
+            tests:
+              - CaptureSubsystem_BackendFallback_FakeSourceFailingFirstBackend_StillSnaps
+
           - id: AgentVisionCore-Capture-FormatSelection
             title: >-
               The Capture subsystem shall open a camera with the format that comes closest to the requested size and

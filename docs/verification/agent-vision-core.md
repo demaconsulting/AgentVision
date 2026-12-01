@@ -53,7 +53,8 @@ after another.
 - A custom source is listed through the public API, an empty list is reported when no camera exists, and enumeration
   with the default source completes with or without a camera.
 - The entries that several backends report for one physical camera are listed once, and the index, the name, and the
-  identifier of a backend entry find it and open it through the intended backend.
+  identifier of a backend entry find it and open it through the intended backend; a preferred backend that does not open
+  is replaced by the next one, except when the identifier of that backend was named.
 - No FlashCap and no CanvasNet type appears in a public signature of the library.
 - The wire plumbing (`DaemonProtocol`, `DaemonRequest`, `DaemonResponse`, `DaemonError`, `DaemonFractionRegion`) and the
   implementation helpers (`CameraImage.TryGetFormat`, `CameraOpenOptions.MaxDuration`, `ImageGrid.ColumnEdge` and
@@ -112,6 +113,12 @@ through Media Foundation and DirectShow and a legacy Video for Windows entry; on
 and the identifier of the Media Foundation entry find it, the identifier of the DirectShow entry finds that entry
 alone, and opening by index and by name uses the Media Foundation backend. This scenario is tested by
 `AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId`.
+
+**AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther**: A source reports one
+webcam through Media Foundation and DirectShow, and Media Foundation fails to open; a one-shot snapshot by index writes
+the picture through DirectShow, and a snapshot by the identifier of the Media Foundation entry fails with that backend's
+own reason and writes nothing. This scenario is tested by
+`AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther`.
 
 **AgentVisionCore_Cameras_NoneAttached_ReturnsEmptyList**: The supplied source reports no camera; the enumerator
 returns an empty list and does not throw. This scenario is tested by

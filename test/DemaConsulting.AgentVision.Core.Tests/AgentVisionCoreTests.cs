@@ -232,6 +232,37 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a camera whose preferred backend fails to open is still snapped, through the other backend, and
+    ///     that the identifier of the failing backend is refused as it is.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_PhysicalCameras_FakeBackendEntries_FirstBackendFails_SnapsThroughTheOther()
+    {
+        // Arrange: one webcam that Media Foundation and DirectShow report; Media Foundation fails to open
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        var snapper = new CameraSnapper(source);
+
+        // Act: snap the camera by index, and snap it again through the identifier of the failing backend
+        var result = snapper.Snap(new SnapRequest("0", folder.File("desk.png")) { Options = TestCameras.QuickOptions() });
+        var exact = Assert.Throws<CameraOpenException>(
+            () => snapper.Snap(new SnapRequest("MediaFoundation:desk", folder.File("exact.png")) { Options = TestCameras.QuickOptions() }));
+
+        // Assert: the picture came through DirectShow; the exact request failed with the backend's own reason
+        Assert.True(File.Exists(folder.File("desk.png")));
+        Assert.Equal("DirectShow:desk", result.Camera.Id);
+        Assert.Contains("Media Foundation says no", exact.Message);
+        Assert.False(File.Exists(folder.File("exact.png")));
+    }
+
+    /// <summary>
     ///     Test that the default enumerator, which asks the real FlashCap of this machine, completes with
     ///     or without a camera.
     /// </summary>

@@ -18,6 +18,9 @@ N/A - standard test environment.
 - Invalid options are rejected before the source is asked anything, and the message names the option.
 - A failure of the source becomes an open exception that names the camera and keeps the cause; the library's own
   exceptions pass unchanged; no device is left open after a failure.
+- A camera whose preferred backend fails to open, has no usable format, fails while it starts, or delivers no frame is
+  opened through its next backend, and the session reports that backend; the identifier of one backend never falls back.
+- When every backend fails, one open exception names every backend with its reason.
 
 #### Test Scenarios
 
@@ -58,3 +61,46 @@ the device is opened. This scenario is tested by `CameraOpener_Open_NoUsableForm
 
 **CameraOpener_Open_RequestedSize_PassesChosenFormatToSource**: A request for 640x480 reaches the source as that format,
 and the session reports it. This scenario is tested by `CameraOpener_Open_RequestedSize_PassesChosenFormatToSource`.
+
+**CameraOpener_Open_PreferredBackendFailsToOpen_OpensTheAlternative**: One camera that Media Foundation and DirectShow
+report is opened by index while Media Foundation fails; DirectShow opens, the session reports it, and only the
+DirectShow device exists. This scenario is tested by
+`CameraOpener_Open_PreferredBackendFailsToOpen_OpensTheAlternative`.
+
+**CameraOpener_Open_PreferredBackendThrowsPlainException_OpensTheAlternative**: The preferred backend throws an
+exception that is not of the library (an I/O error); the alternative opens. This scenario is tested by
+`CameraOpener_Open_PreferredBackendThrowsPlainException_OpensTheAlternative`.
+
+**CameraOpener_Open_PreferredBackendHasNoUsableFormat_OpensTheAlternative**: The preferred backend offers only a format
+that cannot be converted; the alternative opens and the preferred backend is never touched. This scenario is tested by
+`CameraOpener_Open_PreferredBackendHasNoUsableFormat_OpensTheAlternative`.
+
+**CameraOpener_Open_AllBackendsFail_ThrowsOneExceptionNamingEveryBackend**: Both backends fail in their own way; one
+open exception names the camera, both backends in preference order with their reasons, and carries both failures in an
+`AggregateException`; no device is left. This scenario is tested by
+`CameraOpener_Open_AllBackendsFail_ThrowsOneExceptionNamingEveryBackend`.
+
+**CameraOpener_Open_ExactBackendEntry_DoesNotFallBack**: The identifier of the failing Media Foundation entry opens
+exactly that entry: its own exception reaches the caller unchanged and DirectShow is never tried. This scenario is
+tested by `CameraOpener_Open_ExactBackendEntry_DoesNotFallBack`.
+
+**CameraOpener_OpenWithFirstFrame_PreferredDeliversNoFrame_FallsBackToTheAlternative**: The Media Foundation device
+opens but never delivers a frame; after the first-frame timeout it is disposed exactly once and DirectShow, which
+already has a frame, is returned. This scenario is tested by
+`CameraOpener_OpenWithFirstFrame_PreferredDeliversNoFrame_FallsBackToTheAlternative`.
+
+**CameraOpener_OpenWithFirstFrame_PreferredFailsWhileStarting_FallsBackToTheAlternative**: The Media Foundation device
+reports a failure at once; the failed device is disposed and DirectShow is returned. This scenario is tested by
+`CameraOpener_OpenWithFirstFrame_PreferredFailsWhileStarting_FallsBackToTheAlternative`.
+
+**CameraOpener_OpenWithFirstFrame_EveryBackendSilent_ThrowsOneExceptionNamingEveryBackend**: Both devices open and stay
+silent; one open exception names both backends and both devices are disposed. This scenario is tested by
+`CameraOpener_OpenWithFirstFrame_EveryBackendSilent_ThrowsOneExceptionNamingEveryBackend`.
+
+**CameraOpener_OpenWithFirstFrame_NoAlternative_DoesNotWaitForAFrame**: A camera without alternatives that delivers
+nothing is returned at once (with an hour of first-frame patience that must not be used). This scenario is tested by
+`CameraOpener_OpenWithFirstFrame_NoAlternative_DoesNotWaitForAFrame`.
+
+The tests use a fake source whose open hook, per-camera start failure, and per-camera silence select which backend
+fails, so every scenario is deterministic; the only waits are the 200 ms or 1 ms first-frame timeouts of the
+silent-device scenarios.

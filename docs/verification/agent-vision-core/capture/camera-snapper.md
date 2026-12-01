@@ -17,6 +17,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - All unit tests pass with zero failures.
 - A snap writes a file of the frame's size, or of the size that the region and scale give, and reports it with the size
   of the frame, the region in full-frame pixels, the camera, and the format.
+- A camera whose preferred backend does not open, or opens and stays silent, is snapped through the next backend, the
+  result names the backend that was used, and every device is released.
 - A request that can be seen to fail without the camera fails before the source is asked to open anything.
 - The camera is closed when the save fails, when no frame arrives, when the frame cannot be decoded, and when a crop
   does not fit the frame that was really delivered; fractions and cells are resolved against that real frame.
@@ -118,3 +120,12 @@ colors of their full-frame positions within what the JPEG of the frame loses. Th
 with and without the grid; the changed pixels along a row and a column away from the labels are only around the one cell
 boundary at 30, and the border is unchanged. This scenario is tested by
 `CameraSnapper_Snap_RegionScaleGrid_DrawsGridOverTheScaledRegion`.
+
+**CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt**: A camera that Media Foundation and DirectShow
+report is snapped by name while Media Foundation fails to open; the picture is written, the result names the DirectShow
+entry, and the one device was disposed. This scenario is tested by
+`CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt`.
+
+**CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth**: Media Foundation opens but delivers no
+frame within the first-frame timeout; the snap uses DirectShow, and both devices were disposed. This scenario is tested
+by `CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth`.

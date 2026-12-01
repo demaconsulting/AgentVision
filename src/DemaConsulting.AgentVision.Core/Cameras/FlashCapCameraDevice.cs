@@ -337,8 +337,8 @@ internal sealed class FlashCapCameraDevice : IDisposable
 
         var reason = $"the {backend} backend did not {step} the device within {OpenTimeout.TotalSeconds:0} seconds.";
         return backend == DeviceTypes.VideoForWindows
-            ? reason + " The VideoForWindows backend is a legacy backend that is often unsupported; " +
-              "use the DirectShow or MediaFoundation entry of the same camera instead."
+            ? reason + " The VideoForWindows backend is a legacy backend that is often unsupported and is not listed; " +
+              "select the camera by its index or name, which opens it through the Media Foundation or DirectShow backend."
             : reason;
     }
 }

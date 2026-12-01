@@ -2,7 +2,7 @@ package AgentVisionCore_CameraOpener {
     private import SoftwareItemMetadata::*;
 
     part def CameraOpener {
-        doc /* Opens cameras: checks the options, selects the camera and the format, starts the device through the camera source, and returns a streaming session; translates failures of the source into the library's exceptions and leaves no device open when it fails. */
+        doc /* Opens cameras: checks the options, selects the camera and the format, starts the device through the camera source, and returns a streaming session; falls back to the next backend of a camera when the preferred one cannot be opened or delivers no frame; translates failures of the source into the library's exceptions and leaves no device open when it fails. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Core/Capture/CameraOpener.cs");

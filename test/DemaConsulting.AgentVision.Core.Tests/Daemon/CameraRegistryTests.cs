@@ -595,6 +595,64 @@ public class CameraRegistryTests
     }
 
     /// <summary>
+    ///     Test that a camera whose preferred backend fails to open stays hot through the alternative, and that every way
+    ///     of selecting the camera reaches that session.
+    /// </summary>
+    [Fact]
+    public void CameraRegistry_GetOrOpen_PreferredBackendFails_KeepsTheAlternativeHot()
+    {
+        // Arrange: one physical camera that two backends report; Media Foundation (the preferred one) fails to open
+        var source = BackendsOfOneCameraSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        using var registry = new CameraRegistry(source);
+
+        // Act: open by index, then ask again by index and by name
+        var opened = registry.GetOrOpen("0", TestCameras.QuickOptions());
+        var byIndex = registry.GetOrOpen("0", TestCameras.QuickOptions());
+        var byName = registry.GetOrOpen("Desk Webcam", TestCameras.QuickOptions());
+
+        // Assert: DirectShow is hot, once, and every request reached it; the status shows it as camera 0
+        Assert.Equal("DirectShow", opened.Session.Camera.Backend);
+        Assert.False(opened.AlreadyOpen);
+        Assert.Same(opened.Session, byIndex.Session);
+        Assert.Same(opened.Session, byName.Session);
+        Assert.Single(source.Devices);
+        var status = Assert.Single(registry.GetStatus());
+        Assert.Equal(0, status.Index);
+        Assert.Equal("DirectShow", status.Camera.Backend);
+    }
+
+    /// <summary>
+    ///     Test that a camera whose preferred backend opens but stays silent is kept hot through the alternative, and that
+    ///     the silent device is released.
+    /// </summary>
+    [Fact]
+    public void CameraRegistry_GetOrOpen_PreferredBackendSilent_KeepsTheAlternativeHot()
+    {
+        // Arrange: Media Foundation opens but delivers no frame; the first frame is allowed 200 ms, which the streaming backend meets many times over
+        var source = BackendsOfOneCameraSource();
+        source.SilentFor = camera => camera.Backend == "MediaFoundation";
+        using var registry = new CameraRegistry(source);
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, FirstFrameTimeout = TimeSpan.FromMilliseconds(200) };
+
+        // Act: open the camera by index
+        var opened = registry.GetOrOpen("0", options);
+
+        // Assert: DirectShow is hot and ready, and the silent Media Foundation device was released
+        Assert.Equal("DirectShow", opened.Session.Camera.Backend);
+        Assert.True(opened.Session.IsReady);
+        Assert.Equal(2, source.Devices.Count);
+        Assert.Equal(1, source.Devices[0].DisposeCount);
+        Assert.False(source.Devices[1].IsDisposed);
+    }
+
+    /// <summary>
     ///     A source that delegates to a fake one, but lets camera "a" finish opening only after camera "b" has opened,
     ///     which proves that the opens overlap.
     /// </summary>

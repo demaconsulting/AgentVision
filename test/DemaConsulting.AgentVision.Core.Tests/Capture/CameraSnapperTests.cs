@@ -662,4 +662,56 @@ public class CameraSnapperTests
         Assert.NotEqual(File.ReadAllBytes(paths[0]), File.ReadAllBytes(paths[3]));
         Assert.Equal(new CropRectangle(120, 80, 80, 80), results[3].Region);
     }
+
+    /// <summary>
+    ///     Test that a snap of a camera whose preferred backend fails takes the picture through the alternative and
+    ///     reports the backend that was used.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PreferredBackendFails_UsesAlternativeAndReportsIt()
+    {
+        // Arrange: one camera that two backends report; Media Foundation fails to open
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.OpeningHook = camera =>
+        {
+            if (camera.Backend == "MediaFoundation")
+            {
+                throw new CameraOpenException("Media Foundation says no.");
+            }
+        };
+        var path = folder.File("snap.png");
+
+        // Act: snap the camera by name
+        var result = new CameraSnapper(source).Snap(new SnapRequest("Desk Webcam", path) { Options = TestCameras.QuickOptions() });
+
+        // Assert: the picture was taken, the result names the DirectShow entry that streamed, and the camera was closed
+        using var saved = PngCodec.Load(path);
+        Assert.Equal((64, 48), (saved.Width, saved.Height));
+        Assert.Equal("DirectShow", result.Camera.Backend);
+        Assert.Equal("DirectShow:desk", result.Camera.Id);
+        Assert.True(Assert.Single(source.Devices).IsDisposed);
+    }
+
+    /// <summary>
+    ///     Test that a snap of a camera whose preferred backend opens but stays silent takes the picture through the
+    ///     alternative.
+    /// </summary>
+    [Fact]
+    public void CameraSnapper_Snap_PreferredBackendSilent_UsesAlternativeAndReleasesBoth()
+    {
+        // Arrange: Media Foundation opens but delivers no frame; the first frame is allowed 200 ms, which the streaming backend meets many times over
+        using var folder = new TempDirectory();
+        var source = TestCameras.TwoBackendStreamingSource();
+        source.SilentFor = camera => camera.Backend == "MediaFoundation";
+        var options = new CameraOpenOptions { WarmUp = TimeSpan.Zero, FirstFrameTimeout = TimeSpan.FromMilliseconds(200) };
+
+        // Act: snap the camera by index
+        var result = new CameraSnapper(source).Snap(new SnapRequest("0", folder.File("snap.png")) { Options = options });
+
+        // Assert: DirectShow delivered the picture, and both devices were released
+        Assert.Equal("DirectShow", result.Camera.Backend);
+        Assert.Equal(2, source.Devices.Count);
+        Assert.All(source.Devices, device => Assert.True(device.IsDisposed));
+    }
 }

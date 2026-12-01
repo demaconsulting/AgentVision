@@ -86,6 +86,26 @@ internal static class TestCameras
     }
 
     /// <summary>
+    ///     Creates a fake source with one physical camera that two backends report (Media Foundation and DirectShow, the
+    ///     same name, so the camera is listed once through Media Foundation, with DirectShow as its alternative) and that
+    ///     streams bright 64x48 JPEG frames by itself.
+    /// </summary>
+    /// <returns>The source.</returns>
+    public static FakeCameraSource TwoBackendStreamingSource()
+    {
+        var jpeg = SyntheticFrames.SolidJpeg(FrameWidth, FrameHeight, 200);
+        CameraFormat[] formats = [new(FrameWidth, FrameHeight, "JPEG", 30)];
+        return new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", formats),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ])
+        {
+            FrameFactory = index => new EncodedFrame((byte[])jpeg.Clone(), TimeSpan.FromMilliseconds(index * 33), index)
+        };
+    }
+
+    /// <summary>
     ///     Creates a fake source with one camera that offers a 64x48 and a 32x24 JPEG format at 30 frames per second and
     ///     streams bright 64x48 JPEG frames by itself.
     /// </summary>

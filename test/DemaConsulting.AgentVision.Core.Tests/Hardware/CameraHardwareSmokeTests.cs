@@ -37,8 +37,8 @@ namespace DemaConsulting.AgentVision.Core.Tests.Hardware;
 ///         check, in one command, what the camera-less suite cannot: real devices, real drivers, and real latency.
 ///     </para>
 ///     <para>
-///         A test that needs more cameras than the machine has is skipped and says so. Only one entry per camera name
-///         is used, because one physical camera appears once per backend on Windows and cannot be opened twice.
+///         A test that needs more cameras than the machine has is skipped and says so. The camera list holds one entry
+///         per physical camera, because one physical camera appears once per backend on Windows and cannot be opened twice.
 ///     </para>
 ///     <para>
 ///         One process at a time can open a camera, but the test hosts of the two target frameworks run at the same
@@ -89,25 +89,50 @@ public sealed class CameraHardwareSmokeTests : IDisposable
     }
 
     /// <summary>
-    ///     Lists the cameras of the machine, one per distinct name, and skips the test when there is none.
+    ///     Lists the cameras of the machine, one per physical camera, and skips the test when there are too few.
     /// </summary>
     /// <param name="minimum">The number of cameras the test needs.</param>
     /// <returns>The cameras, at least <paramref name="minimum"/> of them.</returns>
     /// <remarks>
-    ///     Cameras of the legacy VideoForWindows backend are left out: that backend needs a window message pump,
-    ///     which a test host and a console tool do not have, so FlashCap cannot open it and the open times out. The
-    ///     same physical cameras are covered through their DirectShow or MediaFoundation entries.
+    ///     The list already holds one entry per physical camera, through its preferred backend; the legacy
+    ///     VideoForWindows entries (FlashCap cannot open them from a console host) are not part of it.
     /// </remarks>
     private static List<CameraInfo> RequireCameras(int minimum)
     {
         var cameras = new CameraEnumerator().Enumerate()
             .Where(camera => camera.Formats.Count > 0)
-            .Where(camera => camera.Backend != nameof(FlashCap.DeviceTypes.VideoForWindows))
-            .GroupBy(camera => camera.Name)
-            .Select(group => group.First())
             .ToList();
         Assert.SkipWhen(cameras.Count < minimum, $"The test needs {minimum} camera(s); this machine has {cameras.Count}.");
         return cameras;
+    }
+
+    /// <summary>
+    ///     Opens every camera of the machine by its index, one after another, with the backend fallback, and checks that
+    ///     each one streams through one of its own backends (normally the preferred one).
+    /// </summary>
+    [Fact(Skip = SkipReason, SkipUnless = nameof(HardwareEnabled), SkipType = typeof(CameraHardwareSmokeTests))]
+    public void CameraHardware_Open_EachCameraByIndex_UsesItsPreferredBackendAndStreams()
+    {
+        // Arrange: every camera of the machine, one entry per physical camera
+        var cameras = RequireCameras(1);
+        var opener = new CameraOpener();
+
+        for (var index = 0; index < cameras.Count; index++)
+        {
+            // Act: select the camera by its index as the tool does, open it with the first-frame fallback, and decode a frame
+            var camera = new CameraEnumerator().Find(index);
+            using var session = opener.OpenWithFirstFrame(camera);
+            using var image = session.Snapshot().ToImage();
+
+            // Assert: the camera streams through the preferred backend or one of its alternatives, and the picture is real;
+            // a fallback is allowed but is reported to the person who runs the test
+            var backends = new[] { camera }.Concat(camera.Alternatives).Select(entry => entry.Backend).ToList();
+            Assert.Contains(session.Camera.Backend, backends);
+            Assert.True(image.Width > 0 && image.Height > 0);
+            TestContext.Current.SendDiagnosticMessage(
+                $"Camera {index} '{camera.Name}': preferred {camera.Backend}, streamed through {session.Camera.Backend}, " +
+                $"{image.Width}x{image.Height}.");
+        }
     }
 
     /// <summary>
