@@ -67,7 +67,8 @@ snapper; the answer carries exactly the brightness that the snapper reports, whi
 This scenario is tested by the test of the same name.
 
 **DaemonRequestHandler_Handle_Snap_InvalidOutputOptions_InvalidRequestWithLibraryMessage**: Two ways to name the region,
-two scales, a cell text that is no cell, a cell outside the grid, a grid size of 0x6, fractions that reach past the
+two scales, a grid size without a grid or cells, a cell text that is no cell, a cell outside the grid, a grid size of
+0x6, fractions that reach past the
 frame, a maximum size of 0, and a factor of 2 are each an invalid request whose message is the message that the library
 gives to an in-process caller (the exception of the same factory, without its parameter suffix); no device is opened and
 no file is written. This scenario is tested by the test of the same name.

@@ -28,11 +28,11 @@ another process.
 **Ping**, **GetStatus**, **Open**, **Close**, **CloseAll**, **Snap**, **Shutdown**: Build the request (the options of an
 open or a snap contribute the capture width, the capture height, the frame rate, and the warm-up; the output options of
 a snap contribute the region as `crop`, `region`, or `cells` depending on how it was named, the scale as `maxSize` or
-`scale`, and the grid as `grid` and, when it is not the default, `gridSize`), send it, and return the payload of the
-answer. The payload of a snap carries the size of the frame and the region of the frame, and `RequestedFormat` when the
-capture options of the snap select another format than the open one; the client returns it as it is and leaves the
-warning to the caller. `Snap` refuses an output path that is not absolute before anything is sent, because the daemon
-runs in another directory.
+`scale`, and the grid as `grid` and, when it is not the default and a grid is drawn or cells are named, `gridSize`),
+send it, and return the payload of the answer. The payload of a snap carries the size of the frame and the region of the
+frame, and `RequestedFormat` when the capture options of the snap select another format than the open one; the client
+returns it as it is and leaves the warning to the caller. `Snap` refuses an output path that is not absolute before
+anything is sent, because the daemon runs in another directory.
 
 **Send** (private): Runs the exchange. Step 1: when no process holds the lock of the endpoint, throw
 `DaemonNotRunningException` at once (a connection to a stale socket would wait for the whole timeout). Step 2: connect

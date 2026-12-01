@@ -93,7 +93,8 @@ sections:
                   The DaemonRequestHandler shall apply the region, scale, and grid members of a snap request as the
                   output
                   options of the picture, with the same meaning and the same refusals as the in-process snapshot, and
-                  shall refuse two ways to name the region, two scales, and every value that the snapshot refuses as an
+                  shall refuse two ways to name the region, two scales, a grid size without a grid or cells, and every
+                  value that the snapshot refuses as an
                   invalid request, before any camera is opened.
                 justification: |
                   A bad value must be refused in the same words on the daemon route and on the in-process route, so that

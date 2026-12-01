@@ -287,7 +287,8 @@ internal sealed class DaemonRequestHandler
     /// <param name="request">The request.</param>
     /// <returns>The options; not yet validated against a grid.</returns>
     /// <exception cref="ArgumentException">
-    ///     Thrown when two ways to name the region, or two scales, are given, or a value is not valid; the message is
+    ///     Thrown when two ways to name the region, or two scales, are given, a <c>gridSize</c> comes without
+    ///     <c>grid</c> or <c>cells</c>, or a value is not valid; the message is
     ///     the one that the library gives to an in-process caller, so both routes report a mistake the same way.
     /// </exception>
     private static ImageOutputOptions BuildOutput(DaemonRequest request)
@@ -302,6 +303,13 @@ internal sealed class DaemonRequestHandler
         if (request.MaxSize != null && request.Scale != null)
         {
             throw new ArgumentException("Give either 'maxSize' or 'scale', not both.");
+        }
+
+        // A grid size has no effect unless a grid is drawn or cells are named with it, which the tool also refuses
+        if (request.GridSize != null && request.Grid != true && request.Cells == null)
+        {
+            throw new ArgumentException(
+                "'gridSize' requires 'grid' or 'cells', because it only sets the grid that is drawn or that names the cells.");
         }
 
         // Step 2: the same factories that an in-process caller uses, so that a bad value has the same message

@@ -46,8 +46,9 @@ that is not open as a `cameraNotFound` error ("Camera 'x' is not open."). Both, 
 - *Algorithm*:
   1. Build the output options from the request (`BuildOutput`), with the same Core factories that an in-process caller
      uses (`ImageRegion.FromPixels`, `FromFractions`, and `FromCells`, `ImageScale.FromMaxSize` and `FromFactor`, and
-     `ImageGrid.Parse`); more than one of `crop`, `region`, and `cells`, or both `maxSize` and `scale`, is an invalid
-     request, and so is a value that a factory refuses, with the message of the library.
+     `ImageGrid.Parse`); more than one of `crop`, `region`, and `cells`, or both `maxSize` and `scale`, or a `gridSize`
+     without `grid` or `cells` (it would only set a grid that nothing draws or names cells with, which the tool also
+     refuses), is an invalid request, and so is a value that a factory refuses, with the message of the library.
   2. Validate everything that needs no camera with `CameraSnapper.ValidateRequest` (options, output path and extension
      and folder, output options such as cells against the grid), and the absolute path, before anything is opened.
   3. Get or open the camera, and check a pixel crop against the format that the session really streams in.

@@ -496,7 +496,10 @@ public class DaemonClientTests
                 Scale = ImageScale.FromMaxSize(800),
                 ShowGrid = true,
                 Grid = ImageGrid.Parse("4x3")
-            }
+            },
+
+            // A custom grid that nothing draws or names cells with: the daemon refuses a grid size alone
+            new ImageOutputOptions { Grid = ImageGrid.Parse("4x3") }
         ];
 
         // Act: snap with each of the options, and read the request lines back
@@ -506,7 +509,7 @@ public class DaemonClientTests
         // Assert: the answer carries the size of the frame and the region, and each request has exactly its members
         Assert.All(results, result => Assert.Equal((64, 48), (result.SourceWidth, result.SourceHeight)));
         Assert.All(results, result => Assert.Equal(new CropRectangle(1, 2, 10, 8), result.Region));
-        Assert.Equal(4, requests.Count);
+        Assert.Equal(5, requests.Count);
         Assert.Null(requests[0].Crop);
         Assert.Null(requests[0].Region);
         Assert.Null(requests[0].Cells);
@@ -524,6 +527,8 @@ public class DaemonClientTests
         Assert.Equal("4x3", requests[3].GridSize);
         Assert.Null(requests[3].Crop);
         Assert.Null(requests[3].Region);
+        Assert.Null(requests[4].Grid);
+        Assert.Null(requests[4].GridSize);
     }
 
     /// <summary>

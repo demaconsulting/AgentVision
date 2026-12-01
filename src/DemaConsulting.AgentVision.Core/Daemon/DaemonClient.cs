@@ -367,17 +367,20 @@ public sealed class DaemonClient
     ///     <c>gridSize</c>.
     /// </returns>
     /// <remarks>
-    ///     The grid size is sent whenever it differs from the default, so that the daemon names cells with the grid
-    ///     that the caller chose. The
+    ///     The grid size is sent when it differs from the default and a grid is drawn or cells are named, so that the
+    ///     daemon names cells with the grid that the caller chose; a grid size that nothing uses is left out, because
+    ///     the daemon refuses it (an in-process caller ignores it). The
     ///     values are validated by the daemon with the same factories, which reports an invalid one as a failed
     ///     request.
     /// </remarks>
     private static DaemonRequest WithOutput(DaemonRequest request, ImageOutputOptions output)
     {
+        // The daemon refuses a grid size that nothing uses, so it is sent only when a grid is drawn or cells name it
+        var gridUsed = output.ShowGrid || (output.Region is { } named && named.TryGetCells(out _));
         var result = request with
         {
             Grid = output.ShowGrid ? true : null,
-            GridSize = output.Grid == ImageGrid.Default ? null : output.Grid.ToString()
+            GridSize = gridUsed && output.Grid != ImageGrid.Default ? output.Grid.ToString() : null
         };
         if (output.Region is { } region)
         {

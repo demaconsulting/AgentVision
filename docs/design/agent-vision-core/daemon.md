@@ -67,8 +67,9 @@ and reaches pictures through the Imaging subsystem; nothing in it knows a captur
 response has `v`, `ok`, and (on failure) `error`. The open options are the optional members `captureWidth`,
 `captureHeight`, `fps`, and `warmupMs`. They apply only when the daemon opens the camera. A `snap` also carries its
 output options: one of the alternative regions `crop` (pixels), `region` (fractions), or `cells` (such as `C3:D4`), one
-of the scales `maxSize` or `scale`, and `grid` with an optional `gridSize` (such as `4x3`). The daemon builds the same
-output options that an in-process caller would build, with the same factories of the library.
+of the scales `maxSize` or `scale`, and `grid` with an optional `gridSize` (such as `4x3`; it requires `grid` or
+`cells`, as `--grid-size` does). The daemon builds the same output options that an in-process caller would build, with
+the same factories of the library.
 
 | Command | Request members | Success payload (member of the response) |
 | --- | --- | --- |

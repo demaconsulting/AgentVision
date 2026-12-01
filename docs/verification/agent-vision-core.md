@@ -155,9 +155,14 @@ open, and says that nothing can be captured for an empty source. Each scenario i
 frame and stop the device, report a missing camera and a camera that cannot be opened, and take one picture. Each
 scenario is tested by the test of the same name.
 
-**NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail**: The example of the `Imaging` namespace saves
-the glance (the whole 320x240 frame with the grid) and the focus (cells `C3:D4`, 80x80 pixels at full resolution). This
-scenario is tested by `NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail`.
+**NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail**: The example of the `Imaging` namespace opens a
+camera, saves the glance (the whole 320x240 frame with the grid) and the focus (cells `C3:D4`, 80x80 pixels at full
+resolution), and releases the camera. This scenario is tested by
+`NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail`.
+
+**NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture**: The same example run against a camera that sees nothing
+starts its output with the warning that the picture is very dark. This scenario is tested by
+`NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture`.
 
 **NamespaceExample_Daemon_RunningDaemon_OpensSnapsAndCloses**,
 **NamespaceExample_Daemon_NoDaemonOrBrokenCamera_ReportsTheFailure**,

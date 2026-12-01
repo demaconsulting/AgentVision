@@ -447,7 +447,8 @@ sections:
           - NamespaceExample_Capture_StreamingCamera_SavesTheFrameAndReleasesTheCamera
           - NamespaceExample_Capture_MissingOrBusyCamera_ReportsTheFailure
           - NamespaceExample_CaptureSnapper_StreamingCamera_SavesOnePicture
-          - NamespaceExample_Imaging_Frame_SavesOverviewAndFullResolutionDetail
+          - NamespaceExample_Imaging_Camera_SavesOverviewAndFullResolutionDetail
+          - NamespaceExample_Imaging_DarkCamera_WarnsAboutDarkPicture
           - NamespaceExample_Daemon_RunningDaemon_OpensSnapsAndCloses
           - NamespaceExample_Daemon_NoDaemonOrBrokenCamera_ReportsTheFailure
           - NamespaceExample_DaemonProtocol_SnapAndUnknownCamera_ReadsAnswerAndReactsToKind

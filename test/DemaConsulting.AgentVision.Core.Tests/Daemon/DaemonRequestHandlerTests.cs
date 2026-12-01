@@ -514,6 +514,7 @@ public class DaemonRequestHandlerTests
     [InlineData("bad-cells")]
     [InlineData("cell-outside-grid")]
     [InlineData("bad-grid-size")]
+    [InlineData("grid-size-without-grid-or-cells")]
     [InlineData("bad-fractions")]
     [InlineData("bad-max-size")]
     [InlineData("bad-scale")]
@@ -542,6 +543,9 @@ public class DaemonRequestHandlerTests
             "bad-grid-size" => (
                 Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Grid = true, GridSize = "0x6" },
                 WithoutParameter(Record.Exception(() => ImageGrid.Parse("0x6"))!)),
+            "grid-size-without-grid-or-cells" => (
+                Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { GridSize = "4x3" },
+                "'gridSize' requires 'grid' or 'cells', because it only sets the grid that is drawn or that names the cells."),
             "bad-fractions" => (
                 Request(DaemonProtocol.SnapCommand, camera: "0", output: path) with { Region = new DaemonFractionRegion(0.5, 0, 0.75, 1) },
                 WithoutParameter(Record.Exception(() => ImageRegion.FromFractions(0.5, 0, 0.75, 1))!)),
