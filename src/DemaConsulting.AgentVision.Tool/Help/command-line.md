@@ -42,7 +42,7 @@ any order. The commands may stand among them; give only one command.
 
 | Command | Meaning |
 | --- | --- |
-| `cameras` | List the cameras and their formats; see [[cameras]]. |
+| `cameras` | List the cameras; see [[cameras]]. |
 | `snap` | Save one picture of a camera to a file; see [[snap]]. |
 | `start` | Start the background daemon; see [[start]] and [[daemon]]. |
 | `stop` | Stop the daemon and close its cameras; see [[stop]]. |
@@ -69,7 +69,7 @@ they do.
 | Option | Commands | Meaning |
 | --- | --- | --- |
 | `--camera <camera>` | `snap`, `open`, `close` | Required by `snap`, `open`: index, name, or `Id`; `snap`: `all`. |
-| `--all-backends` | `cameras` | List every backend entry, not one per camera. |
+| `--all-backends`, `--formats` | `cameras` | Every backend entry, or every format of each camera. |
 | `--all` | `close` | Close every open camera, instead of `--camera`. |
 | `--json` | every command | One JSON object instead of text; see [[json-output]]. |
 | `--output <file>` | `snap` | Required, repeatable. `.png`, `.jpg`, `.jpeg`, or `.bmp`. |

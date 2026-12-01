@@ -40,7 +40,22 @@ Output, for no camera:
 No cameras found.
 ```
 
-and for one or more cameras (the index is the position in the library's list):
+and for one or more cameras (the index is the position in the library's list), by default a compact summary:
+
+```text
+Cameras found: 1
+
+Camera 0: Integrated Webcam
+  Backends:    MediaFoundation (preferred), DirectShow
+  Best:        1920x1080 JPEG 30 fps (2 formats)
+
+Add --formats to list every format of each camera.
+```
+
+`Backends:` names the backend of the camera, and lists the others, preferred first, when they report the camera too.
+`Best:` is the largest picture of the camera and, at that size, its highest frame rate, with the number of formats (a
+camera without a format that can be captured says so). It describes what the camera can deliver; the format that a snap
+opens is the library's decision. With `Context.Formats` (`--formats`) the command prints the detailed form instead:
 
 ```text
 Cameras found: 1
@@ -55,12 +70,14 @@ Camera 0: Integrated Webcam
     640x480    YUYV  30 fps
 ```
 
-The `Backends:` line is printed only when other backends report the camera too, with the preferred backend first. The
+In this form the `Backends:` line is printed only when other backends report the camera too, with the preferred
+backend first. The
 `Id` and `Backend` lines show the entry that the tool opens. The size and pixel-format columns are padded to the longest
 entry of the camera so that the formats line up. The frame rate is written with the invariant culture, with at most
 three decimals and no trailing zeros (30, 29.97). A camera without a format that can be captured prints
 `Formats:     none that can be captured`. The command writes through `Context.WriteLine`, so `--silent` and `--log`
-apply.
+apply. With `--json` the command writes the object of `JsonOutput.Cameras`, which always carries every format, so
+`--formats` changes only the text.
 
 With `Context.AllBackends` the command prints the raw backend entries instead (`CameraEnumerator.EnumerateBackends`),
 one block for each entry, in the library's order, with the camera list read once more to say which camera each entry
@@ -99,7 +116,8 @@ and re-throws them.
 
 - **CameraEnumerator** (`Enumerate` and `EnumerateBackends`), **CameraInfo**, and **CameraFormat** of the
   AgentVisionCore library (see *Cameras Design*): the list that is printed.
-- **Context** — the output channels `WriteLine`, which honor `--silent` and `--log`, and the `AllBackends` flag.
+- **Context** — the output channels `WriteLine`, which honor `--silent` and `--log`, and the `AllBackends`, `Formats`,
+  and `Json` flags.
 
 ### Callers
 

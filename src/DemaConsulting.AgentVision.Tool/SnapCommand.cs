@@ -155,20 +155,10 @@ internal static class SnapCommand
     /// <param name="result">The result of either route.</param>
     private static void Report(Context context, SnapRequest request, SnapResult result)
     {
-        // The camera was hot in another format than the request names: the picture is taken, but say so
-        if (result.RequestedFormat is { } wanted)
-        {
-            context.AddWarning("captureFormatConflict", DescribeConflict(context, request.Camera, result.Frames[0].Camera.Format, wanted));
-        }
-
-        // A very dark picture is saved all the same, and each one says so
-        foreach (var saved in result.Outputs)
-        {
-            WarnWhenDark(context, saved, result.Outputs.Count > 1);
-        }
-
         if (context.Json)
         {
+            // The warnings travel inside the JSON object, which is written last
+            AddWarnings(context, request, result);
             var cameras = new System.Text.Json.Nodes.JsonArray();
             foreach (var frame in result.Frames)
             {
@@ -185,9 +175,33 @@ internal static class SnapCommand
             return;
         }
 
+        // The result lines come first and the warnings after them, so that a reader sees what was saved before what to check
         foreach (var saved in result.Outputs)
         {
             context.WriteLine(DescribeSaved(saved, result.Frames));
+        }
+
+        AddWarnings(context, request, result);
+    }
+
+    /// <summary>
+    ///     Reports the warnings of a snap: a capture format conflict and every very dark picture.
+    /// </summary>
+    /// <param name="context">The context that receives the warnings.</param>
+    /// <param name="request">The request, for the camera as the user named it.</param>
+    /// <param name="result">The result of either route.</param>
+    private static void AddWarnings(Context context, SnapRequest request, SnapResult result)
+    {
+        // The camera was hot in another format than the request names: the picture is taken, but say so
+        if (result.RequestedFormat is { } wanted)
+        {
+            context.AddWarning("captureFormatConflict", DescribeConflict(context, request.Camera, result.Frames[0].Camera.Format, wanted));
+        }
+
+        // A very dark picture is saved all the same, and each one says so
+        foreach (var saved in result.Outputs)
+        {
+            WarnWhenDark(context, saved, result.Outputs.Count > 1);
         }
     }
 
@@ -199,21 +213,23 @@ internal static class SnapCommand
     /// <returns>
     ///     For example <c>Saved f.png (640x360) from Webcam; frame 1920x1080, region 0,0,1920,1080</c>. The region is
     ///     written the way <c>--crop</c> takes it, so that it can be fed back to reproduce the picture. A picture
-    ///     that composes several cameras names them: <c>Saved room.png (1280x720) from 2 cameras (0: A, 1: B)</c>.
+    ///     that composes several cameras names them: <c>Saved room.png (1280x720) from 2 cameras (0: A, 1: B)</c>. When
+    ///     the snap had to open a camera (so it was slow), the line ends with <c>; camera opened for this snap</c>.
     /// </returns>
     private static string DescribeSaved(SavedImageInfo saved, IReadOnlyList<SnapFrame> frames)
     {
+        var opened = frames.Any(frame => frame.OpenedNow) ? "; camera opened for this snap" : string.Empty;
         if (saved.Region is not { } region)
         {
             var names = string.Join(", ", frames.Select(frame => $"{frame.Camera.Index?.ToString(CultureInfo.InvariantCulture) ?? "?"}: {frame.Camera.Name}"));
             return string.Create(
                 CultureInfo.InvariantCulture,
-                $"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {frames.Count} {(frames.Count == 1 ? "camera" : "cameras")} ({names})");
+                $"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {frames.Count} {(frames.Count == 1 ? "camera" : "cameras")} ({names}){opened}");
         }
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {frames[0].Camera.Name}; frame {saved.SourceWidth}x{saved.SourceHeight}, region {region}");
+            $"Saved {saved.Path} ({saved.Width}x{saved.Height}) from {frames[0].Camera.Name}; frame {saved.SourceWidth}x{saved.SourceHeight}, region {region}{opened}");
     }
 
     /// <summary>
@@ -230,7 +246,7 @@ internal static class SnapCommand
     /// </remarks>
     private static void WarnWhenDark(Context context, SavedImageInfo saved, bool named)
     {
-        if (!CameraImage.IsDark(saved.MeanBrightness))
+        if (!saved.IsDark)
         {
             return;
         }

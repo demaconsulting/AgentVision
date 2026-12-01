@@ -200,6 +200,7 @@ sections:
           - AgentVisionTool-SelfTest-InvalidExtension
         tests:
           - AgentVisionTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero
+          - AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero
 
       - id: AgentVisionTool-System-Cameras
         title: >-

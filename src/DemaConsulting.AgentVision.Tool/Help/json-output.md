@@ -58,7 +58,8 @@ Members besides `ok`, `command`, and `warnings`:
 
 - `cameras`: `allBackends`; `cameras[]` of `{index, name, description, id, backend, formats[], backends[]}`, each
   backend `{backend, id, description, preferred, formatCount}` (plus `formats[]` with `--all-backends`); `unusable[]`
-  of `{backend, id, name, description, reason}`, filled only with `--all-backends`.
+  of `{backend, id, name, description, formatCount, formats[], reason}`, filled only with `--all-backends`. The
+  listing always carries every format, so `--formats` (which only widens the text listing) changes nothing here.
 - `snap`: `cameras[]` of `{index, name, id, backend, format, openedNow, frame:{width, height, sequence,
   capturedAt}}` (every camera for `--camera all`); `outputs[]` in `--output` order of `{path, fullPath, width, height,
   region, composite, meanBrightness, dark}`, where `region` is `{x, y, width, height}` in full-frame pixels (null for a

@@ -92,8 +92,8 @@ public class CamerasCommandTests
             new CameraInfo("V4L2:/dev/video2", "Side Camera", "Side Camera (V4L2)", "V4L2", [])
         ];
 
-        // Act: run the command
-        var output = RunCommand(cameras, [], out var exitCode);
+        // Act: run the command with --formats
+        var output = RunCommand(cameras, ["cameras", "--formats"], out var exitCode);
 
         // Assert: the summary, each camera under its index, and the aligned formats are written
         Assert.Equal(0, exitCode);
@@ -107,6 +107,42 @@ public class CamerasCommandTests
         Assert.Contains("    640x480    YUYV  15 fps", output);
         Assert.Contains("Camera 1: Side Camera", output);
         Assert.Contains("  Formats:     none that can be captured", output);
+        Assert.DoesNotContain("Add --formats", output);
+    }
+
+    /// <summary>
+    ///     Test that the default listing is compact: the index, name, backends, and best size and frame rate of each
+    ///     camera, without the list of formats, and with a pointer to <c>--formats</c>.
+    /// </summary>
+    [Fact]
+    public void CamerasCommand_Run_WithoutFormatsOption_ListsCompactSummary()
+    {
+        // Arrange: a camera with a small and a large format, and one without a usable format
+        IReadOnlyList<CameraInfo> cameras =
+        [
+            new CameraInfo(
+                "V4L2:/dev/video0",
+                "Desk Camera",
+                "Desk Camera (V4L2)",
+                "V4L2",
+                [new CameraFormat(640, 480, "YUYV", 30), new CameraFormat(1920, 1080, "YUYV", 5), new CameraFormat(1920, 1080, "JPEG", 30)]),
+            new CameraInfo("V4L2:/dev/video2", "Side Camera", "Side Camera (V4L2)", "V4L2", [])
+        ];
+
+        // Act: run the command without options
+        var output = RunCommand(cameras, ["cameras"], out var exitCode);
+
+        // Assert: the summary line per camera, no format table, and the pointer to the option
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Camera 0: Desk Camera", output);
+        Assert.Contains("  Backends:    V4L2", output);
+        Assert.Contains("  Best:        1920x1080 JPEG 30 fps (3 formats)", output);
+        Assert.Contains("Camera 1: Side Camera", output);
+        Assert.Contains("  Best:        no format that can be captured", output);
+        Assert.DoesNotContain("Formats (", output);
+        Assert.DoesNotContain("640x480", output);
+        Assert.DoesNotContain("  Id:", output);
+        Assert.Contains("Add --formats to list every format of each camera.", output);
     }
 
     /// <summary>
@@ -130,8 +166,8 @@ public class CamerasCommandTests
                 ])
         ];
 
-        // Act: run the command
-        var output = RunCommand(cameras, [], out _);
+        // Act: run the command with --formats
+        var output = RunCommand(cameras, ["cameras", "--formats"], out _);
 
         // Assert: the rates use a dot, at most three decimals, and no trailing zeros
         Assert.Contains("  29.97 fps", output);
@@ -217,15 +253,20 @@ public class CamerasCommandTests
         // Act: run the command
         var output = RunCommand(WindowsEntries, ["cameras"], out var exitCode);
 
-        // Assert: one camera, the preferred entry's details, the backends line, and no legacy entry
+        // Assert: one camera, the backends line and the best format in the compact form, and no legacy entry
         Assert.Equal(0, exitCode);
         Assert.Contains("Cameras found: 1", output);
         Assert.Contains("Camera 0: Integrated Webcam", output);
-        Assert.Contains("  Backend:     MediaFoundation", output);
         Assert.Contains("  Backends:    MediaFoundation (preferred), DirectShow", output);
-        Assert.Contains("  Formats (2):", output);
+        Assert.Contains("  Best:        1920x1080 JPEG 30 fps (2 formats)", output);
         Assert.DoesNotContain("Camera 1", output);
         Assert.DoesNotContain("VideoForWindows", output);
+
+        // Assert: with --formats the preferred entry's details and all of its formats follow
+        var detailed = RunCommand(WindowsEntries, ["cameras", "--formats"], out _);
+        Assert.Contains("  Backend:     MediaFoundation", detailed);
+        Assert.Contains("  Backends:    MediaFoundation (preferred), DirectShow", detailed);
+        Assert.Contains("  Formats (2):", detailed);
     }
 
     /// <summary>

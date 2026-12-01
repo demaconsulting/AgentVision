@@ -57,8 +57,12 @@ with a camera.
 
 **SnapCommand_Run_FakeCamera_SavesFileAndReportsIt**: The fake camera is snapped by index with no warm-up; the PNG
 file has the size of the larger format, the output is `Saved <file> (64x48) from Desk Camera; frame 64x48, region
-0,0,64,48`, the error output is empty, and the exit code is 0. This scenario is tested by
+0,0,64,48; camera opened for this snap`, the error output is empty, and the exit code is 0. This scenario is tested by
 `SnapCommand_Run_FakeCamera_SavesFileAndReportsIt`.
+
+**SnapCommand_Run_DarkPictureSeveralOutputs_ResultLinesComeBeforeWarnings**: A dark camera is snapped with two outputs
+while both console channels write to one buffer; the two result lines come first and the two warnings after them. This
+scenario is tested by `SnapCommand_Run_DarkPictureSeveralOutputs_ResultLinesComeBeforeWarnings`.
 
 **SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion**: Eight command lines (a pixel crop,
 fractions, a cell, a block of cells with a grid size of 4x3, a maximum size, a factor, the grid, and cells with a

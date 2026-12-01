@@ -67,8 +67,9 @@ examples:
 a file, and closes the camera again. The commands that [[#list-then-snap]]
 prints find a camera with `cameras` and save one picture of it. On success
 the tool prints one line, such as
-`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720`
-(picture size, frame size, and the part of the frame shown), and exits 0.
+`Saved frame.png (1280x720) from Integrated Webcam; frame 1280x720, region 0,0,1280,720; camera opened for this snap`
+(picture size, frame size, the part of the frame shown, and the last part only when this snap had to open the camera,
+which is slow), and exits 0. Warnings follow the result lines.
 
 | Option | Meaning |
 | --- | --- |
@@ -89,8 +90,7 @@ entry selects exactly that backend; see [[cameras]].
 
 **Output file.** The extension chooses the format: `.png`, `.jpg` or `.jpeg`,
 and `.bmp`. Any other extension is an error that the command that
-[[#bad-extension]] prints shows. The extension and the options are checked
-before the camera is touched, so a wrong command fails at once.
+[[#bad-extension]] prints shows; it is found before the camera is touched.
 
 **Crop.** `--crop` takes four whole numbers separated by commas. Put the value in quotes, as in
 `--crop "100,50,400,300"`, because PowerShell splits an unquoted comma list into separate arguments. The region
@@ -117,16 +117,15 @@ does not answer is an error, not a reason to open the camera yourself.
 
 **Capture format.** The capture format is decided when a camera is opened.
 `--capture-width`, `--capture-height`, and `--fps` are preferences: the tool
-opens the format of the camera that comes closest, as the command that
+opens the closest format of the camera, as the command that
 [[#format]] prints. Without them the camera opens at its highest resolution
 that offers 15 frames per second or more. Several high-resolution cameras on
 one USB hub may not open together; a smaller format such as
 `--capture-width 1280 --capture-height 720` fixes it.
 
 **Warm-up.** Most cameras deliver dark frames while exposure and white balance
-settle. The tool discards the frames of the warm-up, 1 second by default.
-Raise it for a camera that needs longer, as [[#warmup]] shows, or use 0 to
-take the first frame.
+settle, so the first second (the default) is discarded.
+Raise it as [[#warmup]] shows, or use 0 to take the first frame.
 
 **Errors.** A problem prints `Error: ...` on the error channel and exits 1, and
 the camera is closed. This covers a missing or unknown camera

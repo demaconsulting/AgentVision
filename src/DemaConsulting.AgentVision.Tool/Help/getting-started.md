@@ -71,7 +71,7 @@ at the whole frame small and with a grid, then ask for only the part
 that matters. Below, `<n>` is the camera number.
 
 1. **List the cameras.** `{{tool}} cameras` prints every camera with its
-   number and formats, and exits 0 when there is none. Use that number as
+   number and best format, and exits 0 when there is none. Use that number as
    `<n>`. It is the position in the list and can change; the `Id` or the
    name also select a camera.
 2. **Start the daemon.** Opening a camera takes several seconds, so keep

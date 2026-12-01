@@ -2,7 +2,7 @@ package AgentVisionTool_CamerasCommand {
     private import SoftwareItemMetadata::*;
 
     part def CamerasCommand {
-        doc /* The cameras command: prints one entry for each physical camera that the AgentVisionCore library lists, with its backends and formats, or every backend entry with --all-backends, through the context output channels. A thin front-end with no camera logic. */
+        doc /* The cameras command: prints one entry for each physical camera that the AgentVisionCore library lists, with its backends and best format (every format with --formats), or every backend entry with --all-backends, through the context output channels. A thin front-end with no camera logic. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentVision.Tool/CamerasCommand.cs");

@@ -11,13 +11,16 @@ sections:
         requirements:
           - id: AgentVisionTool-CamerasCommand-List
             title: >-
-              The CamerasCommand class shall print each camera with its index, name, identifier, backend,
-              description, and its supported formats (resolution, pixel format, and frame rate).
+              The CamerasCommand class shall print each camera with its index, name, backends, and its best
+              resolution, pixel format, and frame rate, and, when the `--formats` option is given, also its identifier,
+              backend, description, and every supported format (resolution, pixel format, and frame rate).
             justification: |
-              A person or an AI agent chooses a camera from this listing, so it must show everything needed
-              to tell the cameras apart and to see what each can deliver. The index is the position in the
-              list, the identifier is the stable name for the camera, and the formats say what it supports.
+              A person or an AI agent chooses a camera from this listing, so the default must be short enough to read
+              at a glance: the index is the position in the list, and the best format says what the camera can
+              deliver. The identifier, the description, and the full list of formats are details that a camera with
+              dozens of formats would bury, so they are one option away.
             tests:
+              - CamerasCommand_Run_WithoutFormatsOption_ListsCompactSummary
               - CamerasCommand_Run_WithCameras_ListsCamerasAndFormats
               - CamerasCommand_Run_FractionalFrameRate_FormatsWithoutTrailingZeros
 

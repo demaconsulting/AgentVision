@@ -15,7 +15,8 @@ N/A - standard test environment. No camera is required.
 
 - All unit tests pass with zero failures.
 - A source without cameras gives the message `No cameras found.` and exit code 0.
-- Each camera is printed with its index, name, identifier, backend, description, and aligned formats.
+- Each camera is printed with its index, name, backends, and best resolution and frame rate; with `--formats` also its
+  identifier, backend, description, and aligned formats.
 - A camera that several backends report is printed once, with its backends, and the hidden entry is not printed.
 - With `--all-backends` every backend entry is printed with the camera it belongs to, also the entry that is not listed.
 - Frame rates are printed with the invariant culture, at most three decimals, and no trailing zeros.
@@ -28,14 +29,21 @@ N/A - standard test environment. No camera is required.
 `No cameras found.` and the exit code of the context is 0. This scenario is tested by
 `CamerasCommand_Run_NoCameras_WritesNoCamerasFoundAndExitCodeZero`.
 
-**CamerasCommand_Run_WithCameras_ListsCamerasAndFormats**: The source has two cameras, the first with two formats and
-the second with none; the summary line, each camera under its index, the identifier, backend, and description, the
-aligned formats, and the statement that the second camera has no format that can be captured are printed. This
-scenario is tested by `CamerasCommand_Run_WithCameras_ListsCamerasAndFormats`.
+**CamerasCommand_Run_WithCameras_ListsCamerasAndFormats**: With `--formats`, the source has two cameras, the first with
+two formats and the second with none; the summary line, each camera under its index, the identifier, backend, and
+description, the aligned formats, and the statement that the second camera has no format that can be captured are
+printed, and the pointer to `--formats` is not. This scenario is tested by
+`CamerasCommand_Run_WithCameras_ListsCamerasAndFormats`.
+
+**CamerasCommand_Run_WithoutFormatsOption_ListsCompactSummary**: Without options, a camera with three formats prints
+its index, name, backends, and `Best:        1920x1080 JPEG 30 fps (3 formats)`, the camera without a format says so, no
+format table, identifier, or small format appears, and the line that points to `--formats` ends the listing. This
+scenario is tested by `CamerasCommand_Run_WithoutFormatsOption_ListsCompactSummary`.
 
 **CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends**: The source reports the DirectShow and
-Media Foundation entries of one webcam and a Video for Windows entry; one camera is printed with the preferred backend
-and the line `Backends:    MediaFoundation (preferred), DirectShow`, and neither a second camera nor the legacy entry
+Media Foundation entries of one webcam and a Video for Windows entry; one camera is printed with the line
+`Backends:    MediaFoundation (preferred), DirectShow` and its best format (and, with `--formats`, the preferred
+backend and its two formats), and neither a second camera nor the legacy entry
 appears. This scenario is tested by `CamerasCommand_Run_BackendEntriesOfOneDevice_ListsOneCameraWithItsBackends`.
 
 **CamerasCommand_Run_AllBackends_ListsEveryEntryAndTheUnusableOne**: With `--all-backends` the three entries are

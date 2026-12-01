@@ -129,3 +129,8 @@ with a message that names the `snap` command. This scenario is tested by
 each with its own option, is parsed by the context and run by the program over a fake camera; the outputs carry their
 own options, both files exist, and stdout holds one object with two outputs. This scenario is tested by the test of the
 same name.
+
+**CliSubsystem_JsonCamerasAndParseError_ContextAndProgram_WriteOneObjectEach**: `cameras --json` over a fake camera
+writes one object with the camera, its formats, and no warnings; `Main` with `cameras --json --unknown-option` writes
+one `invalidArguments` error object on stdout, nothing on stderr, and exits 1. This scenario is tested by the test of
+the same name.

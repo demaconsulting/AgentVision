@@ -1507,6 +1507,38 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that <c>--json</c> given twice is rejected like the other options that can be given only once, for a
+    ///     command that accepts it.
+    /// </summary>
+    /// <param name="arguments">The arguments, separated by a space.</param>
+    [Theory]
+    [InlineData("cameras --json --json")]
+    [InlineData("snap --json --camera 0 --output a.png --json")]
+    [InlineData("status --json --json")]
+    public void Context_Create_RepeatedJson_ThrowsOnlyOnce(string arguments)
+    {
+        // Act & Assert: the message names the option and says it can be given only once
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+        Assert.Contains("--json can be given only once", exception.Message);
+    }
+
+    /// <summary>
+    ///     Test that <c>--formats</c> is accepted for the cameras command only.
+    /// </summary>
+    [Fact]
+    public void Context_Create_FormatsOption_AcceptedForCamerasOnly()
+    {
+        // Act: parse the option with the command that takes it, and with one that does not
+        using var cameras = Context.Create(["cameras", "--formats"]);
+        var other = Assert.Throws<ArgumentException>(() => Context.Create(["status", "--formats"]));
+
+        // Assert: the cameras command has the option, the other command names the command that accepts it
+        Assert.True(cameras.Formats);
+        Assert.Contains("--formats", other.Message);
+        Assert.Contains("'cameras'", other.Message);
+    }
+
+    /// <summary>
     ///     Test that two outputs with one file name, too many outputs, and exclusive options of one output are
     ///     rejected, naming the output.
     /// </summary>

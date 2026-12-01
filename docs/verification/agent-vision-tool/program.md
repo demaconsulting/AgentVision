@@ -100,10 +100,12 @@ contains the `snap` command and the options `--camera`, `--output`, `--crop`, `-
 `Program_Run_Help_ListsSnapAndOptions`.
 
 **Program_Run_Help_QuickStartComesFirstAndFitsOneScreen**: `Program.Run` is called with `["--help"]`; the word
-`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, `open --camera <n>`, the
-overview `snap` with `--max-size 640 --grid`, the detail `snap` with `--cell C3:D4`, `stop`, and the `snap` without a
+`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, the
+overview `snap` with `--max-size 640 --grid` and the detail `--cell C3:D4` in one command (repeated `--output`), the
+`snap --camera all`, the `--json` line, `stop`, and the `snap` without a
 daemon follow in that order; the text states that the first snap opens a camera in several seconds and that `open`
-pre-warms it, that a camera is listed once whatever its backends and that two cameras with one name need the number,
+pre-warms it, that several `--output` make several pictures of one frame, that `--camera all` takes no region or grid,
+that a camera is listed once whatever its backends and that two cameras with one name need the number,
 that the default resolution gives full zoom detail but slower overviews, `full resolution`, and `quote it`, names the
 topics `getting-started`, `snap-output`, `daemon`, and `cameras` after the options, ends with the help footer, and has
 at most 50 lines after the three banner lines. This scenario is tested by

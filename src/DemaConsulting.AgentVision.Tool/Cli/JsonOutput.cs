@@ -191,6 +191,8 @@ internal static class JsonOutput
                     ["id"] = entry.Id,
                     ["name"] = entry.Name,
                     ["description"] = entry.Description,
+                    ["formatCount"] = entry.Formats.Count,
+                    ["formats"] = Formats(entry.Formats),
                     ["reason"] = "This backend cannot be opened."
                 });
             }
@@ -237,7 +239,7 @@ internal static class JsonOutput
             : null,
         ["composite"] = saved.Region == null,
         ["meanBrightness"] = Math.Round(saved.MeanBrightness, 4),
-        ["dark"] = CameraImage.IsDark(saved.MeanBrightness)
+        ["dark"] = saved.IsDark
     };
 
     /// <summary>

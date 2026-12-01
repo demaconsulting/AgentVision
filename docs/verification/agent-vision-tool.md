@@ -226,6 +226,11 @@ flag is combined with `--results <path>.bad` (unsupported extension); the tool e
 non-zero code and no file is created at the specified path. This scenario is tested by
 `AgentVisionTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero`.
 
+**AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero**: The `--validate` flag is combined with
+`--results <path>.trx` in a folder that does not exist; the tool exits with a non-zero code, says that the results file
+could not be written, and creates no folder. This scenario is tested by
+`AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero`.
+
 **AgentVisionTool_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
 sole argument; the combined output lists every root topic with its command, contains no banner, and
 the tool exits with code 0. This scenario is tested by

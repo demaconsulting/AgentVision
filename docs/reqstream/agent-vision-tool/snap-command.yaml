@@ -47,16 +47,20 @@ sections:
               The SnapCommand class shall print one result line of the form `Saved <path> (<width>x<height>) from
               <camera>; frame <width>x<height>, region <x>,<y>,<width>,<height>`, with the size of the saved picture,
               the size of the full frame, and the region of the frame that the picture shows in full-frame pixels in
-              the syntax of `--crop`.
+              the syntax of `--crop`, shall end the line with `; camera opened for this snap` when the snap had to
+              open the camera, and shall write the result lines before any warning.
             justification: |
               The agent that took a small picture of the whole frame with a grid asks for cells next, and must know
               what the picture shows without calculating it. Written as `--crop` takes it, the region reproduces the
               same part of the frame without a grid, and it is the same for a region that was named as pixels,
-              fractions, or cells.
+              fractions, or cells. A snap that opened the camera was slow, and saying so tells the agent to start the
+              daemon or open the camera ahead of time. The warnings follow the lines because they are about the
+              pictures that the lines name.
             tests:
               - SnapCommand_Run_FakeCamera_SavesFileAndReportsIt
               - SnapCommand_Run_OutputOptions_SavesPictureAndReportsSizeFrameAndRegion
               - SnapCommand_Run_RelativeOutputWithDaemon_SendsAbsolutePathAndPrintsTypedPath
+              - SnapCommand_Run_DarkPictureSeveralOutputs_ResultLinesComeBeforeWarnings
 
           - id: AgentVisionTool-SnapCommand-CaptureConflict
             title: >-

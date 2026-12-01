@@ -648,6 +648,57 @@ public class CliSubsystemTests
     }
 
     /// <summary>
+    ///     Test that the <c>--json</c> output of the cameras command and of invalid arguments is one parseable object
+    ///     through Context and Program, not only the output of a successful snap.
+    /// </summary>
+    [Fact]
+    public void CliSubsystem_JsonCamerasAndParseError_ContextAndProgram_WriteOneObjectEach()
+    {
+        // Arrange: the console captured
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        using var capturedOut = new StringWriter();
+        using var capturedError = new StringWriter();
+
+        try
+        {
+            Console.SetOut(capturedOut);
+            Console.SetError(capturedError);
+
+            // Act: list the cameras as JSON over the fake source
+            using var context = Context.Create(["cameras", "--json"]);
+            Program.Run(context, CreateSource());
+
+            // Assert: one object with the camera, its formats, and no warnings
+            Assert.Equal(0, context.ExitCode);
+            using var listing = System.Text.Json.JsonDocument.Parse(capturedOut.ToString().Trim());
+            Assert.True(listing.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("cameras", listing.RootElement.GetProperty("command").GetString());
+            var camera = Assert.Single(listing.RootElement.GetProperty("cameras").EnumerateArray());
+            Assert.Equal("Desk Camera", camera.GetProperty("name").GetString());
+            Assert.Equal(1, camera.GetProperty("formats").GetArrayLength());
+            Assert.Equal(0, listing.RootElement.GetProperty("warnings").GetArrayLength());
+
+            // Act: arguments that the parser rejects, with --json among them
+            capturedOut.GetStringBuilder().Clear();
+            var exitCode = Program.Main(["cameras", "--json", "--unknown-option"]);
+
+            // Assert: the failure is one object on stdout with the stable kind, nothing is on stderr, and the exit code is 1
+            Assert.Equal(1, exitCode);
+            Assert.Equal(string.Empty, capturedError.ToString());
+            using var failure = System.Text.Json.JsonDocument.Parse(capturedOut.ToString().Trim());
+            Assert.False(failure.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("invalidArguments", failure.RootElement.GetProperty("error").GetProperty("kind").GetString());
+            Assert.Contains("--unknown-option", failure.RootElement.GetProperty("error").GetProperty("message").GetString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
     ///     Test that Context and Program work together to list every backend entry when <c>--all-backends</c> is given.
     /// </summary>
     [Fact]

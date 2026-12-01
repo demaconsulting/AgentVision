@@ -32,7 +32,8 @@ namespace DemaConsulting.AgentVision.Tool;
 ///     library; this unit only prints what <see cref="CameraEnumerator"/> returns, through <see cref="Context"/>
 ///     so that <c>--silent</c> and <c>--log</c> apply. One camera is listed once, however many backends report it;
 ///     with <c>--all-backends</c> the command lists every backend entry instead, so that the grouping can be
-///     checked. Finding no camera is a normal result, not an error, so the exit code stays 0.
+///     checked. Finding no camera is a normal result, not an error, so the exit code stays 0. The text listing is a
+///     compact summary of each camera; <c>--formats</c> lists every format, and <c>--json</c> always does.
 /// </remarks>
 internal static class CamerasCommand
 {
@@ -87,8 +88,57 @@ internal static class CamerasCommand
         context.WriteLine($"Cameras found: {cameras.Count}");
         for (var index = 0; index < cameras.Count; index++)
         {
-            WriteCamera(context, index, cameras[index]);
+            if (context.Formats)
+            {
+                WriteCamera(context, index, cameras[index]);
+            }
+            else
+            {
+                WriteCompactCamera(context, index, cameras[index]);
+            }
         }
+
+        if (!context.Formats)
+        {
+            context.WriteLine("");
+            context.WriteLine("Add --formats to list every format of each camera.");
+        }
+    }
+
+    /// <summary>
+    ///     Writes the compact description of one camera: its index, name, backends, and best resolution and frame rate.
+    /// </summary>
+    /// <param name="context">The context that receives the output.</param>
+    /// <param name="index">The position of the camera in the list.</param>
+    /// <param name="camera">The camera to describe.</param>
+    /// <remarks>
+    ///     The "best" format is the largest picture, and the highest frame rate at that size. It describes what the
+    ///     camera can deliver; the format that a snap actually opens with is chosen by the library (see
+    ///     <c>--capture-width</c>, <c>--capture-height</c>, and <c>--fps</c>).
+    /// </remarks>
+    private static void WriteCompactCamera(Context context, int index, CameraInfo camera)
+    {
+        context.WriteLine("");
+        context.WriteLine($"Camera {index}: {camera.Name}");
+
+        // A camera that other backends report too says so, preferred backend first
+        var backends = camera.Alternatives.Count > 0
+            ? string.Join(", ", camera.Alternatives.Select(alternative => alternative.Backend).Prepend($"{camera.Backend} (preferred)"))
+            : camera.Backend;
+        context.WriteLine($"  Backends:    {backends}");
+
+        if (camera.Formats.Count == 0)
+        {
+            context.WriteLine("  Best:        no format that can be captured");
+            return;
+        }
+
+        var best = camera.Formats
+            .OrderByDescending(format => (long)format.Width * format.Height)
+            .ThenByDescending(format => format.FramesPerSecond)
+            .First();
+        var count = camera.Formats.Count == 1 ? "1 format" : $"{camera.Formats.Count} formats";
+        context.WriteLine($"  Best:        {best.Width}x{best.Height} {best.PixelFormat} {FormatFrameRate(best.FramesPerSecond)} fps ({count})");
     }
 
     /// <summary>

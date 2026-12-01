@@ -84,6 +84,10 @@ with `snap` throws an `ArgumentException` that says the option can be used only 
 `cameras` the option is recorded and it is off by default. This scenario is tested by
 `Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException`.
 
+**Context_Create_FormatsOption_AcceptedForCamerasOnly**: `["cameras", "--formats"]` records the option, and
+`["status", "--formats"]` throws an `ArgumentException` that names `--formats` and the `cameras` command. This scenario
+is tested by `Context_Create_FormatsOption_AcceptedForCamerasOnly`.
+
 **Context_Create_RepeatedCamerasCommand_ThrowsArgumentException**: `Context.Create` is called with
 `["cameras", "cameras"]`; an `ArgumentException` that says the command can be given only once is
 thrown. This scenario is tested by `Context_Create_RepeatedCamerasCommand_ThrowsArgumentException`.
@@ -326,4 +330,6 @@ refused with the reason. **Context_Create_BadOutputs_AreRejectedWithTheOutputNam
 and a crop with a cell in the second output are refused, naming the output.
 **Context_Create_AllCamerasWithRegionOrGrid_ThrowsAndScaleIsAllowed**: A crop, region, cell, or grid with `--camera all`
 is refused; scales are accepted. **Context_Create_Json_AcceptedWithCommandsAndRejectedWithout**: `--json` is accepted
-with each command and refused alone, with the commands named. Each scenario is tested by the test of the same name.
+with each command and refused alone, with the commands named. **Context_Create_RepeatedJson_ThrowsOnlyOnce**: `--json`
+given twice, for `cameras`, `snap`, and `status`, is refused with `--json can be given only once`. Each scenario is
+tested by the test of the same name.

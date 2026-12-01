@@ -25,3 +25,7 @@ N/A - standard test environment.
 
 **JsonOutput_Serialize_Format_IsCompactCamelCaseAndKeepsPathsReadable**: A format and a path with spaces and angle
 brackets are written. This scenario is tested by `JsonOutput_Serialize_Format_IsCompactCamelCaseAndKeepsPathsReadable`.
+
+**JsonOutput_Cameras_UnusableBackendEntry_ReportsItsFormatsAndCount**: A hidden legacy entry is described with its
+identifier, `formatCount`, its `formats`, and the reason. This scenario is tested by
+`JsonOutput_Cameras_UnusableBackendEntry_ReportsItsFormatsAndCount`.

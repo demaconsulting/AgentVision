@@ -16,12 +16,14 @@ sections:
                 title: >-
                   The JsonOutput class shall map every failure of a command to one of the stable error kinds
                   (invalidArguments, cameraNotFound, cameraOpen, cameraDisconnected, cameraTimeout, noCameraOpen,
-                  daemonNotRunning, protocolVersion, daemon, io, image, internal), and shall write an object as one
-                  compact line with camel-case names and readable paths.
+                  daemonNotRunning, protocolVersion, daemon, io, image, internal), shall write an object as one
+                  compact line with camel-case names and readable paths, and shall describe an entry that cannot be
+                  opened with its formats like every other backend entry.
                 justification: |
                   A program reacts to the kind and not to the words of the message, so the kinds are part of the
                   interface and must not drift, and a result that spans lines or escapes every character is harder to
-                  read.
+                  read. A program that reads the entries of a camera should find the same members in every entry.
                 tests:
                   - JsonOutput_ErrorKind_EveryFailure_HasItsStableKind
                   - JsonOutput_Serialize_Format_IsCompactCamelCaseAndKeepsPathsReadable
+                  - JsonOutput_Cameras_UnusableBackendEntry_ReportsItsFormatsAndCount

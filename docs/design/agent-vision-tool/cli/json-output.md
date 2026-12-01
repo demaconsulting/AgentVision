@@ -22,7 +22,9 @@ answer), `daemon`, `io`, `image`, and `internal`. A request error of the daemon 
 **DaemonCamera** build the shared objects: a format is `{width, height, pixelFormat, framesPerSecond}`, an output is
 `{path, fullPath, width, height, region, composite, meanBrightness, dark}` with the brightness rounded to four decimals,
 and a camera of a snap carries the format, whether the snap opened it, and its frame (`width`, `height`, `sequence`,
-`capturedAt`).
+`capturedAt`). **Cameras** gives every listed camera its formats and backends, and with the backend entries
+(`--all-backends`) also each entry's formats and the entries that cannot be opened, each with `formatCount`, `formats`,
+and the reason.
 
 The result of a command, its `ok`, `command`, and `warnings` members, and the error object are assembled by `Context`
 (`WriteJsonResult` and `ReportError`), which owns the warnings of a run.

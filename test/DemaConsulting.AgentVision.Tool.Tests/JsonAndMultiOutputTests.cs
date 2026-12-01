@@ -86,8 +86,8 @@ public class JsonAndMultiOutputTests
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Equal(
         [
-            $"Saved {overview} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48",
-            $"Saved {detail} (8x8) from Desk Camera; frame 64x48, region 0,0,8,8"
+            $"Saved {overview} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48; camera opened for this snap",
+            $"Saved {detail} (8x8) from Desk Camera; frame 64x48, region 0,0,8,8; camera opened for this snap"
         ],
         lines);
         Assert.True(File.Exists(overview));

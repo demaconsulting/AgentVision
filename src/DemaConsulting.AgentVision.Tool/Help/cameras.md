@@ -19,6 +19,11 @@ examples:
     language: shell
     description: List the cameras and their formats. Exits 0, also when there is no camera.
     content: '{{tool}} cameras'
+  - name: formats
+    kind: command
+    language: shell
+    description: List every format of each camera, with its identifier and description.
+    content: '{{tool}} cameras --formats'
   - name: all-backends
     kind: command
     language: shell
@@ -47,33 +52,27 @@ camera on or disturb a program that is using it.
 `No cameras found.` when the machine has none. Finding no camera
 is a normal answer, not an error, so the exit code is 0 either
 way. Each camera is numbered from 0 in the order of the list and
-shows:
-
-- `Id`, the stable identifier of the entry used: the backend, a colon,
-  and the identity the backend gives the device. Use it, not the number,
-  to refer to a camera, because the number can change.
-- `Backend`, the part of the operating system that reported the
-  camera (the preferred one).
-- `Backends`, only when other backends report the camera too: the
-  preferred one first.
-- `Description`, as the backend reports it.
-- `Formats`, one line for each way to capture video: the frame
-  size, the pixel format, and the frame rate in frames per
-  second. The largest and fastest formats come first. Formats
-  that cannot be captured are not listed.
+shows its `Backends` (the preferred one first and marked) and its
+`Best` format, the largest picture with its frame rate, and how many
+formats it offers:
 
 ```text
 Cameras found: 1
 
 Camera 0: Integrated Webcam
-  Id:          MediaFoundation:\\?\usb#vid_0c45&pid_674f&mi_00#...
-  Backend:     MediaFoundation
   Backends:    MediaFoundation (preferred), DirectShow
-  Description: Integrated Webcam
-  Formats (2):
-    1920x1080  JPEG  30 fps
-    640x480    YUYV  30 fps
+  Best:        1920x1080 JPEG 30 fps (2 formats)
+
+Add --formats to list every format of each camera.
 ```
+
+The command that [[#formats]] prints adds, for each camera, its `Id`
+(the backend, a colon, and the identity the backend gives the device; use it,
+not the number, to refer to a camera, because the number can change), its
+`Backend` and `Description`, and `Formats`: one line for each way to capture
+video (size, pixel format, and frames per second, the largest and fastest
+first; formats that cannot be captured are not listed). `--json` always
+lists every format; see [[json-output]].
 
 **One entry per camera.** Windows can report one camera through several backends
 (Media Foundation, DirectShow, Video for Windows). The tool lists it once, with its

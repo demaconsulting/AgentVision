@@ -129,8 +129,16 @@ public class ProgramTests
             position = found + step.Length;
         }
 
-        // Assert: the no-daemon cost, the several outputs, the JSON option, and the resolution trade-off are stated
+        // Assert: the no-daemon cost, the pre-warm, the several outputs from one frame, the JSON option, the camera
+        // selection, and the resolution trade-off are stated
         Assert.Contains("No daemon? snap opens the camera itself (several seconds)", output);
+        Assert.Contains("'open' pre-warms one", output);
+        Assert.Contains("several --output = several pictures of ONE frame", output);
+        Assert.Contains("Every camera in one labeled picture (no region or grid)", output);
+        Assert.Contains("--json                  Any command: one JSON object", output);
+        Assert.Contains("each once however many backends report it", output);
+        Assert.Contains("a name shared by two cameras needs the number", output);
+        Assert.Contains("full resolution without a scale", output);
         Assert.Contains("--output <file>            The file to write", output);
         Assert.Contains("give it once per picture", output);
         Assert.Contains("--json", output);

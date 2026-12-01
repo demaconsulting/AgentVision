@@ -71,12 +71,11 @@ space or a double quote, so that a name such as `Desk Camera` is written `"Desk 
 and run. The exit code stays 0.
 
 After the result lines (and a conflict warning), both routes call `WarnWhenDark` for each saved file with its mean
-brightness, which the library measured. The library
-decides what is very dark (`CameraImage.IsDark`: below 8% of full scale); this unit words the warning (kind
-`darkPicture`, naming the file when there are several), through
-`Context.AddWarning`, so that the text is identical on both routes, the exit code stays 0 (the picture was saved), and
-`--silent` and `--log` apply as for every warning. The result line is unchanged: the brightness is reported only when it
-needs attention, which keeps the common line short for an agent that reads it.
+brightness, which the library measured. The library decides what is very dark (`SavedImageInfo.IsDark`, which is
+`CameraImage.IsDark`: below 8% of full scale); this unit words the warning (kind `darkPicture`, naming the file when
+there are several), through `Context.AddWarning`, so that the text is identical on both routes, the exit code stays 0
+(the picture was saved), and `--silent` and `--log` apply as for every warning. The result line is unchanged: the
+brightness is reported only when it needs attention, which keeps the common line short for an agent that reads it.
 
 **WithOpenHint**: Appends the hint about the capture format to the message of a failure to open a camera, when the
 exception is a `CameraOpenException` or a `DaemonRequestException` of kind `cameraOpen` and no capture option was given.
@@ -87,7 +86,12 @@ several cameras on one USB hub may not afford together; the hint names that caus
 **DescribeSaved**: Builds the result line of one file from the path as typed, the size of the saved picture, the camera
 name, the size of the full frame, and the region of the frame in full-frame pixels. The region is written the way
 `--crop` takes it (`x,y,width,height`), so that the same part of the frame can be asked for again; both routes give it
-the numbers of their `SnapResult`.
+the numbers of their `SnapResult`. When any frame of the result has `OpenedNow` (the snap had to open the camera, so it
+was slow), the line ends with `; camera opened for this snap`; a camera that the daemon already held gives no suffix.
+
+**Report**: In text mode it writes the result lines first and the warnings (`AddWarnings`: the format conflict and every
+dark picture) after them, so that a reader sees what was saved before what to check. With `--json` the warnings are
+added first because they travel inside the object, which is written last.
 
 **Format text**: The text of a capture format (`1280x720 JPEG 30 fps`) in the warning about ignored capture options, and
 in the `open` and `status` commands, is `CameraFormat.ToString()` of the library; the commands keep no formatting of
@@ -96,7 +100,7 @@ their own.
 Output, on success:
 
 ```text
-Saved frame.png (640x360) from Integrated Webcam; frame 1920x1080, region 0,0,1920,1080
+Saved frame.png (640x360) from Integrated Webcam; frame 1920x1080, region 0,0,1920,1080; camera opened for this snap
 ```
 
 On a conflict the error channel additionally receives, for example:

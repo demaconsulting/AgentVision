@@ -43,14 +43,15 @@ sections:
 
               - id: AgentVisionTool-Context-AllBackendsOption
                 title: >-
-                  The Context class shall expose whether the `--all-backends` option was given, and shall reject the
-                  option with every command other than `cameras`, naming the command that accepts it.
+                  The Context class shall expose whether the `--all-backends` and `--formats` options were given, and
+                  shall reject each with every command other than `cameras`, naming the command that accepts it.
                 justification: |
-                  The option only changes what the `cameras` command lists. The Context class recognizes it and rejects
-                  it elsewhere, so that the rest of the tool reads one flag and a stray option is reported, as every
-                  other command option is.
+                  The options only change what the `cameras` command lists. The Context class recognizes them and
+                  rejects them elsewhere, so that the rest of the tool reads one flag and a stray option is reported,
+                  as every other command option is.
                 tests:
                   - Context_Create_AllBackendsWithoutCamerasCommand_ThrowsArgumentException
+                  - Context_Create_FormatsOption_AcceptedForCamerasOnly
 
               - id: AgentVisionTool-Context-Snap
                 title: >-
@@ -330,12 +331,15 @@ sections:
 
               - id: AgentVisionTool-Context-Json
                 title: >-
-                  The Context shall accept `--json` only with the commands that write a result, shall write the result
+                  The Context shall accept `--json` only with the commands that write a result, and only once, shall
+                  write the result
                   of a command as one JSON object on standard output, and shall collect the warnings of a command in
                   the object instead of the error channel.
                 justification: |
-                  A flag that does nothing for a command would be a silent mistake, and a warning that went to the
+                  A flag that does nothing for a command would be a silent mistake, a repeated flag is a mistake that
+                  would otherwise pass unnoticed, and a warning that went to the
                   error channel would be text that a program has to scrape.
                 tests:
                   - Context_Create_Json_AcceptedWithCommandsAndRejectedWithout
+                  - Context_Create_RepeatedJson_ThrowsOnlyOnce
                   - SnapCommand_Run_JsonDarkPicture_WarningIsInTheObjectAndNotOnStderr

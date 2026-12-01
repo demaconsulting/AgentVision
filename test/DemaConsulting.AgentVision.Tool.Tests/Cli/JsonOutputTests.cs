@@ -82,4 +82,27 @@ public class JsonOutputTests
         Assert.Contains("\"format\":{\"width\":1280,\"height\":720,\"pixelFormat\":\"JPEG\",\"framesPerSecond\":29.97}", text);
         Assert.Contains("\"path\":\"C:\\\\a b\\\\<x>.png\"", text);
     }
+
+    /// <summary>
+    ///     Test that the entry that the list hides is reported with its formats, like every listed backend entry.
+    /// </summary>
+    [Fact]
+    public void JsonOutput_Cameras_UnusableBackendEntry_ReportsItsFormatsAndCount()
+    {
+        // Arrange: one listed camera and the entries of the capture library, including the legacy one that cannot be opened
+        CameraFormat[] legacy = [new CameraFormat(640, 480, "RGB24", 30)];
+        var listed = new CameraInfo("MediaFoundation:a", "Webcam", "Webcam", "MediaFoundation", [new CameraFormat(1920, 1080, "JPEG", 30)]);
+        var hidden = new CameraInfo("VideoForWindows:0", "Default", "Default", "VideoForWindows", legacy);
+
+        // Act: describe the cameras with every backend entry
+        var result = JsonOutput.Cameras([listed], [listed, hidden]);
+
+        // Assert: the unusable entry has its formats and their count next to the reason
+        var entry = Assert.Single(result["unusable"]!.AsArray())!.AsObject();
+        Assert.Equal("VideoForWindows:0", entry["id"]!.GetValue<string>());
+        Assert.Equal(1, entry["formatCount"]!.GetValue<int>());
+        var format = Assert.Single(entry["formats"]!.AsArray())!.AsObject();
+        Assert.Equal((640, 480, "RGB24"), (format["width"]!.GetValue<int>(), format["height"]!.GetValue<int>(), format["pixelFormat"]!.GetValue<string>()));
+        Assert.Equal("This backend cannot be opened.", entry["reason"]!.GetValue<string>());
+    }
 }

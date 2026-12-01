@@ -260,3 +260,4 @@ sections:
               - AgentVisionTool-Program-JsonErrors
             tests:
               - CliSubsystem_SeveralOutputsAndJson_ContextAndProgram_WritesOneObjectWithOutputs
+              - CliSubsystem_JsonCamerasAndParseError_ContextAndProgram_WriteOneObjectEach

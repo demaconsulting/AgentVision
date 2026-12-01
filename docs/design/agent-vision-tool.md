@@ -79,10 +79,16 @@ to exercise the tool during self-testing, and uses `PathHelpers` to construct sa
 - *Contract*: Accepts the `help` command as the first argument (see Help Command below), or one of the `cameras`,
   `snap`, `start`, `stop`, `status`, `open`, and `close` commands, which may stand among the options, and the arguments
   `-v`/`--version`, `-?`/`-h`/`--help`, `--silent`, `--validate`, `--results <file>`, `--result <file>` (legacy alias
-  for `--results`), `--depth <n>`, and `--log <file>`; the `snap`, `open`, and `close` commands also take
-  `--camera <index|id|name>`, `close` takes `--all` instead, the `snap` command takes `--output <file>`, the region
-  options `--crop <x,y,w,h>`, `--region <x,y,w,h>`, and `--cell <c>[:<c>]` (at most one), the scale options
-  `--max-size <px>` and `--scale <f>` (at most one), and `--grid` and `--grid-size <cols>x<rows>`, and the `snap` and
+  for `--results`), `--depth <n>`, `--log <file>`, and `--json` (every command: one JSON object instead of text); the
+  `snap`, `open`, and `close` commands also take
+  `--camera <index|id|name>` (`snap` also `all`, which composes every camera into one picture and takes no region or
+  grid), `close` takes `--all` instead, the `cameras` command takes `--all-backends` (every backend entry) and
+  `--formats` (every format in the text listing), the `snap` command takes `--output <file>`, which can be repeated
+  (at most 16, with different files; each one is followed by its own picture options, and all pictures come from one
+  frame), the region
+  options `--crop <x,y,w,h>`, `--region <x,y,w,h>`, and `--cell <c>[:<c>]` (at most one per output), the scale options
+  `--max-size <px>` and `--scale <f>` (at most one per output), and `--grid` and `--grid-size <cols>x<rows>`, and the
+  `snap` and
   `open` commands take `--capture-width <px>`, `--capture-height <px>`,
   `--fps <n>`, and
   `--warmup <ms>`. The hidden argument `--daemon` makes the process the background daemon and is not part of the public
@@ -124,11 +130,13 @@ to exercise the tool during self-testing, and uses `PathHelpers` to construct sa
 
 - *Type*: Standard I/O.
 - *Role*: Provider.
-- *Contract*: Writes version, help text with its banner, the camera list, the saved-picture line, validation summary
+- *Contract*: Writes version, help text with its banner, the camera list, the saved-picture lines (one for each output),
+  validation summary
   with its banner, or the default guidance message with its banner depending on the flags and command provided; the
   banner is printed only for `--help`, `--validate`, and the default guidance. Suppressed when `--silent` is active;
   the log file still receives all output.
-- *Constraints*: Human-readable text; no machine-parseable format contract.
+- *Constraints*: Human-readable text in text mode, for which no machine-parseable format is promised; with `--json`
+  the output is one JSON object per run whose schema is the contract (see the JsonOutput design).
 
 **Standard Error**: Error message output written to `Console.Error`.
 

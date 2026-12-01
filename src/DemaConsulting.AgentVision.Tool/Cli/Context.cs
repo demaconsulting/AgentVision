@@ -126,6 +126,12 @@ internal sealed class Context : IDisposable
     public bool AllBackends { get; private init; }
 
     /// <summary>
+    ///     Gets a value indicating whether <c>--formats</c> was given, which makes the text output of the <c>cameras</c>
+    ///     command list every format of each camera instead of the compact summary.
+    /// </summary>
+    public bool Formats { get; private init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the hidden <c>--daemon</c> argument was given, which makes this process
     ///     the background daemon host. It is how the <c>start</c> command launches its own process and is not
     ///     listed in the usage text.
@@ -235,6 +241,7 @@ internal sealed class Context : IDisposable
             Close = parser.Close,
             All = parser.All,
             AllBackends = parser.AllBackends,
+            Formats = parser.Formats,
             DaemonHost = parser.DaemonHost,
             Camera = parser.Camera,
             Outputs = parser.BuildOutputs(),
@@ -383,6 +390,11 @@ internal sealed class Context : IDisposable
         public bool AllBackends { get; private set; }
 
         /// <summary>
+        ///     Gets a value indicating whether <c>--formats</c> was specified.
+        /// </summary>
+        public bool Formats { get; private set; }
+
+        /// <summary>
         ///     Gets a value indicating whether the hidden <c>--daemon</c> argument was specified.
         /// </summary>
         public bool DaemonHost { get; private set; }
@@ -518,12 +530,13 @@ internal sealed class Context : IDisposable
         /// </summary>
         /// <param name="option">The option.</param>
         /// <param name="alreadyGiven">Whether the option was already given.</param>
+        /// <param name="reason">The explanation that follows the message, with its leading punctuation.</param>
         /// <exception cref="ArgumentException">Thrown when the option was already given.</exception>
-        private static void RejectRepeat(string option, bool alreadyGiven)
+        private static void RejectRepeat(string option, bool alreadyGiven, string reason = ": it applies to the whole snap, not to one output")
         {
             if (alreadyGiven)
             {
-                throw new ArgumentException($"{option} can be given only once: it applies to the whole snap, not to one output");
+                throw new ArgumentException($"{option} can be given only once{reason}");
             }
         }
         /// <summary>
@@ -739,6 +752,7 @@ internal sealed class Context : IDisposable
             yield return ("--warmup", WarmupMilliseconds != null, [SnapName, OpenName]);
             yield return ("--all", All, [CloseName]);
             yield return ("--all-backends", AllBackends, [CamerasName]);
+            yield return ("--formats", Formats, [CamerasName]);
             yield return ("--json", Json, [CamerasName, SnapName, StartName, StopName, StatusName, OpenName, CloseName]);
             foreach (var orphan in _orphanOptions)
             {
@@ -827,12 +841,17 @@ internal sealed class Context : IDisposable
                     AllBackends = true;
                     return index;
 
+                case "--formats":
+                    Formats = true;
+                    return index;
+
                 case "--daemon":
                     // Hidden: the start command launches its own process with this argument; it is not in the usage text
                     DaemonHost = true;
                     return index;
 
                 case "--json":
+                    RejectRepeat(arg, Json, ": it switches the whole result to JSON");
                     Json = true;
                     return index;
 

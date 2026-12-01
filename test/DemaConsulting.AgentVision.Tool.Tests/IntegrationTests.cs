@@ -673,7 +673,7 @@ public class IntegrationTests
                 "snap", "--camera", "0", "--output", again, "--crop", "16,16,16,16");
 
             // Assert: the glance is half the frame, the focus is the 16x16 block at 16,16, and the crop gives the same picture
-            Assert.Equal($"Saved {glance} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48", first.Output.TrimEnd());
+            Assert.Equal($"Saved {glance} (32x24) from Desk Camera; frame 64x48, region 0,0,64,48; camera opened for this snap", first.Output.TrimEnd());
             Assert.Equal($"Saved {focus} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", second.Output.TrimEnd());
             Assert.Equal($"Saved {again} (16x16) from Desk Camera; frame 64x48, region 16,16,16,16", third.Output.TrimEnd());
             Assert.All(new[] { first, second, third }, result => Assert.Equal(0, result.ExitCode));
@@ -808,6 +808,32 @@ public class IntegrationTests
                 File.Delete(resultsFile);
             }
         }
+    }
+
+    /// <summary>
+    ///     Test that validate with a results path that cannot be written (its folder does not exist) returns a
+    ///     non-zero exit code and says why.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero()
+    {
+        // Arrange: a results file in a folder that does not exist, so that writing it fails
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_missing_{Guid.NewGuid()}");
+        var resultsFile = Path.Combine(folder, "results.trx");
+
+        // Act: run validation with the unwritable path
+        var exitCode = Runner.Run(
+            out var output,
+            "dotnet",
+            _dllPath,
+            "--validate",
+            "--results",
+            resultsFile);
+
+        // Assert: the failure is reported and exits non-zero, and no file or folder was created
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("Failed to write results file", output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder), "The results folder must not be created.");
     }
 
     /// <summary>
