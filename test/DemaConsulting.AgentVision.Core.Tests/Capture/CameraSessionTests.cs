@@ -19,13 +19,15 @@
 // SOFTWARE.
 
 using DemaConsulting.AgentVision.Core.Capture;
+using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
+using DemaConsulting.CanvasNet.Codecs;
 
 namespace DemaConsulting.AgentVision.Core.Tests.Capture;
 
 /// <summary>
 ///     Unit tests for the CameraSession unit (and the CameraFrame it holds): holding the latest frame, the
-///     warm-up, thread safety, closing, and device failures.
+///     warm-up, thread safety, closing, device failures, and saving a frame as a picture.
 /// </summary>
 /// <remarks>
 ///     The tests drive a fake device by hand. Waits use events and generous bounds, and the tests of the warm-up and
@@ -407,6 +409,149 @@ public class CameraSessionTests
 
         // Act / Assert: decoding fails with invalid data
         Assert.Throws<InvalidDataException>(frame.ToImage);
+    }
+
+    /// <summary>
+    ///     Test that saving a frame to a PNG path writes the picture and returns its path, size, region, and brightness.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_PngPath_WritesTheFrameAndReturnsItsSize()
+    {
+        // Arrange: a session that received a mid-gray 64x48 frame, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var frame = session.Snapshot();
+
+        // Act: save the frame without options
+        var saved = frame.Save(folder.File("frame.png"));
+
+        // Assert: the result describes the whole frame, and the file has that size
+        Assert.Equal(folder.File("frame.png"), saved.Path);
+        Assert.Equal((64, 48), (saved.Width, saved.Height));
+        Assert.Equal(new CropRectangle(0, 0, 64, 48), saved.Region);
+        Assert.Equal((64, 48), (saved.SourceWidth, saved.SourceHeight));
+        Assert.InRange(saved.MeanBrightness, 0.45, 0.55);
+        using var file = PngCodec.Load(folder.File("frame.png"));
+        Assert.Equal((64, 48), (file.Width, file.Height));
+    }
+
+    /// <summary>
+    ///     Test that the extension of the path chooses the format of the file, in any letter case.
+    /// </summary>
+    /// <param name="extension">The extension of the file.</param>
+    /// <param name="signature">The bytes that every file of the format starts with, as hexadecimal text.</param>
+    [Theory]
+    [InlineData(".png", "89504E47")]
+    [InlineData(".PNG", "89504E47")]
+    [InlineData(".jpg", "FFD8")]
+    [InlineData(".jpeg", "FFD8")]
+    [InlineData(".bmp", "424D")]
+    public void CameraFrame_Save_Extension_ChoosesTheFileFormat(string extension, string signature)
+    {
+        // Arrange: a session that received a real frame, and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var frame = session.Snapshot();
+
+        // Act: save the frame under a name with the extension
+        frame.Save(folder.File("frame" + extension));
+
+        // Assert: the file starts with the signature of the format
+        var bytes = File.ReadAllBytes(folder.File("frame" + extension));
+        Assert.StartsWith(signature, Convert.ToHexString(bytes), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the options select the region, scale the picture, and draw the grid, and that the result reports
+    ///     what the picture shows.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid()
+    {
+        // Arrange: a 320x240 gradient frame (the 8x6 grid has cells of 40x40 pixels), and a folder
+        using var folder = new TempDirectory();
+        var source = TestCameras.GradientStreamingSource();
+        using var session = TestCameras.Open(source);
+        var frame = session.Snapshot();
+        var region = ImageRegion.FromCells("C3:D4");
+
+        // Act: save the block of cells at full size, scaled to half, and scaled with the grid drawn
+        var full = frame.Save(folder.File("full.png"), new ImageOutputOptions { Region = region });
+        var half = frame.Save(folder.File("half.png"), new ImageOutputOptions { Region = region, Scale = ImageScale.FromMaxSize(40) });
+        var grid = frame.Save(folder.File("grid.png"), new ImageOutputOptions { Region = region, Scale = ImageScale.FromMaxSize(40), ShowGrid = true });
+
+        // Assert: the region is reported in full-frame pixels, the scale shrinks the picture, and the grid changes
+        // the pixels but not the brightness, which is measured before it is drawn
+        Assert.Equal((80, 80), (full.Width, full.Height));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), full.Region);
+        Assert.Equal((40, 40), (half.Width, half.Height));
+        Assert.Equal(new CropRectangle(80, 80, 80, 80), half.Region);
+        Assert.Equal((320, 240), (half.SourceWidth, half.SourceHeight));
+        Assert.Equal(half.MeanBrightness, grid.MeanBrightness);
+        using var plain = PngCodec.Load(folder.File("half.png"));
+        using var gridded = PngCodec.Load(folder.File("grid.png"));
+        Assert.NotEmpty(ImagePixels.Differences(plain, gridded));
+    }
+
+    /// <summary>
+    ///     Test that an unsupported extension, an empty path, and invalid options are reported before the frame is
+    ///     decoded.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_UnsupportedExtension_ThrowsBeforeDecoding()
+    {
+        // Arrange: a frame that cannot be decoded, so that a decode would throw InvalidDataException
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(1));
+        var frame = session.Snapshot();
+        var badGrid = new ImageOutputOptions { Grid = default };
+
+        // Act / Assert: each mistake is an argument error, which proves that the decode was never attempted
+        var extension = Assert.Throws<ArgumentException>(() => frame.Save(folder.File("frame.gif")));
+        Assert.Contains(".png, .jpg, .jpeg, or .bmp", extension.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => frame.Save("  "));
+        Assert.Throws<ArgumentNullException>(() => frame.Save(null!));
+        Assert.Throws<ArgumentException>(() => frame.Save(folder.File("frame.png"), badGrid));
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    /// <summary>
+    ///     Test that no file stays open after a save, whether it succeeded or failed, so the file can be replaced and
+    ///     deleted at once.
+    /// </summary>
+    [Fact]
+    public void CameraFrame_Save_AnyOutcome_ReleasesTheFile()
+    {
+        // Arrange: a good frame, a damaged frame, and a folder with an existing picture
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = TestCameras.Open(source);
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(64, 48, 128, 1));
+        var good = session.Snapshot();
+        source.LastDevice.Emit(SyntheticFrames.OpaqueFrame(2));
+        var damaged = session.Snapshot();
+        var outside = TestCameras.CropOutput(new CropRectangle(60, 40, 10, 10));
+
+        // Act: save over the same name successfully, then fail by a region outside the frame and by damaged data
+        good.Save(folder.File("frame.png"));
+        good.Save(folder.File("frame.png"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => good.Save(folder.File("frame.png"), outside));
+        Assert.Throws<InvalidDataException>(() => damaged.Save(folder.File("other.png")));
+
+        // Assert: the file is not held open (it can be opened exclusively and deleted), a failed save created no file
+        using (var stream = new FileStream(folder.File("frame.png"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(stream.Length > 0);
+        }
+
+        File.Delete(folder.File("frame.png"));
+        Assert.Empty(Directory.GetFiles(folder.Path));
     }
 
     /// <summary>

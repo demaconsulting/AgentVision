@@ -246,10 +246,10 @@ internal static class SnapCommand
     /// <returns>The warning text, which names the open format and how to change it.</returns>
     private static string DescribeConflict(Context context, string camera, DaemonSnapResult result, CameraFormat wanted)
     {
-        var open = DescribeFormat(result.Camera.Format);
+        var open = result.Camera.Format;
         var typed = QuoteArgument(camera);
         return $"Camera {camera} is already open in {open}, so the capture options of this snap were ignored " +
-               $"(they select {DescribeFormat(wanted)}); the picture was taken in the open format. The capture format " +
+               $"(they select {wanted}); the picture was taken in the open format. The capture format " +
                $"is decided when a camera is opened: run 'agentvision close --camera {typed}', then " +
                $"'agentvision open --camera {typed}{DescribeCaptureOptions(context)}'.";
     }
@@ -294,17 +294,6 @@ internal static class SnapCommand
         }
 
         return text.ToString();
-    }
-
-    /// <summary>
-    ///     Describes a capture format for a message.
-    /// </summary>
-    /// <param name="format">The format.</param>
-    /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
-    internal static string DescribeFormat(CameraFormat format)
-    {
-        var rate = format.FramesPerSecond.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"{format.Width}x{format.Height} {format.PixelFormat} {rate} fps";
     }
 
     /// <summary>

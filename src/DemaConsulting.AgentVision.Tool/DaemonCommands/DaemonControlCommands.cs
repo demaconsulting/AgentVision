@@ -390,7 +390,7 @@ internal static class DaemonControlCommands
     /// </summary>
     /// <param name="camera">The camera.</param>
     /// <returns>For example <c>1280x720 JPEG 30 fps</c>.</returns>
-    private static string FormatFormat(DaemonCameraSummary camera) => SnapCommand.DescribeFormat(camera.Format);
+    private static string FormatFormat(DaemonCameraSummary camera) => camera.Format.ToString();
 
     /// <summary>
     ///     Formats a duration as hours, minutes, and seconds.

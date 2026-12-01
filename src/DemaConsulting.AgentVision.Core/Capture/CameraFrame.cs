@@ -146,4 +146,78 @@ public sealed class CameraFrame
     ///     a lower resolution should open the camera at that resolution (see <see cref="CameraOpenOptions"/>).
     /// </remarks>
     public CameraImage ToImage() => CameraImage.Decode(EncodedData);
+
+    /// <summary>
+    ///     Decodes the frame, applies the output options, and saves the result as an image file: the one-call way to
+    ///     write a picture of a frame.
+    /// </summary>
+    /// <param name="path">
+    ///     The file to write. The extension chooses the format: <c>.png</c>, <c>.jpg</c> or <c>.jpeg</c> (JPEG), or
+    ///     <c>.bmp</c>, in any letter case. An existing file is overwritten and the folder must exist.
+    /// </param>
+    /// <param name="options">
+    ///     What to do with the frame before it is saved: the region to keep, the scale, and the grid overlay, applied
+    ///     in that order (see <see cref="ImageOutputOptions"/>). <see langword="null"/> saves the whole frame as it
+    ///     is.
+    /// </param>
+    /// <returns>
+    ///     The file, the size of the saved picture, its mean brightness before the grid, and the region and size of
+    ///     the frame that it shows (see <see cref="SavedImageInfo"/>); the region and the frame size are always given.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="path"/> is empty or its extension is not supported (the message lists the
+    ///     supported ones), or the output options are invalid. A bad path or option is reported before the frame is
+    ///     decoded.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the region does not fit inside the decoded frame.</exception>
+    /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
+    /// <exception cref="IOException">Thrown when the file cannot be written, for example when the folder is missing.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The options apply to the real decoded size of the frame, because a camera can deliver another size than
+    ///         it announced. The decoded image and the rendered picture are disposed before the method returns or
+    ///         throws, and the file is closed on every path, so nothing stays open after a failure. Decoding costs
+    ///         time (see <see cref="ToImage"/>), so call <see cref="ToImage"/> once and use
+    ///         <see cref="ImageOutputOptions.Apply"/> when several pictures of one frame are needed.
+    ///     </para>
+    ///     <para>
+    ///         The method is the single place that the library, the one-shot snapshot, and the daemon use to turn a
+    ///         frame into a file, so a picture is the same whichever way it was taken.
+    ///     </para>
+    /// </remarks>
+    public SavedImageInfo Save(string path, ImageOutputOptions? options = null)
+    {
+        // Step 1: everything that needs no pixels, so that a mistake fails before the costly decode
+        ArgumentNullException.ThrowIfNull(path);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ArgumentException("The output path must not be empty.", nameof(path));
+        }
+
+        if (!CameraImage.TryGetFormat(path, out _))
+        {
+            throw new ArgumentException(
+                $"The output file '{path}' has an extension that is not supported. Use .png, .jpg, .jpeg, or .bmp.",
+                nameof(path));
+        }
+
+        var output = options ?? ImageOutputOptions.None;
+        output.Validate();
+
+        // Step 2: decode, apply the options, save; the intermediates are released on every path
+        using var image = ToImage();
+        using var rendered = output.Apply(image);
+        rendered.Image.Save(path);
+
+        return new SavedImageInfo(
+            path,
+            rendered.Image.Width,
+            rendered.Image.Height,
+            rendered.MeanBrightness,
+            rendered.Region,
+            rendered.SourceWidth,
+            rendered.SourceHeight);
+    }
 }

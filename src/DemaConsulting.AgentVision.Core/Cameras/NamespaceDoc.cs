@@ -57,26 +57,26 @@ namespace DemaConsulting.AgentVision.Core.Cameras;
 ///     </para>
 /// </remarks>
 /// <example>
-///     List the cameras and choose the first one that can be captured:
+///     List the cameras, then choose one by its index and see what it can stream:
 ///     <code language="csharp"><![CDATA[
 /// using DemaConsulting.AgentVision.Core.Cameras;
 ///
-/// var cameras = new CameraEnumerator().Enumerate();
-/// var choice = -1;
+/// var enumerator = new CameraEnumerator();
+/// var cameras = enumerator.Enumerate();
 /// for (var index = 0; index < cameras.Count; index++)
 /// {
-///     // The formats of a camera are ordered from the largest frame size down, so the first one is the largest.
-///     var camera = cameras[index];
-///     var best = camera.Formats.Count > 0 ? camera.Formats[0] : null;
-///     Console.WriteLine($"{index}: {camera.Name} ({camera.Backend}) {best?.Width}x{best?.Height} {best?.PixelFormat}");
-///     if (choice < 0 && best is not null)
-///     {
-///         choice = index;
-///     }
+///     // ToString shows the name, the backends that report the camera, and the number of formats.
+///     Console.WriteLine($"{index}: {cameras[index]}");
 /// }
 ///
-/// // Choose a camera by its index, its Id, or its Name when it is opened (see the Capture namespace).
-/// Console.WriteLine(choice < 0 ? "No camera can be captured." : $"Open camera {choice}.");
+/// if (cameras.Count > 0)
+/// {
+///     // Find accepts what the Capture namespace accepts: an index, a name, or the Id of a backend entry.
+///     var camera = enumerator.Find("0");
+///
+///     // The formats of a camera are ordered from the largest frame size down, so the first one is the largest.
+///     Console.WriteLine(camera.Formats.Count > 0 ? $"Camera 0 streams {camera.Formats[0]}." : "Camera 0 offers no format.");
+/// }
 /// ]]></code>
 /// </example>
 internal static class NamespaceDoc

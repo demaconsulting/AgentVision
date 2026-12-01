@@ -84,7 +84,9 @@ the size of the full frame, and the region of the frame in full-frame pixels. Th
 takes it (`x,y,width,height`), so that the same part of the frame can be asked for again; both routes give it the
 numbers of their result (`SnapResult` or `DaemonSnapResult`).
 
-**DescribeFormat**: Formats a `CameraFormat` as `1280x720 JPEG 30 fps`; the `open` and `status` commands share it.
+**Format text**: The text of a capture format (`1280x720 JPEG 30 fps`) in the warning about ignored capture options, and
+in the `open` and `status` commands, is `CameraFormat.ToString()` of the library; the commands keep no formatting of
+their own.
 
 Output, on success:
 
@@ -137,4 +139,4 @@ writes it to stderr as an unexpected error and re-throws it, as for the other co
 
 - **Program** — calls `Run(context)` when the `snap` command is given.
 - **DaemonControlCommands** — calls `BuildOpenOptions` to map the capture options of the `open` command, and
-  `WithOpenHint` and `DescribeFormat`.
+  `WithOpenHint`.

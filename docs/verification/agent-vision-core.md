@@ -108,6 +108,12 @@ with one camera of two formats; the enumerator reports the camera with its ident
 order, using only the public API and no camera hardware. This scenario is tested by
 `AgentVisionCore_Cameras_CustomSource_Enumerated_ReportsCameras`.
 
+**AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats**: A source reports one webcam
+through Media Foundation and DirectShow with two formats; the listed camera reads
+`Desk Webcam (MediaFoundation + DirectShow, 2 formats)` and its formats read `1920x1080 JPEG 30 fps` and
+`640x480 YUYV 15 fps`. This scenario is tested by
+`AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats`.
+
 **AgentVisionCore_PhysicalCameras_FakeBackendEntries_OneCameraSelectableByIndexNameAndId**: A source reports one webcam
 through Media Foundation and DirectShow and a legacy Video for Windows entry; one camera is listed, the index, the name,
 and the identifier of the Media Foundation entry find it, the identifier of the DirectShow entry finds that entry
@@ -238,6 +244,12 @@ frame is cut to a region given in fractions (the full-frame rectangle `16,24,32,
 with the size of the region; saving under `.tiff` is refused with a message that names the extension, and no file is
 written. This scenario is tested by
 `AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension`.
+
+**AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions**: A captured 640x480 frame is
+saved with `CameraFrame.Save` as a PNG and a BMP without options and as a JPEG with a maximum size of 160 and the grid;
+the results and the files read back with 640x480 and 160x120, the result of the overview reports the whole frame as its
+region, and saving under `.tiff` is refused with a message that names the extension and writes nothing. This scenario is
+tested by `AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions`.
 
 **AgentVisionCore_Snap_FakeCamera_SavesCroppedPng**: One call saves a cropped PNG from a streaming camera and closes the
 camera; the Windows and Linux runs of it are the platform evidence that CanvasNet works on both. This scenario is tested

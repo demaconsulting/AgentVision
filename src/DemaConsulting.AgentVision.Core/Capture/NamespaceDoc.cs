@@ -36,8 +36,9 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     <para>
 ///         <b>The flow.</b> Choose a camera (see the <c>Cameras</c> namespace), open it with
 ///         <see cref="CameraOpener.Open(string, CameraOpenOptions?)"/>, call <see cref="CameraSession.Snapshot"/>
-///         as often as needed, turn the <see cref="CameraFrame"/> into pixels with
-///         <see cref="CameraFrame.ToImage"/> only when pixels are needed (see the <c>Imaging</c> namespace), and
+///         as often as needed, write the <see cref="CameraFrame"/> to a file with <see cref="CameraFrame.Save"/> (the
+///         extension chooses the format; options select a region, a scale, and the grid) or turn it into pixels with
+///         <see cref="CameraFrame.ToImage"/> when pixels are needed (see the <c>Imaging</c> namespace), and
 ///         dispose the session. The capture settings of <see cref="CameraOpenOptions"/> (the size and frame rate) and
 ///         its warm-up are used when the camera is opened and cannot change on an open session: to capture in another
 ///         format, dispose the session and open the camera again. A high capture resolution (the default is the highest
@@ -102,9 +103,9 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///     var frame = session.Snapshot();
 ///     Console.WriteLine($"Frame {frame.Sequence}: {frame.EncodedData.Length} bytes");
 ///
-///     // Decode only when pixels are needed; the image is owned by the caller.
-///     using var image = frame.ToImage();
-///     image.Save("frame.png");
+///     // Save decodes the frame and writes it; the extension chooses the format (png, jpg, jpeg, or bmp).
+///     var saved = frame.Save("frame.png");
+///     Console.WriteLine($"Saved {saved.Width}x{saved.Height} to {saved.Path}");
 /// }
 /// catch (CameraNotFoundException ex)
 /// {
@@ -129,6 +130,16 @@ namespace DemaConsulting.AgentVision.Core.Capture;
 ///
 /// var result = new CameraSnapper().Snap(new SnapRequest("0", "once.png"));
 /// Console.WriteLine($"Saved {result.Width}x{result.Height} from {result.Camera.Name}");
+/// ]]></code>
+///     Save a frame with the options of the Imaging namespace (a small overview with the grid) in one call:
+///     <code language="csharp"><![CDATA[
+/// using DemaConsulting.AgentVision.Core.Capture;
+/// using DemaConsulting.AgentVision.Core.Imaging;
+///
+/// using var session = new CameraOpener().Open("0");
+/// var options = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true };
+/// var saved = session.Snapshot().Save("overview.png", options);
+/// Console.WriteLine(CameraImage.IsDark(saved.MeanBrightness) ? "Very dark picture." : $"Saved {saved.Width}x{saved.Height}.");
 /// ]]></code>
 /// </example>
 internal static class NamespaceDoc

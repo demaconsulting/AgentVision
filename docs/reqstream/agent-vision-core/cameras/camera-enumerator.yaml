@@ -52,6 +52,21 @@ sections:
                   - CameraFormat_InvalidValues_Throw
                   - CameraInfo_InvalidValues_Throw
 
+              - id: AgentVisionCore-CameraInfo-ReadableText
+                title: >-
+                  The camera and format descriptions shall describe themselves in one readable line: a format by its
+                  size, pixel format, and frame rate (the rate left out when the camera reports none), and a camera by
+                  its name, the backends that report it with the preferred backend first, and the number of formats of
+                  its preferred entry, in a way that does not depend on the culture of the thread.
+                justification: |
+                  Listings, messages, and examples show cameras and formats everywhere. One description in the value
+                  itself keeps every front-end and every example short and identical, and a text that varied with the
+                  culture (a decimal comma in a frame rate) would break the programs and agents that read it.
+                tests:
+                  - CameraFormat_ToString_ShowsSizePixelFormatAndRate
+                  - CameraFormat_ToString_UnknownRate_OmitsTheRate
+                  - CameraInfo_ToString_ShowsNameBackendsAndFormatCount
+
               - id: AgentVisionCore-CameraEnumerator-Order
                 title: >-
                   The CameraEnumerator shall order the cameras by name, ignoring letter case, and then by the key of

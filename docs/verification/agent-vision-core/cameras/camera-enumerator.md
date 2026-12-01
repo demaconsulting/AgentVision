@@ -18,6 +18,8 @@ N/A - standard test environment.
 - Cameras and formats are in the documented order, and a duplicate format is reported once.
 - The backend entries of one device are one camera with alternatives, and the raw listing shows every entry.
 - A camera is found by index, name, or backend identifier exactly as the list shows it.
+- A camera and a format describe themselves in one line that shows the backends, the sizes, and the rate, without
+  dependence on the culture.
 - The result does not change when the source's own list changes afterward.
 - An empty source gives an empty list.
 - A null source, a source that returns no list, and a failing source are handled as documented.
@@ -94,3 +96,14 @@ by `CameraEnumerator_Enumerate_FormatListOfSourceChangedLater_ResultKeepsItsForm
 missing pixel format name, a frame rate that is negative, infinite, or not a number, an empty identifier or backend, and
 a missing name, description, or format list are refused by the constructors and by `with` expressions; a rate of zero
 and empty names and descriptions are valid. Each scenario is tested by the test of the same name.
+
+**CameraFormat_ToString_ShowsSizePixelFormatAndRate**: A 30 fps format and a 29.97 fps format are described while the
+current culture is German; the texts are `1920x1080 JPEG 30 fps` and `1280x720 YUYV 29.97 fps`, with a point and not a
+comma. This scenario is tested by `CameraFormat_ToString_ShowsSizePixelFormatAndRate`.
+
+**CameraFormat_ToString_UnknownRate_OmitsTheRate**: A format whose rate is zero reads `640x480 NV12`. This scenario is
+tested by `CameraFormat_ToString_UnknownRate_OmitsTheRate`.
+
+**CameraInfo_ToString_ShowsNameBackendsAndFormatCount**: A camera with a DirectShow alternative and 17 formats reads
+`Desk Webcam (MediaFoundation + DirectShow, 17 formats)`, a camera with one format reads `1 format`, and one with no
+formats reads `0 formats`. This scenario is tested by `CameraInfo_ToString_ShowsNameBackendsAndFormatCount`.

@@ -71,8 +71,10 @@ sections:
           really offers.
         children:
           - AgentVisionCore-Cameras-Enumeration
+          - AgentVisionCore-Cameras-ReadableText
         tests:
           - AgentVisionCore_Cameras_CustomSource_Enumerated_ReportsCameras
+          - AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats
 
       - id: AgentVisionCore-System-NoCameras
         title: The library shall report an empty list, and not an error, when no camera is available.
@@ -301,9 +303,11 @@ sections:
         children:
           - AgentVisionCore-Imaging-Save
           - AgentVisionCore-Imaging-SaveUnsupported
+          - AgentVisionCore-Capture-FrameSave
         tests:
           - AgentVisionCore_Imaging_CapturedFrame_CropAndSave_WritesPngAndJpeg
           - AgentVisionCore_Imaging_CapturedFrame_FractionRegionAndBmp_WritesPictureAndRefusesOtherExtension
+          - AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions
 
       - id: AgentVisionCore-System-Snapshot
         title: >-

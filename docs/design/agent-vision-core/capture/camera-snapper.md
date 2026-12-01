@@ -38,19 +38,20 @@ request and result values, `SnapRequest` and `SnapResult`.
      on every path), and take a snapshot; the first snapshot waits for the warm-up. A camera that several backends
      report is opened through its preferred backend and, when that backend fails to open or delivers no frame, through
      the next one; the result reports the backend that was used.
-  4. Decode the frame, apply the output options against the real decoded size (a camera can deliver a size other than
-     the one it announced), and save the result by the extension of the output path.
+  4. Save the frame with `CameraFrame.Save`: it decodes the frame, applies the output options against the real decoded
+     size (a camera can deliver a size other than the one it announced), and saves the result by the extension of the
+     output path.
   5. Return the result, with the size of the frame, the region in full-frame pixels, the mean brightness of the
      saved picture (the front-end decides whether a very dark picture deserves a warning; the picture is saved in any
      case), and the camera entry that actually streamed (`session.Camera`, not the entry that was selected).
 
-**ValidateRequest**, **CheckCropFitsFormat**, and **SaveFrame** (internal static): the steps that do not belong to the
-cold path alone. `ValidateRequest` is step 1 (the null checks, the options, the output path, and the output options),
-`CheckCropFitsFormat` is the pixel-crop check of step 2 against a given camera and format, and `SaveFrame` is step 4
-(decode, `ImageOutputOptions.Apply` against the real size, save, and report the size of the saved picture, the size of
-the frame, the region, and the mean brightness of the picture, which `Apply` measured). `Snap` itself calls them, and
-the `DaemonRequestHandler` of the Daemon subsystem calls the same members for a camera that is already open, so a
-picture taken through the daemon passes the same checks and produces the same file as a one-shot snapshot, by
+**ValidateRequest** and **CheckCropFitsFormat** (internal static): the steps that do not belong to the cold path alone.
+`ValidateRequest` is step 1 (the null checks, the options, the output path, and the output options) and
+`CheckCropFitsFormat` is the pixel-crop check of step 2 against a given camera and format. Step 4 is the public
+`CameraFrame.Save` (see the CameraSession design), which reports the size of the saved picture, the size of the frame,
+the region, and the mean brightness of the picture, which `Apply` measured, as a `SavedImageInfo`. `Snap` itself calls
+these members, and the `DaemonRequestHandler` of the Daemon subsystem calls the same ones for a camera that is already
+open, so a picture taken through the daemon passes the same checks and produces the same file as a one-shot snapshot, by
 construction.
 
 #### Error Handling
@@ -68,7 +69,8 @@ closed in every case.
 - **CameraSelector**, **CameraOpener**, **CameraSession**, **CameraOpenOptions**, and the exceptions of this subsystem.
 - **CameraEnumerator** and **ICameraSource** of the Cameras subsystem, and **FlashCapCameraSource** (only in the
   default constructor).
-- **CameraImage**, **CropRectangle**, **ImageOutputOptions**, and **RenderedImage** of the Imaging subsystem.
+- **CameraImage**, **CropRectangle**, **ImageOutputOptions**, **RenderedImage**, and **SavedImageInfo** of the Imaging
+  subsystem, and **CameraFrame** (`Save`) of this subsystem.
 
 #### Callers
 

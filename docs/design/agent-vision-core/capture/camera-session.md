@@ -32,7 +32,8 @@ derived exceptions.
 handler of this process received the frame; fixed), `Age` (monotonic time since that moment, computed on every read from
 the clock of the session, so it grows while the caller holds the frame), `EncodedData` (the bytes of a complete image
 file, JPEG or PNG as the camera delivers it and every other pixel format converted to a 24-bit BMP, shared and
-read-only), and `ToImage()`, which decodes on demand through the Imaging subsystem.
+read-only), `ToImage()`, which decodes on demand through the Imaging subsystem, and `Save(path, options)`, which turns
+the frame into a picture file in one call (see below).
 
 **Frame age semantics.** Both `CapturedAt` and the arrival timestamp behind `Age` are taken in `OnFrameArrived`, that
 is, when the callback of the capture library runs, with the clock that the session was given. They exclude the latency
@@ -93,6 +94,30 @@ so a host that keeps cameras open for hours can show that a camera is alive with
 
 **OnFaulted** (internal): records the first failure and signals the event.
 
+**CameraFrame.Save** (`Save(string path, ImageOutputOptions? options = null)`, returns `SavedImageInfo`): the one-call
+way from a frame to a picture file, and the only place in the library that decodes a frame, applies the output options,
+and saves the result. The one-shot snapshot (`CameraSnapper`) and the daemon call it, so a picture is identical whoever
+takes it.
+
+- *Algorithm*: (1) reject a null path (`ArgumentNullException`), an empty or white-space path and an extension that is
+  not `.png`, `.jpg`, `.jpeg`, or `.bmp` in any letter case (`ArgumentException` that lists the supported extensions),
+  and invalid output options (`options` defaults to `ImageOutputOptions.None`; `Validate`), all before any pixel is
+  decoded, so a mistake fails at once and is never reported as a damaged frame; (2) decode with `ToImage`; (3) apply the
+  options with `ImageOutputOptions.Apply` (region, scale, grid, in that order, against the real decoded size); (4) save
+  the rendered image with `CameraImage.Save`, which chooses the format by the extension and closes its file stream on
+  every path; (5) return a `SavedImageInfo` with the path as given, the saved size, the mean brightness (measured before
+  the grid), the region of the full frame that the picture shows, and the full-frame size.
+- *Disposal*: the decoded image and the rendered image are `using` variables, so both are released when the method
+  returns and when it throws; the file stream is closed by `CameraImage.Save` on every path, so no file stays open after
+  a failure, and a failure before the file is written (invalid options, a region outside the frame, a damaged frame)
+  creates no file.
+- *Errors*: besides the argument errors, `ArgumentOutOfRangeException` when the region does not fit the decoded frame,
+  `InvalidDataException` for a damaged frame, and `IOException` or `UnauthorizedAccessException` when the file cannot be
+  written.
+- *Data*: `SavedImageInfo` (public immutable record of the Imaging namespace: `Path`, `Width`, `Height`,
+  `MeanBrightness`, nullable `Region`, `SourceWidth`, `SourceHeight`) has nullable region and source size because a
+  later composite picture is not made from one region of one frame; `Save` always sets them.
+
 #### Error Handling
 
 See *Snapshot*. `Dispose` throws nothing of its own; the device handle's `Dispose` is required not to throw.
@@ -100,10 +125,12 @@ See *Snapshot*. `Dispose` throws nothing of its own; the device handle's `Dispos
 
 #### Dependencies
 
-- **EncodedFrame** and **CameraInfo** and **CameraFormat** of the Cameras subsystem, and **CameraImage** of the Imaging
-  subsystem (through `CameraFrame.ToImage`).
+- **EncodedFrame** and **CameraInfo** and **CameraFormat** of the Cameras subsystem, and **CameraImage**,
+  **ImageOutputOptions**, **RenderedImage**, and **SavedImageInfo** of the Imaging subsystem (through
+  `CameraFrame.ToImage` and `CameraFrame.Save`).
 
 #### Callers
 
-`CameraOpener` (creation and callbacks), `CameraSnapper`, the `CameraRegistry` of the Daemon subsystem (which reads the
-statistics), and every application that holds a session.
+`CameraOpener` (creation and callbacks), `CameraSnapper` and the `DaemonRequestHandler` (both through
+`CameraFrame.Save`), the `CameraRegistry` of the Daemon subsystem (which reads the statistics), and every application
+that holds a session.

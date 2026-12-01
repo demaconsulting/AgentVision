@@ -475,12 +475,35 @@ public class CaptureSubsystemTests
         // Act: validate, check the crop against the format, and save the frame with the shared steps
         CameraSnapper.ValidateRequest(request);
         CameraSnapper.CheckCropFitsFormat(request, session.Camera, session.Format);
-        var saved = CameraSnapper.SaveFrame(session.Snapshot(), request.Output, sharedPath);
+        var saved = session.Snapshot().Save(sharedPath, request.Output);
 
         // Assert: the size, the region, and the bytes are the ones of the one-shot snapshot
         Assert.Equal((20, 10), (saved.Width, saved.Height));
         Assert.Equal(crop, saved.Region);
         Assert.Equal(File.ReadAllBytes(oneShotPath), File.ReadAllBytes(sharedPath));
+    }
+
+    /// <summary>
+    ///     Test that a frame of a hot camera saved with the options of a scenario is byte-identical to the picture of
+    ///     the one-shot snapshot of the same camera with the same options.
+    /// </summary>
+    [Fact]
+    public void CaptureSubsystem_FrameSave_HotFrameWithOptions_MatchesOneShotSnapshot()
+    {
+        // Arrange: a folder, the glance-then-focus scenario, and a one-shot picture of a gradient camera
+        using var folder = new TempDirectory();
+        var options = TestOutputs.Create("cell-grid-max-size");
+        var oneShot = new CameraSnapper(TestCameras.GradientStreamingSource()).Snap(
+            new SnapRequest("0", folder.File("one-shot.png")) { Output = options, Options = TestCameras.QuickOptions() });
+        using var session = new CameraOpener(TestCameras.GradientStreamingSource()).Open("0", TestCameras.QuickOptions());
+
+        // Act: save a frame of the hot camera with the same options
+        var saved = session.Snapshot().Save(folder.File("hot.png"), options);
+
+        // Assert: the result describes the same picture, and the files are the same bytes
+        Assert.Equal((oneShot.Width, oneShot.Height, oneShot.Region), (saved.Width, saved.Height, saved.Region));
+        Assert.Equal(oneShot.MeanBrightness, saved.MeanBrightness);
+        Assert.Equal(File.ReadAllBytes(folder.File("one-shot.png")), File.ReadAllBytes(folder.File("hot.png")));
     }
 
     /// <summary>

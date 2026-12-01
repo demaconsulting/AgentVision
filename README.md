@@ -288,18 +288,22 @@ The same list is available to any .NET application through the library:
 ```csharp
 using DemaConsulting.AgentVision.Core.Cameras;
 
-var cameras = new CameraEnumerator().Enumerate();
-foreach (var camera in cameras)
+var enumerator = new CameraEnumerator();
+foreach (var camera in enumerator.Enumerate())
 {
-    Console.WriteLine($"{camera.Id}: {camera.Name} ({camera.Formats.Count} formats)");
+    // ToString shows the name, the backends that report the camera, and the number of formats
+    Console.WriteLine(camera);
 }
+
+// Find resolves an index, a name, or the Id of one backend entry
+var first = enumerator.Find("0");
 ```
 
 An application or a test can supply its own `ICameraSource` to `new CameraEnumerator(source)` instead, so that
 enumeration runs without camera hardware. Each `CameraInfo` is one physical camera: its `Id` and `Backend` are those of
 the preferred backend, and `Alternatives` holds the other backends that report the same camera. `EnumerateBackends()`
-lists every raw backend entry, and `Find("0")`, `Find("Integrated Webcam")`, or `Find(backendId)` resolves an index, a
-name, or the `Id` of one backend entry to a camera.
+lists every raw backend entry. A `CameraFormat` reads as `1920x1080 JPEG 30 fps`, and a camera as
+`Integrated Webcam (MediaFoundation + DirectShow, 17 formats)`.
 
 ## Running the Daemon
 
@@ -416,18 +420,22 @@ var opener = new CameraOpener();
 using var session = opener.Open("0", new CameraOpenOptions { Width = 1280, Height = 720 });
 
 // The first snapshot waits for the warm-up (1 s by default); later ones return at once
-using var image = session.Snapshot().ToImage();
+var frame = session.Snapshot();
 
-// Keep a region and save it; the extension (.png, .jpg, .jpeg, .bmp) chooses the format
-using var detail = image.Crop(new CropRectangle(100, 50, 320, 240));
-detail.Save("detail.png");
+// Save decodes the frame and writes it; the extension (.png, .jpg, .jpeg, .bmp) chooses the format
+frame.Save("frame.png");
+
+// Options keep a region, scale it down, and draw the labeled grid, and the result describes the picture
+var saved = frame.Save("detail.png", new ImageOutputOptions { Region = ImageRegion.FromPixels(new CropRectangle(100, 50, 320, 240)) });
+Console.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}");
 ```
 
 A frame is the bytes of a JPEG, PNG, or BMP file (a JPEG or PNG as the camera delivers it, every other pixel format
 converted to a BMP), so `CameraFrame.EncodedData` can be forwarded as it is. `CameraFrame.Age` is the time since the
 library received the frame, and it keeps growing while your code works on the frame: read it right after
-`Snapshot()` to judge freshness. Decoding with `ToImage()` takes roughly 0.1 to 0.4 seconds
-for a 1080p JPEG and up to about a second for 4K, depending on the machine and its load.
+`Snapshot()` to judge freshness. `Save` and `ToImage()` decode the frame, which takes roughly 0.1 to 0.4 seconds
+for a 1080p JPEG and up to about a second for 4K, depending on the machine and its load; call `ToImage()` once and use
+`ImageOutputOptions.Apply` when several pictures are made from one frame.
 
 For one picture with one call, `new CameraSnapper().Snap(new SnapRequest("0", "picture.jpg"))` opens the camera, saves a
 frame, and closes the camera again, also when something fails. The `Output` property of the request chooses what happens

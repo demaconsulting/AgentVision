@@ -194,16 +194,16 @@ public sealed class CameraSnapper
         var frame = session.Snapshot();
 
         // Step 4: decode, apply the output options against the real size (the camera may deliver another size than it
-        // announced), save
-        var saved = SaveFrame(frame, request.Output, request.OutputPath);
+        // announced), save; a saved frame always reports its region and its source size
+        var saved = frame.Save(request.OutputPath, request.Output);
 
         return new SnapResult(
             request.OutputPath,
             saved.Width,
             saved.Height,
-            saved.SourceWidth,
-            saved.SourceHeight,
-            saved.Region,
+            saved.SourceWidth!.Value,
+            saved.SourceHeight!.Value,
+            saved.Region!.Value,
             saved.MeanBrightness,
             session.Camera,
             session.Format);
@@ -250,7 +250,7 @@ public sealed class CameraSnapper
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the crop reaches past the picture.</exception>
     /// <remarks>
     ///     Shared with the background daemon, which checks against the format of the camera that is already open.
-    ///     The check is against the announced size; <see cref="SaveFrame"/> checks again against the real one.
+    ///     The check is against the announced size; <see cref="CameraFrame.Save"/> checks again against the real one.
     ///     Fractions and cells are relative to the frame and cannot reach past it, so only a pixel rectangle is
     ///     checked.
     /// </remarks>
@@ -265,38 +265,6 @@ public sealed class CameraSnapper
                 $"The crop area {area} (x,y,width,height) does not fit inside the {format.Width}x{format.Height} " +
                 $"picture that camera '{camera.Name}' will deliver. Choose a smaller area or another size.");
         }
-    }
-
-    /// <summary>
-    ///     Decodes a frame, applies the output options, and saves the result as the file that the extension names.
-    /// </summary>
-    /// <param name="frame">The frame to save.</param>
-    /// <param name="output">What to do with the frame: select the region, scale it, draw the grid.</param>
-    /// <param name="outputPath">The file to write; an existing file is overwritten.</param>
-    /// <returns>
-    ///     The size of the saved picture, the size of the full frame, the region of the frame that the picture shows
-    ///     in full-frame pixels, and the mean brightness of the saved picture before the grid (0 to 1).
-    /// </returns>
-    /// <exception cref="InvalidDataException">Thrown when the frame is damaged and cannot be decoded.</exception>
-    /// <exception cref="ArgumentException">Thrown when the output options are invalid.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the region does not fit the decoded frame.</exception>
-    /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
-    /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
-    /// <remarks>
-    ///     The options are applied to the real decoded size, because a camera can deliver another size than it
-    ///     announced. This is the one place that decodes, applies the options, and saves; it is shared with the
-    ///     background daemon, so that a picture is identical whether it comes from a camera that was just opened or
-    ///     from one that has been hot for hours.
-    /// </remarks>
-    internal static (int Width, int Height, int SourceWidth, int SourceHeight, CropRectangle Region, double MeanBrightness) SaveFrame(
-        CameraFrame frame,
-        ImageOutputOptions output,
-        string outputPath)
-    {
-        using var image = frame.ToImage();
-        using var rendered = output.Apply(image);
-        rendered.Image.Save(outputPath);
-        return (rendered.Image.Width, rendered.Image.Height, rendered.SourceWidth, rendered.SourceHeight, rendered.Region, rendered.MeanBrightness);
     }
 
     /// <summary>

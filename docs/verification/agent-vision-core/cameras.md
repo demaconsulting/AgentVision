@@ -42,6 +42,11 @@ pass through the FlashCap source and the enumerator; one camera of the Media Fou
 entry as its alternative is listed, and the raw listing shows all three entries. This scenario is tested by
 `CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera`.
 
+**CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats**: The FlashCap descriptors of
+one webcam for DirectShow and Media Foundation pass through the FlashCap source and the enumerator; the camera reads
+`Integrated Webcam (MediaFoundation + DirectShow, 1 format)` and its format reads `1280x720 JPEG 30 fps`. This scenario
+is tested by `CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats`.
+
 **CamerasSubsystem_Enumeration_FlashCapReportsNone_ReturnsEmptyList**: The FlashCap source finds no descriptor; the
 enumerator returns an empty list. This scenario is tested by
 `CamerasSubsystem_Enumeration_FlashCapReportsNone_ReturnsEmptyList`.

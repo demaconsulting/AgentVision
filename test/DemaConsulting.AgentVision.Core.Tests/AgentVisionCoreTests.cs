@@ -263,6 +263,30 @@ public class AgentVisionCoreTests
     }
 
     /// <summary>
+    ///     Test that a camera that several backends report reads as one line with its name, its backends, and its
+    ///     formats, and that each format reads as one line.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Cameras_FakeBackendEntries_ReadableText_DescribesCameraAndFormats()
+    {
+        // Arrange: a source that reports one webcam through DirectShow and Media Foundation, with the formats of
+        // the backend that is preferred
+        CameraFormat[] formats = [new(1920, 1080, "JPEG", 30), new(640, 480, "YUYV", 15)];
+        var source = new FakeCameraSource(
+        [
+            new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [formats[0]]),
+            new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        ]);
+
+        // Act: list the cameras and describe the camera and its formats
+        var camera = Assert.Single(new CameraEnumerator(source).Enumerate());
+
+        // Assert: the preferred backend leads, the other follows, and the count is the one of the preferred entry
+        Assert.Equal("Desk Webcam (MediaFoundation + DirectShow, 2 formats)", camera.ToString());
+        Assert.Equal(["1920x1080 JPEG 30 fps", "640x480 YUYV 15 fps"], camera.Formats.Select(format => format.ToString()));
+    }
+
+    /// <summary>
     ///     Test that the default enumerator, which asks the real FlashCap of this machine, completes with
     ///     or without a camera.
     /// </summary>
@@ -612,6 +636,40 @@ public class AgentVisionCoreTests
         Assert.Equal((32, 24), (reloaded.Width, reloaded.Height));
         Assert.Contains(".tiff", refused.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(folder.File("part.tiff")));
+    }
+
+    /// <summary>
+    ///     Test that a captured frame is saved in one call, in the format that the extension names, with the options of
+    ///     the glance-then-focus flow, and that the call reports what it wrote.
+    /// </summary>
+    [Fact]
+    public void AgentVisionCore_Imaging_CapturedFrame_FrameSave_WritesPictureByExtensionWithOptions()
+    {
+        // Arrange: a captured 640x480 frame, a folder, and the options of a small overview with the grid
+        using var folder = new TempDirectory();
+        var source = TestCameras.Source();
+        using var session = new CameraOpener(source).Open("0", TestCameras.QuickOptions());
+        source.LastDevice.Emit(SyntheticFrames.SolidFrame(640, 480, 128, 1));
+        var frame = session.Snapshot();
+        var overview = new ImageOutputOptions { Scale = ImageScale.FromMaxSize(160), ShowGrid = true };
+
+        // Act: save the whole frame as a PNG and a BMP, and the overview as a JPEG; then try another extension
+        var whole = frame.Save(folder.File("whole.png"));
+        frame.Save(folder.File("whole.bmp"));
+        var small = frame.Save(folder.File("overview.jpg"), overview);
+        var refused = Assert.Throws<ArgumentException>(() => frame.Save(folder.File("whole.tiff")));
+
+        // Assert: the sizes are reported and read back from the files, the overview is smaller, and nothing was
+        // written for the other extension
+        Assert.Equal((640, 480), (whole.Width, whole.Height));
+        Assert.Equal((160, 120), (small.Width, small.Height));
+        Assert.Equal(new CropRectangle(0, 0, 640, 480), small.Region);
+        using var reloaded = CameraImage.Decode(File.ReadAllBytes(folder.File("overview.jpg")));
+        Assert.Equal((160, 120), (reloaded.Width, reloaded.Height));
+        using var bitmap = CameraImage.Decode(File.ReadAllBytes(folder.File("whole.bmp")));
+        Assert.Equal((640, 480), (bitmap.Width, bitmap.Height));
+        Assert.Contains(".tiff", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(folder.File("whole.tiff")));
     }
 
     /// <summary>

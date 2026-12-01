@@ -422,6 +422,7 @@ reviews:
       - "src/DemaConsulting.AgentVision.Core/Imaging/ImageScale.cs"
       - "src/DemaConsulting.AgentVision.Core/Imaging/ImageOutputOptions.cs"
       - "src/DemaConsulting.AgentVision.Core/Imaging/RenderedImage.cs"
+      - "src/DemaConsulting.AgentVision.Core/Imaging/SavedImageInfo.cs"
       - "test/DemaConsulting.AgentVision.Core.Tests/Imaging/ImageOutputTests.cs"
 
   - id: AgentVisionCore-Imaging-GridOverlay

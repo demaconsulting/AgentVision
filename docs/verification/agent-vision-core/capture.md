@@ -142,6 +142,11 @@ pixel-crop check, and save steps applied to an open session of the same picture 
 with the same region, and with the same bytes. This scenario is tested by
 `CaptureSubsystem_SharedSteps_ValidateAndSave_MatchOneShotSnapshot`.
 
+**CaptureSubsystem_FrameSave_HotFrameWithOptions_MatchesOneShotSnapshot**: A 320x240 gradient camera is snapped with the
+options of cells C3:D4, a maximum size of 60, and the grid; a frame of an open session of the same picture is saved with
+`CameraFrame.Save` and the same options. The results report the same size, region, and brightness, and the two files
+have the same bytes. This scenario is tested by `CaptureSubsystem_FrameSave_HotFrameWithOptions_MatchesOneShotSnapshot`.
+
 #### Manual Hardware Checklist
 
 On a machine with cameras, before a release that changes capture, a person runs `pwsh ./build.ps1 -All -Hardware` and

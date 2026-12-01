@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Tests.TestSupport;
@@ -481,5 +482,69 @@ public class CameraEnumeratorTests
         Assert.Throws<CameraNotFoundException>(() => enumerator.Find("VideoForWindows:0"));
         Assert.Throws<ArgumentOutOfRangeException>(() => enumerator.Find(-1));
         Assert.Throws<ArgumentException>(() => enumerator.Find(" "));
+    }
+
+    /// <summary>
+    ///     Test that the readable text of a format shows the size, the pixel format, and the rate.
+    /// </summary>
+    [Fact]
+    public void CameraFormat_ToString_ShowsSizePixelFormatAndRate()
+    {
+        // Arrange: a whole-number rate and a fractional one, with a culture that writes a comma as the decimal mark
+        var whole = new CameraFormat(1920, 1080, "JPEG", 30);
+        var fractional = new CameraFormat(1280, 720, "YUYV", 29.97);
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+        try
+        {
+            // Act: describe both
+            var wholeText = whole.ToString();
+            var fractionalText = fractional.ToString();
+
+            // Assert: the text is the same in every culture, with at most three decimals
+            Assert.Equal("1920x1080 JPEG 30 fps", wholeText);
+            Assert.Equal("1280x720 YUYV 29.97 fps", fractionalText);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    ///     Test that a format with no reported rate is described without a rate.
+    /// </summary>
+    [Fact]
+    public void CameraFormat_ToString_UnknownRate_OmitsTheRate()
+    {
+        // Arrange: a format whose camera reports no frame rate
+        var format = new CameraFormat(640, 480, "NV12", 0);
+
+        // Act / Assert: no rate is written
+        Assert.Equal("640x480 NV12", format.ToString());
+    }
+
+    /// <summary>
+    ///     Test that a camera is described by its name, its backends, and the number of its formats, and that a camera
+    ///     with one format and no alternative reads in the singular.
+    /// </summary>
+    [Fact]
+    public void CameraInfo_ToString_ShowsNameBackendsAndFormatCount()
+    {
+        // Arrange: a camera that two backends report (as the list gives it), and one with a single format
+        var directShow = new CameraInfo("DirectShow:desk", "Desk Webcam", "Desk Webcam", "DirectShow", [new CameraFormat(640, 480, "JPEG", 30)]);
+        var formats = Enumerable.Range(1, 17).Select(size => new CameraFormat(size * 64, size * 48, "JPEG", 30)).ToArray();
+        var grouped = new CameraInfo("MediaFoundation:desk", "Desk Webcam", "Desk Webcam", "MediaFoundation", formats)
+        {
+            Alternatives = [directShow]
+        };
+        var single = Camera("V4L2", "V4L2:/dev/video0", new CameraFormat(640, 480, "YUYV", 30));
+
+        // Act / Assert: the preferred backend comes first, the others follow, and the count is the one of the entry
+        Assert.Equal("Desk Webcam (MediaFoundation + DirectShow, 17 formats)", grouped.ToString());
+        Assert.Equal("Desk Webcam (DirectShow, 1 format)", directShow.ToString());
+        Assert.Equal("Name of V4L2:/dev/video0 (V4L2, 1 format)", single.ToString());
+        Assert.Equal("Name of V4L2:/dev/video1 (V4L2, 0 formats)", Camera("V4L2", "V4L2:/dev/video1").ToString());
     }
 }

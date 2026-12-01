@@ -57,6 +57,19 @@ sections:
             tests:
               - CamerasSubsystem_Grouping_FlashCapDescriptorsOfOneDevice_ReportOnePreferredCamera
 
+          - id: AgentVisionCore-Cameras-ReadableText
+            title: >-
+              The Cameras subsystem shall describe a camera that its source reports, and each of its formats, in one
+              readable line that shows the backends and the sizes.
+            justification: |
+              The camera that the application reads is built from what the source reports and what the grouping merges.
+              Its description must show the result of both, the preferred backend and the alternatives, so that a
+              person or an agent sees which backends a camera has without reading the structure.
+            children:
+              - AgentVisionCore-CameraInfo-ReadableText
+            tests:
+              - CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats
+
           - id: AgentVisionCore-Cameras-NoCameras
             title: The Cameras subsystem shall return an empty list, and not an error, when no camera is found.
             justification: |

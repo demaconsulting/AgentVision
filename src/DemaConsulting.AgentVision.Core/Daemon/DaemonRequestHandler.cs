@@ -262,8 +262,8 @@ internal sealed class DaemonRequestHandler
         // Step 3: the frame, with one fresh start for a camera that was lost while it was hot
         var frame = TakeFrame(selector, options, ref opened);
 
-        // Step 4: decode, apply the output options, and save, with the very steps of the one-shot snapshot
-        var saved = CameraSnapper.SaveFrame(frame, snapRequest.Output, output);
+        // Step 4: decode, apply the output options, and save, with the very method of the one-shot snapshot (<see cref="CameraFrame.Save"/>)
+        var saved = frame.Save(output, snapRequest.Output);
         return new DaemonResponse
         {
             Ok = true,
@@ -271,9 +271,9 @@ internal sealed class DaemonRequestHandler
                 output,
                 saved.Width,
                 saved.Height,
-                saved.SourceWidth,
-                saved.SourceHeight,
-                saved.Region,
+                saved.SourceWidth!.Value,
+                saved.SourceHeight!.Value,
+                saved.Region!.Value,
                 saved.MeanBrightness,
                 Summarize(opened.Session.Camera, opened.Session.Format, opened.Index),
                 !opened.AlreadyOpen,

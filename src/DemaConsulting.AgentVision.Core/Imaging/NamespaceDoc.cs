@@ -38,7 +38,9 @@ namespace DemaConsulting.AgentVision.Core.Imaging;
 ///         <see cref="ImageScale"/> shrinks it (a longest side or a factor; a picture is never enlarged), and
 ///         <see cref="ImageGrid"/> draws the labeled grid. The steps always run in the order region, scale, grid, and
 ///         <see cref="ImageOutputOptions.Apply"/> returns the result as a <see cref="RenderedImage"/>, which also
-///         reports the size of the full frame and the region of it that the picture shows.
+///         reports the size of the full frame and the region of it that the picture shows. When one picture of a frame
+///         is all that is needed, <c>CameraFrame.Save</c> does decode, options, and save in one call and returns a
+///         <see cref="SavedImageInfo"/>; the example below uses <c>Apply</c> because it makes two pictures of one decode.
 ///     </para>
 ///     <para>
 ///         <b>Sizes.</b> Without a scale, a picture keeps the full resolution of the pixels that it shows: the whole

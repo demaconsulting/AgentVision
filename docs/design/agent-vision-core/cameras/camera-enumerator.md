@@ -27,6 +27,12 @@ that applications can list, compare, and choose cameras without referencing the 
   returns it, or the `Id` for a value that was not built by the list, so a hand-built description is its own camera.
   Record equality compares `Formats` and `Alternatives` by reference. The invariants are enforced like those of the
   format.
+- **Readable text** (`ToString` of both records): a `CameraFormat` reads `1920x1080 JPEG 30 fps`, with the rate written
+  with up to three decimals (`29.97 fps`) and left out when it is zero (`1920x1080 JPEG`); a `CameraInfo` reads
+  `Integrated Webcam (MediaFoundation + DirectShow, 17 formats)`: the name, the backend of the entry followed by the
+  backends of its alternatives joined by `+`, and the number of formats of the entry (`1 format` in the singular). Both
+  are formatted with the invariant culture, so the text does not change with the culture of the thread. The tool and the
+  examples use these texts instead of building their own, so every front-end shows a camera in the same words.
 - **ICameraSource** (interface): two methods: `GetCameras`, which returns the cameras available now, and `Open`, which
   starts a camera streaming in a format and delivers its frames to a callback (see *FlashCapCameraSource*; the
   enumerator itself only uses `GetCameras`).

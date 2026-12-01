@@ -22,8 +22,8 @@ N/A - standard test environment. The tests create and delete temporary folders.
 - A request that can be seen to fail without the camera fails before the source is asked to open anything.
 - The camera is closed when the save fails, when no frame arrives, when the frame cannot be decoded, and when a crop
   does not fit the frame that was really delivered; fractions and cells are resolved against that real frame.
-- The shared steps validate, check the pixel crop, and apply the output options and save as the snapshot does, and
-  report the size of the saved picture, the frame, the region, and the brightness.
+- The shared steps validate and check the pixel crop as the snapshot does, and the snapshot saves with the frame-save
+  step, which reports the size of the saved picture, the frame, the region, and the brightness.
 - The result reports the mean brightness of the saved picture: a very dark frame is below 8% of full scale, a lit frame
   is not, a region has the brightness of the part it shows, and the dark picture is saved.
 
@@ -106,10 +106,10 @@ null request, without any camera. This scenario is tested by
 the edge of the 64x48 format fit; a crop one pixel too far is rejected with a message that names the size. This
 scenario is tested by `CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_AcceptedAndRejected`.
 
-**CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize**: A real frame is saved whole as a PNG and
-cropped as a JPEG; the reported sizes, frame sizes, and regions and the files agree, and a crop that does not fit the
-decoded frame is rejected. This scenario is tested by
-`CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize`.
+**Saving a frame**: The decode, apply-options, and save step is `CameraFrame.Save`; its scenarios are described in the
+verification of CameraSession, and the requirement `AgentVisionCore-CameraSnapper-SharedSteps` is linked to
+`CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid`. The scenarios of `Snap` below show that the snapshot saves
+what the frame saves, including the rejection of a crop that does not fit the decoded frame.
 
 **CameraSnapper_Snap_PixelCrop_TakesThePixelsOfItsPosition**: A 320x240 camera whose red grows from left to right and
 green from top to bottom (the colors never repeat) is cropped at (200,100); the four corners of the picture have the

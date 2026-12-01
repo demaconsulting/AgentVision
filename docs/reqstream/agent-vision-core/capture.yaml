@@ -216,11 +216,25 @@ sections:
             tests:
               - CaptureSubsystem_Statistics_StreamingCamera_FramesAndAgeAreReported
 
+          - id: AgentVisionCore-Capture-FrameSave
+            title: >-
+              The Capture subsystem shall let an application save a frame of an open camera as a picture file in one
+              call, with the same optional region, scale, and grid, and with exactly the picture that the one-shot
+              snapshot saves.
+            justification: |
+              An application that keeps a camera hot needs the same picture that a one-shot snapshot gives, without
+              repeating the decode, options, save, and cleanup steps. The frame owns the sequence and the snapshot uses
+              it, so both give the same bytes by construction.
+            children:
+              - AgentVisionCore-CameraFrame-Save
+              - AgentVisionCore-CameraFrame-SaveChecksFirst
+            tests:
+              - CaptureSubsystem_FrameSave_HotFrameWithOptions_MatchesOneShotSnapshot
+
           - id: AgentVisionCore-Capture-SharedSnapshotSteps
             title: >-
               The Capture subsystem shall let other parts of the library validate a snapshot request, check a pixel
-              crop against a format, and decode, apply the output options to, and save a frame with exactly the rules
-              of the one-shot snapshot.
+              crop against a format, and save a frame with exactly the rules of the one-shot snapshot.
             justification: |
               A picture taken from a camera that is already open (by the background daemon) must be identical to one
               taken by the one-shot snapshot, with the same checks and the same file. Sharing the steps, instead of

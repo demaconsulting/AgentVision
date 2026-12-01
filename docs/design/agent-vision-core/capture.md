@@ -46,6 +46,16 @@ Cameras subsystem, and it reaches pictures only through the Imaging subsystem.
   `ObjectDisposedException` as documented.
 - *Constraints*: The frame is immutable; it stays valid after the session is disposed.
 
+**CameraFrame.Save**: Saves a frame as a picture file in one call.
+
+- *Type*: In-process .NET instance method; part of the public API.
+- *Role*: Provider.
+- *Contract*: Takes a path and optional `ImageOutputOptions`; checks the path, the extension (`.png`, `.jpg`, `.jpeg`,
+  `.bmp`, in any letter case, which chooses the format), and the options before the frame is decoded; decodes, applies
+  the options, saves, and returns a `SavedImageInfo` (path, size, mean brightness, region of the frame, size of the
+  frame). The one-shot snapshot and the daemon save through this method.
+- *Constraints*: Overwrites an existing file; releases the decoded and rendered images and the file on every path.
+
 **CameraSnapper.Snap**: Takes one picture and saves it.
 
 - *Type*: In-process .NET instance method; part of the public API.

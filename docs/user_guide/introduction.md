@@ -587,7 +587,8 @@ the capture library appears in the public API:
 ```csharp
 using DemaConsulting.AgentVision.Core.Cameras;
 
-var cameras = new CameraEnumerator().Enumerate();
+var enumerator = new CameraEnumerator();
+var cameras = enumerator.Enumerate();
 if (cameras.Count == 0)
 {
     Console.WriteLine("No cameras found.");
@@ -595,10 +596,12 @@ if (cameras.Count == 0)
 
 foreach (var camera in cameras)
 {
-    Console.WriteLine($"{camera.Id}: {camera.Name}");
+    // ToString shows the name, the backends that report the camera, and the number of formats
+    Console.WriteLine(camera);
     foreach (var format in camera.Formats)
     {
-        Console.WriteLine($"  {format.Width}x{format.Height} {format.PixelFormat} {format.FramesPerSecond} fps");
+        // ToString shows the size, the pixel format, and the frame rate, for example 1920x1080 JPEG 30 fps
+        Console.WriteLine($"  {format}");
     }
 }
 ```
@@ -607,8 +610,10 @@ foreach (var camera in cameras)
 camera, ordered by name and then by a key of the device, and the formats are ordered largest and fastest first, so the
 same cameras give the same list every time. A camera that several backends report is one entry that carries the
 preferred backend (`Backend`, `Id`, and `Formats`) and the others in `Alternatives`; `EnumerateBackends()` lists every
-raw entry, and `Find` resolves an index, a name, or the `Id` of a backend entry to a camera. The list is a snapshot:
-call `Enumerate` again to see cameras that were attached or removed.
+raw entry, and `Find` resolves an index, a name, or the `Id` of a backend entry to a camera (`enumerator.Find("0")`).
+The text of a camera and of a format does not depend on the culture of the program, and a format whose camera reports no
+frame rate is written without one. The list is a snapshot: call `Enumerate` again to see cameras that were attached or
+removed.
 
 An application, or a test, can supply its own source of camera descriptions, so that code that depends on the list
 runs without camera hardware:
@@ -651,9 +656,9 @@ using var session = opener.Open("0");
 // The first snapshot waits for the warm-up (one second by default); later snapshots return at once
 CameraFrame frame = session.Snapshot();
 
-// The frame is the bytes of a JPEG, PNG, or BMP file: forward them as they are, or decode them into an image
-using var image = frame.ToImage();
-image.Save("desk.png");
+// The frame is the bytes of a JPEG, PNG, or BMP file: forward them as they are (frame.EncodedData), or save the picture
+// (the extension chooses the format; Save decodes the frame and writes the file)
+frame.Save("desk.png");
 ```
 
 `Open` accepts the index of the camera in the list that `CameraEnumerator.Enumerate` returns (the number that the
@@ -682,6 +687,26 @@ format is the nominal rate that the camera advertises, and a camera in dim light
 The capture settings of `CameraOpenOptions` (`Width`, `Height`, and `FramesPerSecond`) and the warm-up are read when the
 camera is opened. They cannot change on an open session: to capture in another format, dispose the session and open the
 camera again.
+
+### Saving a Frame in One Call
+
+`CameraFrame.Save(path, options)` is the shortest way from a frame to a picture file. It decodes the frame, applies the
+optional `ImageOutputOptions`, saves the result in the format that the extension names (`.png`, `.jpg`, `.jpeg`, or
+`.bmp`, in any letter case), releases everything it created, and returns a `SavedImageInfo`:
+
+```csharp
+var saved = frame.Save("overview.png", new ImageOutputOptions { Scale = ImageScale.FromMaxSize(640), ShowGrid = true });
+Console.WriteLine($"{saved.Width}x{saved.Height} of {saved.SourceWidth}x{saved.SourceHeight}, region {saved.Region}");
+if (CameraImage.IsDark(saved.MeanBrightness))
+{
+    Console.WriteLine("The picture is very dark.");
+}
+```
+
+A path or option mistake (an empty path, an unsupported extension, a grid with no columns) is refused before the frame
+is decoded, a region that does not fit the frame is refused with a message that names it, and an existing file is
+overwritten. `Save` decodes the frame each time: when several pictures are made from one frame, decode once with
+`ToImage()` and apply each set of options with `ImageOutputOptions.Apply`, as in the next section.
 
 ### Cropping, Scaling, and Saving
 

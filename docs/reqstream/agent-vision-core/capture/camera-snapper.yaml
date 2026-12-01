@@ -109,9 +109,9 @@ sections:
 
               - id: AgentVisionCore-CameraSnapper-SharedSteps
                 title: >-
-                  The CameraSnapper shall offer its request validation, its pixel crop check against a format, and its
-                  decode, apply-output-options, and save step to other units of the library, with the same rules and
-                  the same output as its own snapshot.
+                  The CameraSnapper shall offer its request validation and its pixel crop check against a format to
+                  other units of the library, and shall save its picture with the frame-save step of the CameraFrame, so
+                  that a picture has the same rules and the same output whoever takes it.
                 justification: |
                   The background daemon takes pictures from cameras that are already open and must produce exactly the
                   files that the one-shot snapshot produces. Reusing the very steps of the snapshot makes that identity
@@ -119,7 +119,7 @@ sections:
                 tests:
                   - CameraSnapper_ValidateRequest_GoodAndBadRequests_AcceptedAndRejected
                   - CameraSnapper_CheckCropFitsFormat_CropInsideAndOutside_AcceptedAndRejected
-                  - CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize
+                  - CameraFrame_Save_WithOptions_AppliesRegionScaleAndGrid
 
               - id: AgentVisionCore-CameraSnapper-BackendFallback
                 title: >-

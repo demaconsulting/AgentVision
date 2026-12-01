@@ -118,6 +118,40 @@ public class CamerasSubsystemTests
     }
 
     /// <summary>
+    ///     Test that the camera that the FlashCap translation reports for one device reads as one line with its
+    ///     backends, and that its formats read as one line each.
+    /// </summary>
+    [Fact]
+    public void CamerasSubsystem_ReadableText_FlashCapDescriptorsOfOneDevice_DescribeCameraAndFormats()
+    {
+        // Arrange: FlashCap descriptors of one webcam for DirectShow and Media Foundation; the first one offers a JPEG
+        // format at 30 frames per second
+        var characteristics = new VideoCharacteristics(PixelFormats.JPEG, 1280, 720, new Fraction(30, 1));
+        var source = new FlashCapCameraSource(() =>
+        [
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.DirectShow,
+                @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global",
+                "Integrated Webcam",
+                "Integrated Webcam",
+                characteristics),
+            new FakeCaptureDeviceDescriptor(
+                DeviceTypes.MediaFoundation,
+                @"\\?\usb#vid_0c45&pid_674f&mi_00#6&1559a4f4&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global",
+                "Integrated Webcam",
+                "Integrated Webcam",
+                characteristics)
+        ]);
+
+        // Act: enumerate the cameras and describe the camera and its format
+        var camera = Assert.Single(new CameraEnumerator(source).Enumerate());
+
+        // Assert: the preferred backend leads, and the format reads as size, pixel format, and rate
+        Assert.Equal("Integrated Webcam (MediaFoundation + DirectShow, 1 format)", camera.ToString());
+        Assert.Equal("1280x720 JPEG 30 fps", Assert.Single(camera.Formats).ToString());
+    }
+
+    /// <summary>
     ///     Test that FlashCap finding no device gives an empty list through the enumerator.
     /// </summary>
     [Fact]

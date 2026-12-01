@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
+
 namespace DemaConsulting.AgentVision.Core.Cameras;
 
 /// <summary>
@@ -164,6 +166,24 @@ public sealed record CameraInfo(
     ///     that has no group key, so that a hand-built description is its own camera.
     /// </summary>
     internal string GroupKeyOrId => GroupKey ?? Id;
+
+    /// <summary>
+    ///     Describes the camera in one line, for messages and listings.
+    /// </summary>
+    /// <returns>
+    ///     The name, the backends that report the camera (this entry's backend first, then the backends of
+    ///     <see cref="Alternatives"/>, joined by <c>+</c>), and the number of formats of this entry, for example
+    ///     <c>Integrated Webcam (MediaFoundation + DirectShow, 17 formats)</c>. A camera with one format reads
+    ///     <c>1 format</c>. The text does not depend on the culture of the thread.
+    /// </returns>
+    public override string ToString()
+    {
+        var backends = string.Join(" + ", new[] { Backend }.Concat(Alternatives.Select(alternative => alternative.Backend)));
+        var count = Formats.Count;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Name} ({backends}, {count} {(count == 1 ? "format" : "formats")})");
+    }
 
     /// <summary>
     ///     Checks that a text is not empty.

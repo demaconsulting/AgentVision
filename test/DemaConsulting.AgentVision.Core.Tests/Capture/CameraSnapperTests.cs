@@ -406,34 +406,6 @@ public class CameraSnapperTests
     }
 
     /// <summary>
-    ///     Test that the shared save step decodes, applies the output options, and saves a frame in the format of the
-    ///     extension.
-    /// </summary>
-    [Fact]
-    public void CameraSnapper_SaveFrame_FrameWithAndWithoutCrop_WritesFileAndReportsSize()
-    {
-        // Arrange: a real frame from a camera, and a folder
-        using var folder = new TempDirectory();
-        var source = TestCameras.StreamingSource();
-        using var session = TestCameras.Open(source);
-        var frame = session.Snapshot();
-
-        // Act: save the whole frame as PNG and a crop of it as JPEG
-        var whole = CameraSnapper.SaveFrame(frame, ImageOutputOptions.None, folder.File("whole.png"));
-        var cropped = CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(4, 4, 10, 6)), folder.File("part.jpg"));
-
-        // Assert: the sizes, the frame size, and the region are reported and the files have the sizes
-        Assert.Equal((64, 48, 64, 48, new CropRectangle(0, 0, 64, 48)), (whole.Width, whole.Height, whole.SourceWidth, whole.SourceHeight, whole.Region));
-        Assert.Equal((10, 6, 64, 48, new CropRectangle(4, 4, 10, 6)), (cropped.Width, cropped.Height, cropped.SourceWidth, cropped.SourceHeight, cropped.Region));
-        using var savedWhole = PngCodec.Load(folder.File("whole.png"));
-        using var savedPart = JpegCodec.Load(folder.File("part.jpg"));
-        Assert.Equal((64, 48), (savedWhole.Width, savedWhole.Height));
-        Assert.Equal((10, 6), (savedPart.Width, savedPart.Height));
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => CameraSnapper.SaveFrame(frame, TestCameras.CropOutput(new CropRectangle(60, 40, 10, 10)), folder.File("bad.png")));
-    }
-
-    /// <summary>
     ///     Test that every way to select a region and to scale gives the size, the frame size, and the region of the
     ///     frame that the result reports, and that the saved file has that size.
     /// </summary>
