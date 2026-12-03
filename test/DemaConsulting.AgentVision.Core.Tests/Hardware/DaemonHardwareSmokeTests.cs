@@ -43,6 +43,7 @@ namespace DemaConsulting.AgentVision.Core.Tests.Hardware;
 ///         <see cref="CameraHardwareSmokeTests"/>.
 ///     </para>
 /// </remarks>
+[Collection("Sequential")]
 public sealed class DaemonHardwareSmokeTests : IDisposable
 {
     /// <summary>

@@ -465,6 +465,7 @@ reviews:
       - docs/verification/agent-vision-core/daemon.md
     paths:
       - "test/DemaConsulting.AgentVision.Core.Tests/TestSupport/*.cs"
+      - "test/DemaConsulting.AgentVision.Core.Tests/AssemblyInfo.cs"
 
   # AgentVisionTool - Specials
   - id: AgentVisionTool-Architecture
