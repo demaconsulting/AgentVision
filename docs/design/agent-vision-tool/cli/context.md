@@ -109,8 +109,9 @@ to the whole command: they may stand anywhere and be given once. Per output, at 
 message names the output, as in `output 2 (b.png): --crop and --cell cannot be used together`). At most 16 outputs may
 be given, with different files, and with `--camera all` no output may have a region or a grid. The hidden `--daemon`
 argument stands alone: with a command or a command option it is rejected. Then it opens the log file by calling
-`OpenLogFile` if `--log` was present. Throws `ArgumentException` for unknown or malformed arguments; throws
-`InvalidOperationException` if the log file cannot be opened.
+`OpenLogFile` if `--log` was present, which first creates the folder of the log file with
+`PathHelpers.CreateParentDirectory` when it does not exist. Throws `ArgumentException` for unknown or malformed
+arguments; throws `InvalidOperationException` if the folder cannot be created or the log file cannot be opened.
 
 **WriteLine**: Writes a message to standard output and to the log file.
 
@@ -170,19 +171,23 @@ given: use either 'snap' or 'cameras'", the two named in a fixed order), for an 
 or 'close' command"), for a command without its options ("The 'snap' command requires --camera <index|id|name>", "...
 requires --output <file>", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires
 --camera <index|id|name> or --all", or "... takes either --camera <index|id|name> or --all, not both"), and for the
-hidden `--daemon` argument with a command or a command option. It throws `InvalidOperationException` ("Failed to open
-log file '{path}': {detail}") when the `--log` file cannot be opened. Both exceptions propagate to `Program.Main`.
+hidden `--daemon` argument with a command or a command option. Every `ArgumentException` is thrown without a parameter
+name, so the printed message does not end in `(Parameter 'args')`. It throws `InvalidOperationException`
+("Failed to open log file '{path}': {detail}") when the folder of the `--log` file cannot be created or the file cannot
+be opened. Both exceptions propagate to `Program.Main`.
 
 `WriteLine`, `WriteWarning`, and `WriteError` do not catch output failures: they write to the console unless `Silent`
 and to the log file when one is open, and an `IOException` of either channel (a closed pipe, a full disk)
-propagates to `Program.Main`, which writes it to stderr as an unexpected error and rethrows it. The same holds for
+propagates to `Program.Main`, which reports it as an expected error (`Error: ...` on stderr, exit code 1; see
+`Program.IsExpectedError`). The same holds for
 `Dispose`, which disposes the log writer, flushes it, and does not suppress an `IOException`.
 
 #### Dependencies
 
 - **.NET BCL** — `Console`, `StreamWriter`, and `Path` are used for the output channels.
 - **ImageOutputOptions**, **ImageRegion**, **ImageScale**, **ImageGrid**, and **CropRectangle** of the AgentVisionCore
-  library — the value types that hold the parsed region, scale, and grid options. No other tool units are used.
+  library — the value types that hold the parsed region, scale, and grid options.
+- **PathHelpers** — `CreateParentDirectory` creates the folder of the log file before it is opened.
 
 #### Callers
 

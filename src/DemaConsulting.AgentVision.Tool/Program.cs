@@ -68,10 +68,10 @@ internal static class Program
     ///         <see cref="Context.Create"/> would reject it. Its exit code is returned as is.
     ///     </para>
     ///     <para>
-    ///         <see cref="ArgumentException"/> and <see cref="InvalidOperationException"/> are treated as
-    ///         expected errors: their messages are written to stderr and exit code 1 is returned without
-    ///         a stack trace. Any other exception is written to stderr and then re-thrown so that the
-    ///         runtime can record it in event logs.
+    ///         Expected failures (see <see cref="IsExpectedError"/>) are reported as <c>Error: {message}</c> on
+    ///         stderr (or as one JSON object with <c>--json</c>), and exit code 1 is returned without a stack trace.
+    ///         Any other exception is written to stderr and then re-thrown so that the runtime can record it in event
+    ///         logs.
     ///     </para>
     /// </remarks>
     public static int Main(string[] args)
@@ -93,15 +93,10 @@ internal static class Program
             // Return the exit code from the context
             return context.ExitCode;
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (IsExpectedError(ex))
         {
-            // Print expected argument exceptions and return error code
-            return ReportParseFailure(args, ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            // Print expected operation exceptions and return error code
-            return ReportParseFailure(args, ex.Message);
+            // Print expected failures (bad arguments, file, data, camera, or daemon problems) and return error code
+            return ReportFailure(args, ex);
         }
         catch (Exception ex)
         {
@@ -112,17 +107,47 @@ internal static class Program
     }
 
     /// <summary>
-    ///     Reports a failure that happened before a context existed, such as invalid arguments.
+    ///     Determines whether an exception is an expected failure that is reported as a plain error.
+    /// </summary>
+    /// <param name="ex">The exception that reached <see cref="Main"/>. Must not be null.</param>
+    /// <returns>
+    ///     <see langword="true"/> for argument and operation errors, file-system errors
+    ///     (<see cref="IOException"/> and its subclasses, <see cref="UnauthorizedAccessException"/>), bad-data errors
+    ///     (<see cref="FormatException"/>, <see cref="InvalidDataException"/>), and the camera and daemon errors of the
+    ///     library (<see cref="CameraException"/>, <see cref="DaemonException"/>, which also covers a daemon reply
+    ///     that cannot be parsed); otherwise <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///     These failures come from what the user supplied (arguments, files, data) or from the camera and the
+    ///     daemon, so a one-line <c>Error:</c> message and exit code 1 serve the user better than a stack trace and a
+    ///     runtime crash code. The tool uses no network; a new parser or network exception is added here. Stateless
+    ///     and thread-safe.
+    /// </remarks>
+    internal static bool IsExpectedError(Exception ex) =>
+        ex is ArgumentException
+            or InvalidOperationException
+            or IOException
+            or UnauthorizedAccessException
+            or FormatException
+            or InvalidDataException
+            or CameraException
+            or DaemonException;
+
+    /// <summary>
+    ///     Reports an expected failure that reached <see cref="Main"/>, such as invalid arguments or a log file that
+    ///     cannot be opened.
     /// </summary>
     /// <param name="args">The command-line arguments, which say whether <c>--json</c> was asked for.</param>
-    /// <param name="message">The message of the failure.</param>
+    /// <param name="exception">The expected failure (see <see cref="IsExpectedError"/>).</param>
     /// <returns>Exit code 1.</returns>
     /// <remarks>
-    ///     With <c>--json</c> among the arguments the failure is one JSON object on stdout with the kind
-    ///     <c>invalidArguments</c> and the first command word that was given; otherwise it is <c>Error: ...</c> on stderr.
+    ///     With <c>--json</c> among the arguments the failure is one JSON object on stdout with the kind of the
+    ///     failure (<c>invalidArguments</c> for an argument or operation error, see <see cref="JsonOutput.ErrorKind"/>)
+    ///     and the first command word that was given; otherwise it is <c>Error: ...</c> on stderr.
     /// </remarks>
-    private static int ReportParseFailure(string[] args, string message)
+    private static int ReportFailure(string[] args, Exception exception)
     {
+        var message = exception.Message;
         if (args.Contains("--json", StringComparer.Ordinal))
         {
             var commands = new[] { "cameras", "snap", "start", "stop", "status", "open", "close" };
@@ -130,7 +155,7 @@ internal static class Program
             {
                 ["ok"] = false,
                 ["command"] = args.FirstOrDefault(arg => commands.Contains(arg, StringComparer.Ordinal)),
-                ["error"] = new System.Text.Json.Nodes.JsonObject { ["kind"] = "invalidArguments", ["message"] = message },
+                ["error"] = new System.Text.Json.Nodes.JsonObject { ["kind"] = JsonOutput.ErrorKind(exception), ["message"] = message },
                 ["warnings"] = new System.Text.Json.Nodes.JsonArray()
             };
             Console.WriteLine(JsonOutput.Serialize(result));

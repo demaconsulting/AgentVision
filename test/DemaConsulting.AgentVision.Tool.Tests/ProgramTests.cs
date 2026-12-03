@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.AgentVision.Core.Cameras;
+using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.AgentVision.Tool.Tests.TestSupport;
@@ -757,5 +758,191 @@ public class ProgramTests
             Assert.Equal(1, result.Output.Split("AgentVision Tool version").Length - 1);
         }
     }
-}
 
+    /// <summary>
+    ///     Test that IsExpectedError classifies argument, operation, file, data, camera, and daemon failures as
+    ///     expected errors.
+    /// </summary>
+    /// <param name="kind">The kind of exception to classify.</param>
+    [Theory]
+    [InlineData("Argument")]
+    [InlineData("InvalidOperation")]
+    [InlineData("IO")]
+    [InlineData("DirectoryNotFound")]
+    [InlineData("UnauthorizedAccess")]
+    [InlineData("Format")]
+    [InlineData("InvalidData")]
+    [InlineData("CameraNotFound")]
+    [InlineData("Daemon")]
+    public void Program_IsExpectedError_ExpectedFailure_ReturnsTrue(string kind)
+    {
+        // Arrange: an exception of the kind
+        Exception exception = kind switch
+        {
+            "Argument" => new ArgumentException("bad"),
+            "InvalidOperation" => new InvalidOperationException("bad"),
+            "IO" => new IOException("bad"),
+            "DirectoryNotFound" => new DirectoryNotFoundException("bad"),
+            "UnauthorizedAccess" => new UnauthorizedAccessException("bad"),
+            "Format" => new FormatException("bad"),
+            "InvalidData" => new InvalidDataException("bad"),
+            "CameraNotFound" => new CameraNotFoundException("0", []),
+            _ => new DaemonException("bad")
+        };
+
+        // Act & Assert: the failure is expected
+        Assert.True(Program.IsExpectedError(exception));
+    }
+
+    /// <summary>
+    ///     Test that IsExpectedError leaves programming errors to the unexpected-error path.
+    /// </summary>
+    [Fact]
+    public void Program_IsExpectedError_ProgrammingError_ReturnsFalse()
+    {
+        // Act & Assert: a null reference and an index error are not expected failures
+        Assert.False(Program.IsExpectedError(new NullReferenceException()));
+        Assert.False(Program.IsExpectedError(new IndexOutOfRangeException()));
+    }
+
+    /// <summary>
+    ///     Test that Main reports an argument error without a parameter suffix and returns 1.
+    /// </summary>
+    [Fact]
+    public void Program_Main_UnsupportedArgument_PrintsErrorWithoutParameterSuffix()
+    {
+        // Arrange: capture stderr
+        var originalError = Console.Error;
+        try
+        {
+            using var errWriter = new StringWriter();
+            Console.SetError(errWriter);
+
+            // Act: invoke Main with an unknown argument
+            var result = Program.Main(["--unknown"]);
+
+            // Assert: one error line without "(Parameter 'args')", and exit code 1
+            Assert.Equal(1, result);
+            Assert.Equal("Error: Unsupported argument '--unknown'", errWriter.ToString().TrimEnd());
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Main reports a log file whose folder is an existing file as an error and returns 1.
+    /// </summary>
+    [Fact]
+    public void Program_Main_LogFolderIsFile_PrintsErrorAndReturnsOne()
+    {
+        // Arrange: an existing file used as the folder of the log file, and stderr captured
+        var blocker = Path.GetTempFileName();
+        var originalError = Console.Error;
+        try
+        {
+            using var errWriter = new StringWriter();
+            Console.SetError(errWriter);
+
+            // Act: invoke Main with the blocked log path
+            var result = Program.Main(["--log", Path.Combine(blocker, "run.log"), "--version"]);
+
+            // Assert: one error line with a single prefix, and exit code 1
+            var error = errWriter.ToString();
+            Assert.Equal(1, result);
+            Assert.StartsWith("Error: Failed to open log file", error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+            File.Delete(blocker);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Main writes the log file into a folder that does not exist yet, creating the folder.
+    /// </summary>
+    [Fact]
+    public void Program_Main_LogInMissingFolder_CreatesFolderAndWritesLog()
+    {
+        // Arrange: a log file below a temporary folder that does not exist, and stdout captured
+        var root = Path.Combine(Path.GetTempPath(), $"program_log_{Guid.NewGuid()}");
+        var logFile = Path.Combine(root, "logs", "run.log");
+        var originalOut = Console.Out;
+        try
+        {
+            using var outWriter = new StringWriter();
+            Console.SetOut(outWriter);
+
+            // Act: invoke Main with the version query and the log file
+            var result = Program.Main(["--log", logFile, "--version"]);
+
+            // Assert: the run succeeded and the log holds the version
+            Assert.Equal(0, result);
+            Assert.Contains(Program.Version, File.ReadAllText(logFile));
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that Run reports a results file whose folder is an existing file as an error and exit code 1.
+    /// </summary>
+    [Fact]
+    public void Program_Run_ValidateResultsFolderIsFile_ReportsErrorAndExitCodeOne()
+    {
+        // Arrange: an existing file used as the folder of the results file, and a fake camera source
+        var blocker = Path.GetTempFileName();
+        var source = new FakeCameraSource([DeskCamera]);
+        try
+        {
+            // Act: run self-validation with the blocked results path
+            var result = RunWithOwnInstance(
+                context => Program.Run(context, source), "--validate", "--results", Path.Combine(blocker, "results.trx"));
+
+            // Assert: one error line with a single prefix, and exit code 1
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("Error: Failed to write results file:", result.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", result.Error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(blocker);
+        }
+    }
+
+    /// <summary>
+    ///     Test that Run reports a snap output whose folder is an existing file as an error and exit code 1.
+    /// </summary>
+    [Fact]
+    public void Program_Run_SnapOutputFolderIsFile_ReportsErrorAndExitCodeOne()
+    {
+        // Arrange: an existing file used as the folder of the output file, and a fake camera source
+        var blocker = Path.GetTempFileName();
+        var source = new FakeCameraSource([DeskCamera]);
+        try
+        {
+            // Act: run the snap command into the blocked folder
+            var result = RunWithOwnInstance(
+                context => Program.Run(context, source), "snap", "--camera", "0", "--output", Path.Combine(blocker, "frame.png"));
+
+            // Assert: one error line with a single prefix, exit code 1, and the camera was never opened
+            Assert.Equal(1, result.ExitCode);
+            Assert.StartsWith("Error: ", result.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", result.Error, StringComparison.Ordinal);
+            Assert.Equal(0, source.OpenCount);
+        }
+        finally
+        {
+            File.Delete(blocker);
+        }
+    }
+}

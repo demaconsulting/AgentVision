@@ -107,10 +107,10 @@ its `Id`. No entry gives the message `No backend entries found.`, with exit code
 
 ### Error Handling
 
-A null argument is rejected with `ArgumentNullException`. Finding no camera is a normal result: the message is
-written and no error is reported, so the exit code stays 0. Failures of the library, such as an exception inside the
-capture library, are not caught: they propagate to `Program.Main`, which writes them to stderr as an unexpected error
-and re-throws them.
+A null argument is rejected with `ArgumentNullException`. Finding no camera is a normal result: the message is written
+and no error is reported, so the exit code stays 0. Failures of the library are not caught: they propagate to
+`Program.Main`, which reports an expected failure (see `Program.IsExpectedError`) as `Error: ...` with exit code 1, and
+writes any other exception to stderr as an unexpected error and re-throws it.
 
 ### Dependencies
 

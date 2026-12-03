@@ -55,7 +55,7 @@ any order. The commands may stand among them; give only one command.
 | `-v`, `--version` | Print only the version. |
 | `-?`, `-h`, `--help` | Print the short usage text. |
 | `--silent` | Hide console output. Errors still set exit code 1. |
-| `--log <file>` | Also write the output to a file. |
+| `--log <file>` | Also write the output to a file. A missing folder is created. |
 | `--validate` | Run the self-tests; see [[self-validation]]. |
 | `--results <file>` | Write the self-test results as `.trx` or `.xml`. `--result` also works. |
 | `--depth <n>` | First heading level of the self-test report, 1 to 6; default 1. |
@@ -90,7 +90,7 @@ The environment variable `AGENTVISION_INSTANCE` selects a separate daemon for al
 agents that share a machine do not share a daemon; see [[daemon]].
 
 **Files and cameras.** The tool reads and writes only the files that
-options name, apart from a temporary folder that `--validate` uses and
+options name (creating their folders), apart from a temporary folder that `--validate` uses and
 the lock and log files of the daemon.
 
 **Warnings.** A warning is a `Warning: ...` line on the error channel, or in the object with `--json`. It
@@ -110,9 +110,8 @@ option without a command that accepts it, or a command without an option
 that it requires prints `Error: ...` and exits 1
 ([[#unknown-option]]). These errors are found
 before `--silent` and `--log` take effect, so they are always printed and
-never logged. Problems that appear while a command runs, such as an
-unknown camera, go through the channels of the command's
-output; the exit code is 1 in every case.
+never logged. Later problems, such as an unknown camera, follow
+`--silent` and `--log`. The exit code is 1 in every case.
 
 **Help.** `help` is a command, not an option, and must be the first
 argument. An unknown topic exits 2.

@@ -21,6 +21,7 @@ sections:
                   - AgentVisionTool-Utilities-SafePaths
                 tests:
                   - Validation_Run_WithSilentContext_PrintsSummary
+                  - Validation_Run_InformationTable_AllLinesHaveSameWidth
                   - Validation_Run_WithSilentContext_ExitCodeIsZero
 
               - id: AgentVisionTool-Validation-CamerasList
@@ -45,6 +46,7 @@ sections:
                   - AgentVision-OTS-TestResults-Trx
                 tests:
                   - Validation_Run_WithTrxResultsFile_WritesTrxFile
+                  - Validation_Run_ResultsInMissingFolder_CreatesFolderAndWritesFile
 
               - id: AgentVisionTool-Validation-XmlResults
                 title: >-
@@ -68,3 +70,15 @@ sections:
                   surface output configuration errors automatically.
                 tests:
                   - Validation_Run_WithUnsupportedResultsFormat_DoesNotWriteFile
+
+              - id: AgentVisionTool-Validation-ResultsWriteFailure
+                title: >-
+                  The Validation class shall report an error and set exit code 1 when the folder of the results file
+                  cannot be created or the file cannot be written.
+                justification: |
+                  A results file that silently fails to appear would lose the qualification evidence; the failure
+                  must surface as one error line and a failing exit code.
+                children:
+                  - AgentVisionTool-Utilities-OutputFolder
+                tests:
+                  - Validation_Run_ResultsFolderIsFile_WritesErrorAndExitCodeOne

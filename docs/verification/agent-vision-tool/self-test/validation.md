@@ -58,3 +58,14 @@ with a context whose `ResultsFile` has a `.json` extension (unsupported); no fil
 no exception is thrown, and an error message indicating the unsupported format is written to
 the context. This scenario is tested by
 `Validation_Run_WithUnsupportedResultsFormat_DoesNotWriteFile`.
+
+**Validation_Run_ResultsInMissingFolder_CreatesFolderAndWritesFile**: Validation runs with `--results` in a folder that
+does not exist; the folder is created, the TRX file is written, and the exit code is 0. This scenario is tested by the
+test of the same name.
+
+**Validation_Run_ResultsFolderIsFile_WritesErrorAndExitCodeOne**: Validation runs with `--results` below an existing
+file; the log holds one `Error: Failed to write results file:` line with no doubled prefix, and the exit code is 1. This
+scenario is tested by the test of the same name.
+
+**Validation_Run_InformationTable_AllLinesHaveSameWidth**: Validation runs with a log; the information table has a
+header, a separator, and five rows, all of the same width. This scenario is tested by the test of the same name.

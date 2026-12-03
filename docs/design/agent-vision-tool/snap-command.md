@@ -48,13 +48,15 @@ The method maps the options to a `SnapRequest`: the camera and the output files,
 (`Context.Outputs`, the library's `SnapOutput` values, passed on unchanged); a `CameraOpenOptions` with the capture
 width, capture height, and frame rate, and, only when `--warmup` was given, the warm-up in milliseconds (options that
 were not given keep the library defaults; `BuildOpenOptions` does the mapping and is shared with the `open` command). It
-then chooses the route. When a process holds the lock of the endpoint, the daemon is used: the output paths are resolved
-against the working directory of the command (the daemon runs in another directory and writes the files itself), and
-`DaemonClient.Snap` takes the picture. Otherwise `CameraSnapper.Snap` takes it in this process. A daemon that is
-unreachable, speaks another protocol version, or refuses the request is an error and not a reason to fall back, because
-a second process that opened the camera would fail or fight the daemon for it. Both routes return a `SnapResult`, and
-`Report` writes one result line per file from the path as the user typed it with `DescribeSaved`, so the output is the
-same. A picture of all cameras (`--camera all`, region `null`) names its cameras instead of a frame and region:
+then creates the folder of every output file that does not exist with `PathHelpers.CreateParentDirectory` (a blank path
+is left to the library, which rejects it), so that both routes find the folder, and chooses the route. When a process
+holds the lock of the endpoint, the daemon is used: the output paths are resolved against the working directory of the
+command (the daemon runs in another directory and writes the files itself), and `DaemonClient.Snap` takes the picture.
+Otherwise `CameraSnapper.Snap` takes it in this process. A daemon that is unreachable, speaks another protocol version,
+or refuses the request is an error and not a reason to fall back, because a second process that opened the camera would
+fail or fight the daemon for it. Both routes return a `SnapResult`, and `Report` writes one result line per file from
+the path as the user typed it with `DescribeSaved`, so the output is the same. A picture of all cameras (`--camera all`,
+region `null`) names its cameras instead of a frame and region:
 `Saved room.png (1280x720) from 2 cameras (0: Desk, 1: Window)`. With `--json` `Report` writes the object that
 `JsonOutput` describes (the cameras and frames used, with their sequence numbers, and an entry for each file) and every
 failure and warning goes into the object, never to the error channel.
@@ -124,7 +126,8 @@ The problems that a user can cause or meet are expected: the library's `CameraEx
 cannot be opened, delivers no frame in time, fails while it is used), the library's `DaemonException` family (no answer,
 another protocol version, a request that the daemon refused, whose message the daemon has already cleaned of parameter
 names), `ArgumentException` (unsupported extension, a name that several cameras share, a pixel crop outside the picture,
-a cell outside the grid, an invalid option), `IOException` (also a missing folder), `UnauthorizedAccessException`, and
+a cell outside the grid, an invalid option), `IOException` (also an output folder that cannot be created),
+`UnauthorizedAccessException`, `NotSupportedException` (an output path of an unsupported form), and
 `InvalidDataException` (a damaged frame). Each is written as `Error: <message>` through `Context.ReportError`, which
 sets the exit code to 1 and writes to the error channel, the log file, and, unless `--silent` is given, the console
 (with `--json`, as an error object on stdout with the stable kind of `JsonOutput.ErrorKind`); a failure to open a
@@ -143,6 +146,7 @@ writes it to stderr as an unexpected error and re-throws it, as for the other co
   `WarmupMilliseconds`) and the output channels `WriteLine`, `AddWarning`, `ReportError`, and `WriteJsonResult`, which
   honor `--silent` and `--log`.
 - **JsonOutput** — the schema of the `--json` result.
+- **PathHelpers** — `CreateParentDirectory` creates the folder of each output file before the picture is taken.
 - **CropRectangle** and **CameraImage** (`IsDark`) of the AgentVisionCore library — the region in the result line and
   the verdict on the brightness.
 

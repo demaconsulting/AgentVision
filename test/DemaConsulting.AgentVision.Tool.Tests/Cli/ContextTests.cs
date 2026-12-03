@@ -1223,6 +1223,78 @@ public class ContextTests
     }
 
     /// <summary>
+    ///     Test that --log into a folder that does not exist creates the folder and writes the log.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_MissingFolder_CreatesFolderAndWritesLog()
+    {
+        // Arrange: a log file two folders below a temporary folder that does not exist
+        var root = Path.Combine(Path.GetTempPath(), $"context_log_{Guid.NewGuid()}");
+        var logFile = Path.Combine(root, "logs", "run.log");
+        try
+        {
+            // Act: create the context and write one line
+            using (var context = Context.Create(["--log", logFile]))
+            {
+                context.WriteLine("Logged line");
+            }
+
+            // Assert: the folder was created and the log holds the line
+            Assert.Contains("Logged line", File.ReadAllText(logFile));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that --log whose folder is an existing file throws InvalidOperationException that names the log file.
+    /// </summary>
+    [Fact]
+    public void Context_Create_LogFlag_FolderIsFile_ThrowsInvalidOperationException()
+    {
+        // Arrange: an existing file used as the folder of the log file
+        var blocker = Path.GetTempFileName();
+        try
+        {
+            // Act: create a context that logs below the file
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => Context.Create(["--log", Path.Combine(blocker, "run.log")]));
+
+            // Assert: the message says that the log file could not be opened
+            Assert.StartsWith("Failed to open log file", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(blocker);
+        }
+    }
+
+    /// <summary>
+    ///     Test that argument errors carry no parameter name, so the printed message does not end in
+    ///     <c>(Parameter 'args')</c>.
+    /// </summary>
+    /// <param name="arguments">The invalid arguments, separated by spaces.</param>
+    [Theory]
+    [InlineData("--unknown")]
+    [InlineData("--depth")]
+    [InlineData("--depth 9")]
+    [InlineData("snap --camera 0 --output f.png --scale 2")]
+    public void Context_Create_InvalidArguments_MessageHasNoParameterSuffix(string arguments)
+    {
+        // Act: parse the invalid arguments
+        var exception = Assert.Throws<ArgumentException>(() => Context.Create(arguments.Split(' ')));
+
+        // Assert: the exception has no parameter name and the message no parameter suffix
+        Assert.Null(exception.ParamName);
+        Assert.DoesNotContain("(Parameter", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that each daemon command is recorded, and only that command.
     /// </summary>
     /// <param name="command">The command word.</param>

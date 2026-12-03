@@ -24,6 +24,7 @@ namespace DemaConsulting.AgentVision.Tool.Tests.Hardware;
 ///         daemon and removes its pictures.
 ///     </para>
 /// </remarks>
+[Collection("Sequential")]
 public sealed class DaemonToolHardwareSmokeTests : IDisposable
 {
     /// <summary>

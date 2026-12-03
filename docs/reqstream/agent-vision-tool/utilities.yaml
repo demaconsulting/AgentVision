@@ -28,3 +28,13 @@ sections:
               - UtilitiesSubsystem_DirectoryCreationWorkflow_ValidPaths_CreatesDirectories
               - UtilitiesSubsystem_PathTraversalValidation_DangerousPaths_ThrowsException
               - UtilitiesSubsystem_AbsolutePathRejection_ThrowsException
+
+          - id: AgentVisionTool-Utilities-OutputFolder
+            title: The Utilities subsystem shall create the missing folders of an output file path.
+            justification: |
+              Every subsystem that writes an output file (the log file, the results file, and the pictures of
+              `snap`) needs the same folder handling, so the Utilities subsystem provides it once for all of them.
+            children:
+              - AgentVisionTool-PathHelpers-OutputFolder
+            tests:
+              - UtilitiesSubsystem_OutputFileWorkflow_MissingFolder_CreatesFolderSoTheFileCanBeWritten

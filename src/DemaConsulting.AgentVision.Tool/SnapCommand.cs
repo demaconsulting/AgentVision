@@ -26,6 +26,7 @@ using DemaConsulting.AgentVision.Core.Daemon;
 using DemaConsulting.AgentVision.Core.Daemon.Protocol;
 using DemaConsulting.AgentVision.Core.Imaging;
 using DemaConsulting.AgentVision.Tool.Cli;
+using DemaConsulting.AgentVision.Tool.Utilities;
 
 namespace DemaConsulting.AgentVision.Tool;
 
@@ -112,6 +113,13 @@ internal static class SnapCommand
         // Expected problems become one clear message and exit code 1
         try
         {
+            // Create the folder of every output file when it does not exist, before either route writes the pictures;
+            // a blank path names no folder, and the library reports it
+            foreach (var output in request.Outputs.Where(output => !string.IsNullOrWhiteSpace(output.Path)))
+            {
+                PathHelpers.CreateParentDirectory(output.Path);
+            }
+
             // Route to the daemon when one runs; otherwise take the picture in this process
             SnapResult result;
             if (endpoint != null && endpoint.IsDaemonLockHeld())
@@ -141,6 +149,7 @@ internal static class SnapCommand
                                        or ArgumentException
                                        or IOException
                                        or UnauthorizedAccessException
+                                       or NotSupportedException
                                        or InvalidDataException)
         {
             context.ReportError(JsonOutput.ErrorKind(ex), WithOpenHint(context, ex, Describe(ex)));

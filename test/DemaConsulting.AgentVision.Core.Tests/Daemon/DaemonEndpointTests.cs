@@ -28,6 +28,7 @@ namespace DemaConsulting.AgentVision.Core.Tests.Daemon;
 ///     files, and the lock that makes one daemon per endpoint. They touch only temporary folders and never the
 ///     daemon of a real user.
 /// </summary>
+[Collection("Sequential")]
 public class DaemonEndpointTests
 {
     /// <summary>

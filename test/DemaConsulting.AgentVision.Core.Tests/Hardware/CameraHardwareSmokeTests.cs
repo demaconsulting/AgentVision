@@ -48,6 +48,7 @@ namespace DemaConsulting.AgentVision.Core.Tests.Hardware;
 ///         when a test host ends, even if it crashes.
 ///     </para>
 /// </remarks>
+[Collection("Sequential")]
 public sealed class CameraHardwareSmokeTests : IDisposable
 {
     /// <summary>

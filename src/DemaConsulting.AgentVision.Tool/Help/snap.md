@@ -128,6 +128,6 @@ the camera is closed. This covers a missing or unknown camera
 ([[#missing-camera]] and
 [[#unknown-camera]]), a camera that is in use or
 cannot be opened, a camera that delivers no frame within 5 seconds after the
-warm-up, a missing folder, and a region outside the picture. `--silent` hides the
+warm-up, a folder that cannot be created, and a region outside the picture. `--silent` hides the
 message and `--log` also writes it to a file. See [[command-line]] for the other options, and
 [[cameras]] for what to check when no camera is listed and for dark pictures.

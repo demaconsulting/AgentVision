@@ -40,6 +40,7 @@ sections:
             children:
               - AgentVisionTool-Validation-TrxResults
               - AgentVisionTool-Validation-XmlResults
+              - AgentVisionTool-Validation-ResultsWriteFailure
             tests:
               - SelfTestSubsystem_ValidationWorkflow_WithTrxFile_GeneratesResults
               - SelfTestSubsystem_ValidationWorkflow_WithJUnitFile_GeneratesResults

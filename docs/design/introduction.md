@@ -35,23 +35,12 @@ Local items:
   one runs), and the **DaemonCommands** subsystem (the `start`, `stop`, `status`, `open`, and `close` commands and the
   hidden daemon host argument; the **StartCommand**, **DaemonHostCommand**, and **DaemonControlCommands** units).
 
-OTS items:
+OTS items (integration and usage design):
 
-- **BuildMark**: integration and usage design.
-- **CanvasNet**: integration and usage design.
-- **FileAssert**: integration and usage design.
-- **FlashCap**: integration and usage design.
-- **HelpCards**: integration and usage design.
-- **Pandoc**: integration and usage design.
-- **ReqStream**: integration and usage design.
-- **ReviewMark**: integration and usage design.
-- **SarifMark**: integration and usage design.
-- **SonarMark**: integration and usage design.
-- **SysML2Tools**: integration and usage design.
-- **TestResults**: integration and usage design.
-- **VersionMark**: integration and usage design.
-- **WeasyPrint**: integration and usage design.
-- **xUnit**: integration and usage design.
+- **Runtime OTS items** that ship with the software: **CanvasNet**, **FlashCap**, **HelpCards**, and **TestResults**.
+- **OTS tools** that build, test, and document the software but never ship: **BuildMark**, **CanvasNet Tool**,
+  **FileAssert**, **LintMark**, **Pandoc**, **ReqStream**, **ReviewMark**, **SarifMark**, **SonarMark**,
+  **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**, **WeasyPrint**, **xUnit**, and **YamlLint**.
 
 The following topics are out of scope:
 
@@ -64,9 +53,9 @@ The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to
 part of the build pipeline. AI agents should query the SysML2 model directly (see the `sysml2tools-query` skill) rather
 than parsing this diagram or the prose elsewhere in this document. The model captures the shipped systems' runtime
 composition only. HelpCards, FlashCap, CanvasNet, and TestResults, the runtime OTS libraries, are modeled in
-`docs/sysml2/model/ots.sysml`, used as parts of the systems that depend on them, and drawn in the OTS view rather than
-in the overview below. The other OTS items listed in Scope above are build-time/pipeline tooling, documented separately
-(see `docs/design/ots.md`) rather than modeled as SysML2 parts.
+`docs/sysml2/model/ots.sysml` and used as parts of the systems that depend on them. The OTS tools listed in Scope above
+build, test, and document the software and never ship; they are parts of the `Toolchain` in
+`docs/sysml2/model/tools.sysml`, drawn in the toolchain view of `docs/design/ots.md` rather than in the overview below.
 
 ![Software Structure](SoftwareStructureView.svg)
 
@@ -139,9 +128,10 @@ Local software items have corresponding artifacts in parallel directory trees:
 
 OTS items have integration/usage design documentation parallel to system folders:
 
-- Requirements: `docs/reqstream/ots/{ots-name}.yaml`
-- Design: `docs/design/ots/{ots-name}.md`
-- Verification: `docs/verification/ots/{ots-name}.md`
+- Requirements: `docs/reqstream/ots/{ots-name}.yaml` (runtime OTS items) and `docs/reqstream/ots/tools/{tool}.yaml`
+  (OTS tools)
+- Design: `docs/design/ots/{ots-name}.md` and `docs/design/ots/tools/{tool}.md`
+- Verification: `docs/verification/ots/{ots-name}.md` and `docs/verification/ots/tools/{tool}.md`
 
 Review-sets: defined in `.reviewmark.yaml`
 

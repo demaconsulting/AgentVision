@@ -202,6 +202,40 @@ sections:
           - AgentVisionTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero
           - AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero
 
+      - id: AgentVisionTool-System-ErrorReporting
+        title: >-
+          The tool shall report an expected failure, such as an invalid argument or a file that cannot be written,
+          as one `Error:` message without a parameter name and exit with code 1 instead of crashing.
+        tags: [system]
+        justification: |
+          A one-line message that names the problem lets users correct their input, and exit code 1 lets CI/CD
+          pipelines detect the failure. A stack trace, a runtime crash code, or a .NET parameter name hides the
+          cause and looks like a defect in the tool.
+        children:
+          - AgentVisionTool-Program-ExpectedErrors
+        tests:
+          - AgentVisionTool_UnknownArgument_Provided_ReturnsError
+          - AgentVisionTool_LogFlag_FolderCannotBeCreated_ReportsError
+
+      - id: AgentVisionTool-System-OutputFolder
+        title: >-
+          The tool shall create the missing folder of a log, results, or picture file before writing it, and report
+          an error with exit code 1 when the folder cannot be created.
+        tags: [system]
+        justification: |
+          Users and CI pipelines commonly direct output into a folder that a later step collects, such as
+          `artifacts/logs/`. Creating the folder is the conventional behavior of command-line tools; failing with an
+          unhandled exception would lose the run's evidence.
+        children:
+          - AgentVisionTool-Utilities-OutputFolder
+          - AgentVisionTool-Program-OutputFolders
+          - AgentVisionTool-SnapCommand-OutputFolder
+        tests:
+          - AgentVisionTool_LogFlag_MissingFolder_CreatesFolderAndLog
+          - AgentVisionTool_ValidateWithResultsInMissingFolder_CreatesFolderAndFile
+          - AgentVisionTool_LogFlag_FolderCannotBeCreated_ReportsError
+          - AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero
+
       - id: AgentVisionTool-System-Cameras
         title: >-
           The tool shall list the available cameras, one for each physical camera, with their identifiers, names, and

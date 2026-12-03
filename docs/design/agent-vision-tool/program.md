@@ -28,11 +28,22 @@ locally.
 
 First calls `HelpCommand.Default.TryRun(args, out exitCode)`. The `help` command is not an option, so `Context.Create`
 would reject it; when the help command answers, `Main` returns its exit code. Otherwise creates a `Context` using
-`Context.Create(args)`, calls `Run(context)`, and returns `context.ExitCode`. Catches `ArgumentException` and
-`InvalidOperationException` — writes `"Error: {message}"` to stderr and returns 1; when `--json` is among the arguments
-(no context exists yet) it writes the JSON error object on stdout instead, with the kind `invalidArguments` and the
-first command word given (`ReportParseFailure`), and returns 1. Catches any other `Exception` — writes
+`Context.Create(args)`, calls `Run(context)`, and returns `context.ExitCode`. Catches every expected failure (see
+`IsExpectedError`) — writes `"Error: {message}"` to stderr and returns 1; when `--json` is among the arguments it
+writes the JSON error object on stdout instead, with the kind of `JsonOutput.ErrorKind` (`invalidArguments` for an
+argument or operation error) and the first command word given (`ReportFailure`), and returns 1. Catches any other
+`Exception` — writes
 `"Unexpected error: {message}"` to stderr and re-throws so the runtime can record it.
+
+**IsExpectedError**: Decides whether an exception that reached `Main` is an expected failure.
+
+- *Parameters*: `Exception ex` — the exception; not null.
+- *Returns*: `bool` — true for `ArgumentException`, `InvalidOperationException`, `IOException` (and its subclasses),
+  `UnauthorizedAccessException`, `FormatException`, `InvalidDataException`, and the library's `CameraException` and
+  `DaemonException` families (the daemon family also covers a reply that cannot be parsed); false otherwise.
+
+The list lives in this one predicate, so a new parser or network exception is added in one place. The tool uses no
+network.
 
 **Run**: Dispatches execution based on parsed flags.
 
@@ -88,9 +99,9 @@ guidance that points to the usage text (`agentvision --help`) and the help topic
 
 ### Error Handling
 
-`Main` handles errors at two levels. Expected errors (`ArgumentException` and
-`InvalidOperationException`) are written to stderr as `"Error: {message}"` and cause exit
-code 1 without a stack trace. Unexpected errors (`Exception`) are written to stderr as
+`Main` handles errors at two levels. Expected errors (see `IsExpectedError`) are written to stderr as
+`"Error: {message}"` and cause exit code 1 without a stack trace. Unexpected errors (`Exception`) are written to
+stderr as
 `"Unexpected error: {message}"` and re-thrown so the runtime can record them in event logs.
 `Run`, `PrintBanner`, `PrintHelp`, and `RunToolLogic` do not catch exceptions; all errors
 propagate to `Main`.

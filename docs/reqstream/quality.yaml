@@ -35,7 +35,9 @@ sections:
           - AgentVision-OTS-VersionMark
 
       - id: Quality-StaticAnalysis
-        title: The repository shall rely on SarifMark and SonarMark to enforce static-analysis quality gates.
+        title: >-
+          The repository shall rely on SonarScanner, SarifMark, and SonarMark to submit static analysis and enforce
+          static-analysis quality gates.
         tags: [quality]
         justification: |
           Code quality assurance depends on SarifMark's SARIF-based enforcement and
@@ -47,6 +49,7 @@ sections:
           - AgentVision-OTS-SarifMark
           - AgentVision-OTS-SarifMark-Enforcement
           - AgentVision-OTS-SonarMark
+          - AgentVision-OTS-SonarScanner-Analysis
 
       - id: Quality-PeerReview
         title: The repository shall rely on ReviewMark to enforce peer-review tracking and reporting.
@@ -63,7 +66,9 @@ sections:
           - AgentVision-OTS-ReviewMark-Lint
 
       - id: Quality-DocumentationGeneration
-        title: The repository shall rely on Pandoc and WeasyPrint to generate HTML and PDF documentation.
+        title: >-
+          The repository shall rely on Pandoc, WeasyPrint, and the CanvasNet tool to generate HTML and PDF
+          documentation.
         tags: [quality]
         justification: |
           Documentation generation depends on Pandoc's format conversion and
@@ -73,6 +78,8 @@ sections:
         children:
           - AgentVision-OTS-Pandoc
           - AgentVision-OTS-WeasyPrint
+          - AgentVision-OTS-CanvasNetTool-PandocFilter
+          - AgentVision-OTS-CanvasNetTool-Render
 
       - id: Quality-RequirementsTraceability
         title: >-
@@ -101,3 +108,19 @@ sections:
         children:
           - AgentVision-OTS-SysML2Tools-Lint
           - AgentVision-OTS-SysML2Tools-Render
+
+      - id: Quality-Linting
+        title: The repository shall lint its YAML, Markdown, and spelling on every CI run and fail on any finding.
+        tags: [quality]
+        justification: |
+          Well-formed YAML, consistent Markdown, and correct spelling keep the configuration and the
+          compliance documents trustworthy for maintainers and reviewers. CI only lints (lint.ps1 -All)
+          and fails on any finding; repairing fixable problems is a local step (fix.ps1) before the
+          change is pushed. This grouping requirement links the OTS requirements of the lint and
+          auto-fix tools to the quality root so they participate in orphan detection.
+        children:
+          - AgentVision-OTS-YamlLint-Lint
+          - AgentVision-OTS-YamlLint-Fix
+          - AgentVision-OTS-LintMark-Lint
+          - AgentVision-OTS-LintMark-Fix
+          - AgentVision-OTS-TextLint-SpellCheck

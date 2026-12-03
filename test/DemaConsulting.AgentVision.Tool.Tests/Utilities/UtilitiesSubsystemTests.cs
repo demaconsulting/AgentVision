@@ -146,5 +146,31 @@ public class UtilitiesSubsystemTests
             }
         }
     }
-}
 
+    /// <summary>
+    ///     Test that utilities subsystem combines a safe output path and creates its missing folder before a write.
+    /// </summary>
+    [Fact]
+    public void UtilitiesSubsystem_OutputFileWorkflow_MissingFolder_CreatesFolderSoTheFileCanBeWritten()
+    {
+        // Arrange: a safe output path in a folder that does not exist yet
+        var root = PathHelpers.SafePathCombine(Path.GetTempPath(), $"output_{Guid.NewGuid()}");
+        var file = PathHelpers.SafePathCombine(root, Path.Combine("reports", "out.txt"));
+        try
+        {
+            // Act: create the folder of the file, then write the file
+            PathHelpers.CreateParentDirectory(file);
+            File.WriteAllText(file, "written");
+
+            // Assert: the file was written into the new folder
+            Assert.Equal("written", File.ReadAllText(file));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+}

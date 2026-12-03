@@ -218,5 +218,100 @@ public class ValidationTests
             }
         }
     }
-}
 
+    /// <summary>
+    ///     Test that Run writes the results file into a folder that does not exist yet, creating the folder.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_ResultsInMissingFolder_CreatesFolderAndWritesFile()
+    {
+        // Arrange: a results file two folders below a temporary folder that does not exist
+        var root = Path.Combine(Path.GetTempPath(), $"validation_missing_{Guid.NewGuid()}");
+        var trxFile = Path.Combine(root, "nested", "results.trx");
+        try
+        {
+            using var context = Context.Create(["--silent", "--results", trxFile]);
+
+            // Act: run validation with the results file in the missing folder
+            Validation.Run(context);
+
+            // Assert: the folder was created, the file written, and the run succeeded
+            Assert.Contains("<TestRun", File.ReadAllText(trxFile));
+            Assert.Equal(0, context.ExitCode);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that Run reports an error and exit code 1 when the folder of the results file is an existing file.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_ResultsFolderIsFile_WritesErrorAndExitCodeOne()
+    {
+        // Arrange: an existing file used as the folder of the results file, and a log to read the error from
+        var blocker = Path.GetTempFileName();
+        var logFile = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
+        try
+        {
+            int exitCode;
+            using (var context = Context.Create(["--silent", "--log", logFile, "--results", Path.Combine(blocker, "results.trx")]))
+            {
+                // Act: run validation with the blocked results path
+                Validation.Run(context);
+                exitCode = context.ExitCode;
+            }
+
+            // Assert: the failure is one error line with a single prefix, and the exit code is 1
+            var log = File.ReadAllText(logFile);
+            Assert.Equal(1, exitCode);
+            Assert.Contains("Error: Failed to write results file:", log, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", log, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(blocker);
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that the header, the separator, and every row of the information table have the same width.
+    /// </summary>
+    [Fact]
+    public void Validation_Run_InformationTable_AllLinesHaveSameWidth()
+    {
+        // Arrange: a silent context that logs the report
+        var logFile = Path.Combine(Path.GetTempPath(), $"validation_test_{Guid.NewGuid()}.log");
+        try
+        {
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                // Act: run validation
+                Validation.Run(context);
+            }
+
+            // Assert: the table has a header, a separator, and five rows, all of one width
+            var table = File.ReadAllLines(logFile).Where(line => line.StartsWith("| ", StringComparison.Ordinal)).ToList();
+            Assert.Equal(7, table.Count);
+            Assert.StartsWith("| Information", table[0], StringComparison.Ordinal);
+            Assert.StartsWith("| :---", table[1], StringComparison.Ordinal);
+            Assert.Single(table.Select(line => line.Length).Distinct());
+        }
+        finally
+        {
+            if (File.Exists(logFile))
+            {
+                File.Delete(logFile);
+            }
+        }
+    }
+}

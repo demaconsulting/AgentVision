@@ -60,23 +60,31 @@ This document covers the verification design for the following software items:
   - **Utilities** subsystem
     - **PathHelpers** — safe path combination utilities
 
-**OTS items:**
+**Runtime OTS items** (ship with the software):
 
-- **BuildMark** — build-notes documentation tool
 - **CanvasNet** — image decoding, cropping, and saving library
-- **FileAssert** — document assertion tool
 - **FlashCap** — video capture library: device enumeration and streaming
 - **HelpCards** — built-in help library
+- **TestResults** — self-validation results collection and TRX and JUnit serialization library
+
+**OTS tools** (build, test, and document the software; never ship):
+
+- **BuildMark** — build-notes documentation tool
+- **CanvasNet Tool** — Pandoc diagram filter and hero image tool
+- **FileAssert** — document assertion tool
+- **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
 - **SonarMark** — SonarCloud quality report tool
+- **SonarScanner** — SonarCloud analysis submission tool
 - **SysML2Tools** — architecture model validation and diagram rendering tool
-- **TestResults** — self-validation results collection and TRX and JUnit serialization library
+- **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
+- **YamlLint** — YAML lint and auto-fix tool
 
 The following topics are out of scope:
 
@@ -108,8 +116,9 @@ In-house items have corresponding artifacts in parallel directory trees:
 
 OTS items have parallel artifacts in:
 
-- Requirements: `docs/reqstream/ots/{ots-name}.yaml` (kebab-case)
-- Verification: `docs/verification/ots/{ots-name}.md` (kebab-case)
+- Requirements: `docs/reqstream/ots/{ots-name}.yaml` (runtime OTS items) and `docs/reqstream/ots/tools/{tool}.yaml`
+  (OTS tools), kebab-case
+- Verification: `docs/verification/ots/{ots-name}.md` and `docs/verification/ots/tools/{tool}.md` (kebab-case)
 
 Review-sets: defined in `.reviewmark.yaml`
 

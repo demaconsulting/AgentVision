@@ -115,7 +115,8 @@ sections:
           - id: AgentVisionTool-SnapCommand-Errors
             title: >-
               The SnapCommand class shall report an unknown camera, a camera that cannot be opened or fails, an
-              unsupported file type, a missing output folder, and a crop outside the picture with a message that
+              unsupported file type, an output folder that cannot be created, and a crop outside the picture with a
+              message that
               starts with `Error:` on the error channel and exit code 1, shall leave no camera open, and shall not show
               the parameter names of the library.
             justification: |
@@ -126,13 +127,26 @@ sections:
               - SnapCommand_Run_CameraNotFound_WritesErrorAndExitCodeOne
               - SnapCommand_Run_OpenFailure_WritesErrorAndExitCodeOne
               - SnapCommand_Run_CameraFails_WritesErrorAndReleasesCamera
-              - SnapCommand_Run_OutputDirectoryMissing_WritesErrorAndExitCodeOne
+              - SnapCommand_Run_OutputFolderIsFile_WritesErrorAndExitCodeOne
               - SnapCommand_Run_UnsupportedExtension_WritesErrorWithoutParameterSuffix
               - SnapCommand_Run_CropOutsidePicture_WritesErrorAndExitCodeOne
               - SnapCommand_Run_ContextWithoutCamera_ThrowsInvalidOperationException
               - SnapCommand_Run_ContextWithoutOutput_ThrowsInvalidOperationException
               - SnapCommand_Run_NullContext_ThrowsArgumentNullException
               - SnapCommand_Run_NullSnapper_ThrowsArgumentNullException
+
+          - id: AgentVisionTool-SnapCommand-OutputFolder
+            title: >-
+              The SnapCommand class shall create the missing folder of each output file before the picture is taken,
+              on both the daemon and the in-process route.
+            justification: |
+              Agents and scripts direct pictures into a folder of their own; creating it, as for the log and results
+              files, saves a separate step and makes the folders of every output behave alike.
+            children:
+              - AgentVisionTool-Utilities-OutputFolder
+            tests:
+              - SnapCommand_Run_OutputDirectoryMissing_CreatesFolderAndSaves
+              - SnapCommand_Run_DaemonRunning_OutputDirectoryMissing_CreatesFolderAndDaemonSaves
 
           - id: AgentVisionTool-SnapCommand-Output
             title: >-

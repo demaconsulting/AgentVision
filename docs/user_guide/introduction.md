@@ -380,7 +380,8 @@ code 1. Typical messages:
 - Every picture is a placeholder image (for example a dark blue screen with a crossed camera icon). See
   *Troubleshooting Pictures*.
 - The camera delivers no frame within 5 seconds after the warm-up, or stops while it is used.
-- The output file has an extension that is not supported, or its folder does not exist.
+- The output file has an extension that is not supported, or its folder cannot be created (for example because a file
+  has its name). A folder that does not exist is created.
 - The crop does not fit inside the picture that the camera delivers, or a cell is outside the grid (for example `I9`
   in the default 8x6 grid).
 - Two ways to name the region (`--crop`, `--region`, `--cell`), both `--max-size` and `--scale`, or a `--grid-size`
@@ -1005,7 +1006,7 @@ agentvision --validate --results results.trx
 The `--result` option is an accepted alias for `--results`.
 
 The results file format is determined by the file extension: `.trx` for TRX (MSTest) format,
-or `.xml` for JUnit format.
+or `.xml` for JUnit format. The folder of the results file is created when it does not exist.
 
 ### Heading Depth
 
@@ -1070,6 +1071,9 @@ Write output to a log file:
 agentvision --log output.log
 ```
 
+The folder of the log file is created when it does not exist, for example with
+`--log artifacts/logs/agentvision.log`.
+
 ## JSON Output
 
 `--json` makes `cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close` write exactly **one JSON object on one
@@ -1115,7 +1119,9 @@ Error: Unsupported argument '--unknown'
 
 This behavior enables automated scripts and CI/CD pipelines to detect and surface
 misconfiguration failures automatically. Argument errors are found before `--silent` and `--log`
-take effect, so they are always printed and never logged.
+take effect, so they are always printed and never logged. Errors found later, such as a results
+file that cannot be written or a camera that is not found, follow `--silent` and `--log`: they are hidden from the
+console by `--silent`, written to the log file by `--log`, and still give exit code 1.
 
 # Command-Line Options
 
