@@ -111,6 +111,11 @@ delivers no frame; the error is reported, no file exists, and the device was dis
 created, the picture is saved into it, and the exit code is 0. This scenario is tested by
 `SnapCommand_Run_OutputDirectoryMissing_CreatesFolderAndSaves`.
 
+**SnapCommand_Run_DaemonRunning_OutputDirectoryMissing_CreatesFolderAndDaemonSaves**: A daemon over a fake camera runs,
+and the folder of the output file does not exist; the folder is created before the request goes to the daemon, the
+daemon saves the picture into it, the exit code is 0, and this process opens no camera. This scenario is tested by
+`SnapCommand_Run_DaemonRunning_OutputDirectoryMissing_CreatesFolderAndDaemonSaves`.
+
 **SnapCommand_Run_OutputFolderIsFile_WritesErrorAndExitCodeOne**: The folder of the output file is an existing file, so
 it cannot be created; one `Error:` line (no doubled prefix) is written, the exit code is 1, and the camera was never
 opened. This scenario is tested by `SnapCommand_Run_OutputFolderIsFile_WritesErrorAndExitCodeOne`.

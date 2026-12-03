@@ -676,6 +676,40 @@ public class SnapCommandTests
     }
 
     /// <summary>
+    ///     Test that a missing output folder is created before a snap that goes to the daemon, so that the daemon saves
+    ///     the picture into it.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_DaemonRunning_OutputDirectoryMissing_CreatesFolderAndDaemonSaves()
+    {
+        // Arrange: a running daemon over a fake camera, a local source that must stay unused, and an output file two
+        // folders below a folder that does not exist yet
+        var folder = CreateFolder();
+        using var daemon = TestDaemon.Start(CreateSource());
+        try
+        {
+            var local = CreateSource();
+            var missing = Path.Combine(folder, "new", "pictures");
+            var path = Path.Combine(missing, "frame.png");
+
+            // Act: snap the camera through the endpoint of the daemon
+            var result = RunRouted(local, daemon.Endpoint, "snap", "--camera", "0", "--output", path, "--warmup", "0");
+
+            // Assert: the folder was created, the daemon saved the picture into it, and this process opened no camera
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(string.Empty, result.Error);
+            Assert.True(Directory.Exists(missing), "The missing output folder must be created.");
+            Assert.Equal((64, 48), ReadSize(path));
+            Assert.Equal(1, daemon.Source.OpenCount);
+            Assert.Equal(0, local.OpenCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that the result line is the same whether the picture came from the daemon or from this process.
     /// </summary>
     [Fact]

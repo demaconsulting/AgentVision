@@ -146,6 +146,7 @@ sections:
               - AgentVisionTool-Utilities-OutputFolder
             tests:
               - SnapCommand_Run_OutputDirectoryMissing_CreatesFolderAndSaves
+              - SnapCommand_Run_DaemonRunning_OutputDirectoryMissing_CreatesFolderAndDaemonSaves
 
           - id: AgentVisionTool-SnapCommand-Output
             title: >-
