@@ -40,10 +40,10 @@ with a camera.
   channel names the brightness and suggests to check the lighting, a privacy shutter, or the lens cover, and the exit
   code is 0; the words are the same through the daemon and in this process, a picture just above the threshold and a lit
   picture give no warning, and `--silent` hides the warning while `--log` keeps it.
-- An unknown camera, a camera that cannot be opened, a camera that fails, a missing folder, an unsupported extension,
-  and a crop outside the picture each give a message that starts with `Error:` on the error channel and exit code 1;
-  the message does not show parameter names of the library. A cell outside the grid does the same before any camera is
-  touched.
+- An unknown camera, a camera that cannot be opened, a camera that fails, a folder that cannot be created, an
+  unsupported extension, and a crop outside the picture each give a message that starts with `Error:` on the error
+  channel and exit code 1; the message does not show parameter names of the library. A cell outside the grid does the
+  same before any camera is touched.
 - No camera stays open after a failure, and no camera is opened when the request is wrong before the camera is needed.
 - The silent option keeps the result and the errors off the console, and an error still gives exit code 1; the log
   option keeps both in the log file.
@@ -107,9 +107,13 @@ names the camera, the exit code is 1, and no file exists. This scenario is teste
 delivers no frame; the error is reported, no file exists, and the device was disposed. This scenario is tested by
 `SnapCommand_Run_CameraFails_WritesErrorAndReleasesCamera`.
 
-**SnapCommand_Run_OutputDirectoryMissing_WritesErrorAndExitCodeOne**: The folder of the output file does not exist;
-the error says so, the exit code is 1, and the camera was never opened. This scenario is tested by
-`SnapCommand_Run_OutputDirectoryMissing_WritesErrorAndExitCodeOne`.
+**SnapCommand_Run_OutputDirectoryMissing_CreatesFolderAndSaves**: The folder of the output file does not exist; it is
+created, the picture is saved into it, and the exit code is 0. This scenario is tested by
+`SnapCommand_Run_OutputDirectoryMissing_CreatesFolderAndSaves`.
+
+**SnapCommand_Run_OutputFolderIsFile_WritesErrorAndExitCodeOne**: The folder of the output file is an existing file, so
+it cannot be created; one `Error:` line (no doubled prefix) is written, the exit code is 1, and the camera was never
+opened. This scenario is tested by `SnapCommand_Run_OutputFolderIsFile_WritesErrorAndExitCodeOne`.
 
 **SnapCommand_Run_UnsupportedExtension_WritesErrorWithoutParameterSuffix**: The output file is a GIF; the error says
 the extension is not supported and lists `.png`, does not contain `(Parameter`, and no camera was opened. This

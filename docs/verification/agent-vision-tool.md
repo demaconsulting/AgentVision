@@ -111,7 +111,8 @@ output that also appears in the combined console output. This scenario is tested
 
 **AgentVisionTool_UnknownArgument_Provided_ReturnsError**: An unrecognized argument
 (`--unknown`) is passed; the tool exits with a non-zero code and standard error contains
-an error message identifying the unknown argument, while standard output holds no error. This scenario is tested by
+an error message identifying the unknown argument, without a `(Parameter` suffix, while standard output holds no error.
+This scenario is tested by
 `AgentVisionTool_UnknownArgument_Provided_ReturnsError`.
 
 **AgentVisionTool_ValidateWithDepth_DepthThree_OutputsCorrectHeadingLevel**: The `--validate`
@@ -227,9 +228,19 @@ non-zero code and no file is created at the specified path. This scenario is tes
 `AgentVisionTool_ValidateWithBadExtension_ExtensionInvalid_ReturnsNonZero`.
 
 **AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero**: The `--validate` flag is combined with
-`--results <path>.trx` in a folder that does not exist; the tool exits with a non-zero code, says that the results file
-could not be written, and creates no folder. This scenario is tested by
+`--results <path>.trx` below an existing file, so that its folder cannot be created; the tool exits with a non-zero
+code, says once that the results file could not be written, and leaves the file as it is. This scenario is tested by
 `AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero`.
+
+**AgentVisionTool_ValidateWithResultsInMissingFolder_CreatesFolderAndFile**: The `--validate` flag is combined with
+`--results <path>.trx` in a folder that does not exist; the tool creates the folder, writes the file, and exits with
+code 0. This scenario is tested by the test of the same name.
+
+**AgentVisionTool_LogFlag_MissingFolder_CreatesFolderAndLog** and
+**AgentVisionTool_LogFlag_FolderCannotBeCreated_ReportsError**: The `--log` flag names a file in a folder that does not
+exist, which is created and receives the log (exit code 0), or a file below an existing file, which gives one
+`Error: Failed to open log file` line without a parameter suffix and exit code 1. These scenarios are tested by the
+tests of the same names.
 
 **AgentVisionTool_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
 sole argument; the combined output lists every root topic with its command, contains no banner, and

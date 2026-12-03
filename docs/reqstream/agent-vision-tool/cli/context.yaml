@@ -190,6 +190,7 @@ sections:
                   mistakes and prevents silent misconfiguration.
                 tests:
                   - Context_Create_UnknownArgument_ThrowsArgumentException
+                  - Context_Create_InvalidArguments_MessageHasNoParameterSuffix
                   - Context_Create_LogFlag_WithoutValue_ThrowsArgumentException
                   - Context_Create_ResultsFlag_WithoutValue_ThrowsArgumentException
                   - Context_Create_ResultAliasFlag_WithoutValue_ThrowsArgumentException
@@ -208,13 +209,16 @@ sections:
                   - Context_WriteError_NotSilent_WritesToConsole
 
               - id: AgentVisionTool-Context-LogOutput
-                title: The Context class shall additionally write output to a log file when the log flag is set.
+                title: >-
+                  The Context class shall additionally write output to a log file when the log flag is set, creating the
+                  folder of the log file when it does not exist.
                 justification: |
                   Provides persistent logging for debugging and audit trails, enabling post-run
                   inspection of tool output without requiring console capture.
                 tests:
                   - Context_Create_LogFlag_OpensLogFile
                   - Context_WriteError_WritesToLogFile
+                  - Context_Create_LogFlag_MissingFolder_CreatesFolderAndWritesLog
 
               - id: AgentVisionTool-Context-Silent
                 title: The Context class shall suppress console output when the silent flag is set.
@@ -263,6 +267,7 @@ sections:
                   compliance workflows.
                 tests:
                   - Context_Create_LogFlag_InvalidPath_ThrowsInvalidOperationException
+                  - Context_Create_LogFlag_FolderIsFile_ThrowsInvalidOperationException
 
               - id: AgentVisionTool-Context-DaemonCommands
                 title: >-

@@ -16,11 +16,11 @@ contains three units: `Context`, `JsonOutput` (the schema of the `--json` result
 
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
-- *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is
-  present. Returns a fully initialized `Context`. Accepts `--result` as a legacy alias for
-  `--results`.
-- *Constraints*: Throws `ArgumentException` for unknown or malformed arguments; throws
-  `InvalidOperationException` when the log file cannot be opened.
+- *Contract*: Parses `string[] args` into flag properties and opens the log file if `--log` is present, creating the
+  folder of the log file when it does not exist. Returns a fully initialized `Context`. Accepts `--result` as a legacy
+  alias for `--results`.
+- *Constraints*: Throws `ArgumentException` (with no parameter name) for unknown or malformed arguments; throws
+  `InvalidOperationException` when the folder of the log file cannot be created or the log file cannot be opened.
 
 **Context.WriteLine**: Writes a message to stdout and to the log file.
 
@@ -82,7 +82,8 @@ passes it to all other units that produce output.
 `HelpCommand` writes its answers to the console itself. It is the one exception to `Context`
 owning all output, because the `help` command is answered before a `Context` exists.
 
-The subsystem has no dependencies on other tool subsystems. `Context` uses .NET BCL types (`Console`, `StreamWriter`)
+The subsystem depends on one other tool subsystem: `Context` calls `PathHelpers.CreateParentDirectory` (see
+*Utilities*) to create the folder of the log file. Otherwise `Context` uses .NET BCL types (`Console`, `StreamWriter`)
 and the library's `ImageOutputOptions` and related value types; `HelpCommand` uses the HelpCards OTS library and reads
 the tool version from `Program.Version`. `Program`, which is the entry point and not a subsystem of its own, hosts the
 subsystem: it creates the `Context` and hands it to the units that produce the output, which is how the subsystem tests

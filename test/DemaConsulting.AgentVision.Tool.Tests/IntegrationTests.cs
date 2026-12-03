@@ -811,29 +811,71 @@ public class IntegrationTests
     }
 
     /// <summary>
-    ///     Test that validate with a results path that cannot be written (its folder does not exist) returns a
+    ///     Test that validate with a results path that cannot be written (its folder is an existing file) returns a
     ///     non-zero exit code and says why.
     /// </summary>
     [Fact]
     public void AgentVisionTool_ValidateWithUnwritableResultsPath_WriteFails_ReturnsNonZero()
     {
-        // Arrange: a results file in a folder that does not exist, so that writing it fails
+        // Arrange: a results file whose folder is an existing file, so that the folder cannot be created
+        var blocker = Path.GetTempFileName();
+        var resultsFile = Path.Combine(blocker, "results.trx");
+
+        try
+        {
+            // Act: run validation with the unwritable path
+            var exitCode = Runner.Run(
+                out var output,
+                "dotnet",
+                _dllPath,
+                "--validate",
+                "--results",
+                resultsFile);
+
+            // Assert: the failure is reported once and exits non-zero, and the blocking file is untouched
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Error: Failed to write results file", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", output, StringComparison.Ordinal);
+            Assert.True(File.Exists(blocker), "The blocking file must remain a file.");
+        }
+        finally
+        {
+            File.Delete(blocker);
+        }
+    }
+
+    /// <summary>
+    ///     Test that validate with a results path in a folder that does not exist creates the folder and the file.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_ValidateWithResultsInMissingFolder_CreatesFolderAndFile()
+    {
+        // Arrange: a results file below a temporary folder that does not exist
         var folder = Path.Combine(Path.GetTempPath(), $"integration_missing_{Guid.NewGuid()}");
-        var resultsFile = Path.Combine(folder, "results.trx");
+        var resultsFile = Path.Combine(folder, "nested", "results.trx");
 
-        // Act: run validation with the unwritable path
-        var exitCode = Runner.Run(
-            out var output,
-            "dotnet",
-            _dllPath,
-            "--validate",
-            "--results",
-            resultsFile);
+        try
+        {
+            // Act: run validation with the results file in the missing folder
+            var exitCode = Runner.Run(
+                out _,
+                "dotnet",
+                _dllPath,
+                "--validate",
+                "--results",
+                resultsFile);
 
-        // Assert: the failure is reported and exits non-zero, and no file or folder was created
-        Assert.NotEqual(0, exitCode);
-        Assert.Contains("Failed to write results file", output, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(folder), "The results folder must not be created.");
+            // Assert: the run succeeded and the results file was written into the new folder
+            Assert.Equal(0, exitCode);
+            Assert.True(File.Exists(resultsFile), "The results file must be written into the created folder.");
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
     }
 
     /// <summary>
@@ -896,6 +938,61 @@ public class IntegrationTests
     }
 
     /// <summary>
+    ///     Test that the log flag with a path in a folder that does not exist creates the folder and writes the log.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_LogFlag_MissingFolder_CreatesFolderAndLog()
+    {
+        // Arrange: a log file below a temporary folder that does not exist
+        var folder = Path.Combine(Path.GetTempPath(), $"integration_log_{Guid.NewGuid()}");
+        var logFile = Path.Combine(folder, "logs", "tool.log");
+
+        try
+        {
+            // Act: run the tool with the log flag
+            var exitCode = Runner.Run(out _, "dotnet", _dllPath, "--log", logFile);
+
+            // Assert: the run succeeded and the log was written into the created folder
+            Assert.Equal(0, exitCode);
+            Assert.Contains("AgentVision Tool version", File.ReadAllText(logFile));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that the log flag with a folder that cannot be created (an existing file has its name) reports one
+    ///     error and exits 1.
+    /// </summary>
+    [Fact]
+    public void AgentVisionTool_LogFlag_FolderCannotBeCreated_ReportsError()
+    {
+        // Arrange: an existing file used as the folder of the log file
+        var blocker = Path.GetTempFileName();
+
+        try
+        {
+            // Act: run the tool with the blocked log path
+            var exitCode = Runner.Run(out var output, "dotnet", _dllPath, "--log", Path.Combine(blocker, "tool.log"));
+
+            // Assert: the error is reported once, without a parameter suffix, and the exit code is 1
+            Assert.Equal(1, exitCode);
+            Assert.Contains("Error: Failed to open log file", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("(Parameter", output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(blocker);
+        }
+    }
+
+    /// <summary>
     ///     Test that validate with --results flag generates a JUnit XML file.
     /// </summary>
     [Fact]
@@ -951,6 +1048,7 @@ public class IntegrationTests
         Assert.NotEqual(0, exitCode);
         Assert.Contains("Error", stderr);
         Assert.Contains("--unknown", stderr);
+        Assert.DoesNotContain("(Parameter", stderr);
         Assert.DoesNotContain("Error", stdout);
     }
 

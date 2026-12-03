@@ -22,6 +22,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Imaging;
+using DemaConsulting.AgentVision.Tool.Utilities;
 
 namespace DemaConsulting.AgentVision.Tool.Cli;
 
@@ -268,10 +269,19 @@ internal sealed class Context : IDisposable
     ///     Opens the log file for writing
     /// </summary>
     /// <param name="logFile">Log file path</param>
+    /// <remarks>
+    ///     The folder of the log file is created when it does not exist.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when the folder cannot be created or the file cannot be opened.
+    /// </exception>
     private void OpenLogFile(string logFile)
     {
         try
         {
+            // Create the folder of the log file when it does not exist
+            PathHelpers.CreateParentDirectory(logFile);
+
             // Open with AutoFlush enabled so log entries are immediately written to disk
             // even if the application terminates unexpectedly before Dispose is called
             _logWriter = new StreamWriter(logFile, append: false) { AutoFlush = true };
@@ -928,7 +938,8 @@ internal sealed class Context : IDisposable
                     return index + 1;
 
                 default:
-                    throw new ArgumentException($"Unsupported argument '{arg}'", nameof(args));
+                    // No parameter name: Program prints the message, which must not end in "(Parameter 'args')"
+                    throw new ArgumentException($"Unsupported argument '{arg}'");
             }
         }
 
@@ -949,7 +960,7 @@ internal sealed class Context : IDisposable
         {
             if (index >= args.Length || IsOptionToken(args[index]))
             {
-                throw new ArgumentException($"{arg} requires {description}", nameof(args));
+                throw new ArgumentException($"{arg} requires {description}");
             }
 
             return args[index];
@@ -978,7 +989,7 @@ internal sealed class Context : IDisposable
             var value = GetRequiredStringArgument(arg, args, index, description);
             if (!int.TryParse(value, out var result) || result < min || result > max)
             {
-                throw new ArgumentException($"{arg} requires an integer between {min} and {max} for {description}", nameof(args));
+                throw new ArgumentException($"{arg} requires an integer between {min} and {max} for {description}");
             }
 
             return result;
@@ -1009,8 +1020,7 @@ internal sealed class Context : IDisposable
             {
                 throw new ArgumentException(
                     $"{arg} requires four integers x,y,width,height, where x and y are not negative and " +
-                    $"width and height are positive, but got '{value}'{QuoteHint(arg, value)}",
-                    nameof(args));
+                    $"width and height are positive, but got '{value}'{QuoteHint(arg, value)}");
             }
 
             return new CropRectangle(numbers[0], numbers[1], numbers[2], numbers[3]);
@@ -1053,8 +1063,7 @@ internal sealed class Context : IDisposable
             throw new ArgumentException(
                 $"{arg} requires four numbers x,y,width,height as fractions of the frame, where x and y are from 0 " +
                 $"up to 1, width and height are above 0 and at most 1, and the region stays inside the frame, but got '{value}'" +
-                QuoteHint(arg, value),
-                nameof(args));
+                QuoteHint(arg, value));
         }
 
         /// <summary>
@@ -1089,8 +1098,7 @@ internal sealed class Context : IDisposable
             {
                 throw new ArgumentException(
                     $"{arg} requires one cell such as C3 or two opposite corners such as C3:D4 (a column letter A " +
-                    $"to Z and a row number 1 to {ImageGrid.MaxRows}), but got '{value}'",
-                    nameof(args));
+                    $"to Z and a row number 1 to {ImageGrid.MaxRows}), but got '{value}'");
             }
         }
 
@@ -1108,8 +1116,7 @@ internal sealed class Context : IDisposable
                 || !(factor > 0 && factor <= 1))
             {
                 throw new ArgumentException(
-                    $"{arg} requires a number above 0 and at most 1 (a picture is never enlarged), but got '{value}'",
-                    nameof(args));
+                    $"{arg} requires a number above 0 and at most 1 (a picture is never enlarged), but got '{value}'");
             }
 
             return ImageScale.FromFactor(factor);
@@ -1129,8 +1136,7 @@ internal sealed class Context : IDisposable
             {
                 throw new ArgumentException(
                     $"{arg} requires columns and rows as CxR, for example 8x6 (1 to {ImageGrid.MaxColumns} columns " +
-                    $"and 1 to {ImageGrid.MaxRows} rows), but got '{value}'",
-                    nameof(args));
+                    $"and 1 to {ImageGrid.MaxRows} rows), but got '{value}'");
             }
 
             return grid;
@@ -1151,8 +1157,7 @@ internal sealed class Context : IDisposable
                 || result <= 0)
             {
                 throw new ArgumentException(
-                    $"{arg} requires a number above 0 for a frame rate in frames per second, but got '{value}'",
-                    nameof(args));
+                    $"{arg} requires a number above 0 for a frame rate in frames per second, but got '{value}'");
             }
 
             return result;

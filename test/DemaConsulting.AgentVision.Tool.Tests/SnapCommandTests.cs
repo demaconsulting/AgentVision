@@ -402,22 +402,58 @@ public class SnapCommandTests
     }
 
     /// <summary>
-    ///     Test that a missing output folder gives an error message and exit code 1 before the camera is opened.
+    ///     Test that a missing output folder is created, so the picture is saved into it.
     /// </summary>
     [Fact]
-    public void SnapCommand_Run_OutputDirectoryMissing_WritesErrorAndExitCodeOne()
+    public void SnapCommand_Run_OutputDirectoryMissing_CreatesFolderAndSaves()
     {
-        // Arrange: an output file in a folder that does not exist
-        var path = Path.Combine(Path.GetTempPath(), $"snap_missing_{Guid.NewGuid()}", "frame.png");
+        // Arrange: an output file two folders below a temporary folder that does not exist
+        var root = Path.Combine(Path.GetTempPath(), $"snap_missing_{Guid.NewGuid()}");
+        var path = Path.Combine(root, "pictures", "frame.png");
+        try
+        {
+            // Act: snap the camera
+            var result = RunCommand(CreateSource(), "snap", "--camera", "0", "--output", path, "--warmup", "0");
+
+            // Assert: the folder was created and the picture saved into it
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(string.Empty, result.Error);
+            Assert.Equal((64, 48), ReadSize(path));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Test that an output folder that cannot be created (an existing file has its name) gives one error message
+    ///     and exit code 1 before the camera is opened.
+    /// </summary>
+    [Fact]
+    public void SnapCommand_Run_OutputFolderIsFile_WritesErrorAndExitCodeOne()
+    {
+        // Arrange: an existing file used as the folder of the output file
+        var blocker = Path.GetTempFileName();
         var source = CreateSource();
+        try
+        {
+            // Act: snap the camera into the blocked folder
+            var result = RunCommand(source, "snap", "--camera", "0", "--output", Path.Combine(blocker, "frame.png"));
 
-        // Act: snap the camera
-        var result = RunCommand(source, "snap", "--camera", "0", "--output", path);
-
-        // Assert: the error says so and the camera was never opened
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("does not exist", result.Error);
-        Assert.Equal(0, source.OpenCount);
+            // Assert: one error line with a single prefix, exit code 1, and the camera was never opened
+            Assert.Equal(1, result.ExitCode);
+            Assert.StartsWith("Error: ", result.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Error: Error", result.Error, StringComparison.Ordinal);
+            Assert.Equal(0, source.OpenCount);
+        }
+        finally
+        {
+            File.Delete(blocker);
+        }
     }
 
     /// <summary>

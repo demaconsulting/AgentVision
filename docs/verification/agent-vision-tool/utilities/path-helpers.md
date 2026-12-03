@@ -74,3 +74,21 @@ the `basePath` argument; an `ArgumentNullException` is thrown, confirming the nu
 as the `relativePath` argument; an `ArgumentNullException` is thrown, confirming the null guard
 on `relativePath`. This scenario is tested by
 `PathHelpers_SafePathCombine_NullRelativePath_ThrowsArgumentNullException`.
+
+**PathHelpers_CreateParentDirectory_MissingFolders_CreatesThem**: A file path two folders below a folder that does not
+exist is passed; both folders are created and the file itself is not. This scenario is tested by the test of the same
+name.
+
+**PathHelpers_CreateParentDirectory_ExistingFolder_LeavesItUnchanged**: A file path in an existing folder that holds a
+file is passed; the folder and its file are unchanged. This scenario is tested by the test of the same name.
+
+**PathHelpers_CreateParentDirectory_BareFileName_DoesNothing**: A file name without a folder is passed; nothing is
+created. This scenario is tested by the test of the same name.
+
+**PathHelpers_CreateParentDirectory_ParentIsFile_ThrowsIOException**: A file path whose folder is an existing file is
+passed; an `IOException` is thrown. This scenario is tested by the test of the same name.
+
+**PathHelpers_CreateParentDirectory_BlankPath_ThrowsArgumentException** and
+**PathHelpers_CreateParentDirectory_NullPath_ThrowsArgumentNullException**: An empty or blank path throws
+`ArgumentException` and `null` throws `ArgumentNullException`. These scenarios are tested by the tests of the same
+names.

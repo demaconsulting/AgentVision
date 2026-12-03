@@ -54,6 +54,8 @@ flowchart TD
     DaemonControlCommands --> DaemonClient
     Validation --> Program
     Validation --> PathHelpers
+    Context --> PathHelpers
+    SnapCommand --> PathHelpers
 ```
 
 `Program` is the entry point. It first offers the arguments to `HelpCommand`, which answers the `help` command from the
@@ -68,7 +70,8 @@ which opens the camera, saves one picture, and closes the camera, and reports th
 `DaemonCommands` subsystem starts the daemon as a detached copy of the tool (`StartCommand`), makes a process the daemon
 (`DaemonHostCommand`, over the library's `DaemonServer`), and controls it through the library's client
 (`DaemonControlCommands`); the daemon keeps cameras open between commands. `Validation` calls `Program.Run` recursively
-to exercise the tool during self-testing, and uses `PathHelpers` to construct safe temporary file paths.
+to exercise the tool during self-testing, and uses `PathHelpers` to construct safe temporary file paths. `Context`,
+`Validation`, and `SnapCommand` use `PathHelpers` to create the folder of an output file before it is written.
 
 ## External Interfaces
 
@@ -96,15 +99,18 @@ to exercise the tool during self-testing, and uses `PathHelpers` to construct sa
   found; the `snap` command returns 0 only when the picture was saved; `stop`, `status`, and `close --all` return 0 also
   when no daemon runs, while `open` and `close --camera` return 1 then.
 - *Constraints*: Unknown arguments, a command given twice, two different commands, an option without a command that
-  accepts it, a command without an option that it requires, and invalid option
-  values cause exit code 1 and an error message on stderr. Argument
-  errors are found before `--silent` and `--log` take effect, so they are always printed and never
-  logged. The environment variable `AGENTVISION_INSTANCE` (letters, digits, `-`, and `_`, at most 32 characters)
-  selects a separate daemon for the commands that use one; the daemon is per user, so agents that share a machine each
-  set it to their own name, and `status` names the instance in use (`default` when it is not set). The usage text
-  (`--help`) starts with a quick start of the common workflow, and the `getting-started` topic holds that workflow, the
-  sizes that `snap` returns, the sharing of a machine, and the quoting of comma lists (PowerShell splits an unquoted
-  comma list, so `--crop` and `--region` values are quoted).
+  accepts it, a command without an option that it requires, and invalid option values cause exit code 1 and an error
+  message on stderr. An option that takes a value treats a following option (`--...`, `-?`, `-h`, or `-v`) as a missing
+  value, and argument errors name no parameter. *Error reporting and `--silent`/`--log`*: argument errors, and a log
+  file that cannot be opened, are found while the `Context` is being created, before `--silent` and `--log` take effect,
+  so they are always printed to stderr and never logged. Every error found after that is reported through the `Context`:
+  `--silent` hides it from the console, `--log` records it, and the exit code is 1 either way. An expected failure that
+  escapes to `Program.Main` is printed to stderr like an argument error. The environment variable `AGENTVISION_INSTANCE`
+  (letters, digits, `-`, and `_`, at most 32 characters) selects a separate daemon for the commands that use one; the
+  daemon is per user, so agents that share a machine each set it to their own name, and `status` names the instance in
+  use (`default` when it is not set). The usage text (`--help`) starts with a quick start of the common workflow, and
+  the `getting-started` topic holds that workflow, the sizes that `snap` returns, the sharing of a machine, and the
+  quoting of comma lists (PowerShell splits an unquoted comma list, so `--crop` and `--region` values are quoted).
 
 **Background Daemon**: The long-lived process that keeps cameras open.
 
@@ -143,8 +149,8 @@ to exercise the tool during self-testing, and uses `PathHelpers` to construct sa
 - *Type*: Standard I/O.
 - *Role*: Provider.
 - *Contract*: Writes error messages in red when a failure occurs, including the camera, file, and region errors of
-  the `snap` command. Suppressed when `--silent`
-  is active but the exit code is still set to 1.
+  the `snap` command. Errors reported through the context are suppressed when `--silent` is active, but the exit code is
+  still set to 1; argument errors are always written (see *Error reporting* under Command-Line Interface).
 - *Constraints*: Color output requires a terminal that supports `ConsoleColor`.
 
 **Picture File**: The file that the `snap` command writes.
@@ -155,15 +161,17 @@ to exercise the tool during self-testing, and uses `PathHelpers` to construct sa
   format that the extension (`.png`, `.jpg`, `.jpeg`, `.bmp`) chooses, with the region, scale, and grid that the options
   ask for (select the region, scale it, then draw the grid).
   An existing file is overwritten.
-- *Constraints*: The folder must exist. When the command fails, no new file is written.
+- *Constraints*: The folder of each output file is created when it does not exist; a folder that cannot be created is
+  reported as an error with exit code 1. When the command fails, no new file is written.
 
 **Log File**: Optional persistent output file.
 
 - *Type*: File.
 - *Role*: Provider.
 - *Contract*: When `--log <file>` is supplied, all `Context.WriteLine` and `Context.WriteError`
-  output is written to the file regardless of `--silent`. The file is truncated at open.
-- *Constraints*: The path must be writable; failure to open the file raises an
+  output is written to the file regardless of `--silent`. The file is truncated at open, and its folder is created when
+  it does not exist.
+- *Constraints*: The path must be writable; failure to create the folder or open the file raises an
   `InvalidOperationException` and causes exit code 1.
 
 **Results File**: Optional self-validation results file.
@@ -172,8 +180,9 @@ to exercise the tool during self-testing, and uses `PathHelpers` to construct sa
 - *Role*: Provider.
 - *Contract*: When `--results <file>` is supplied alongside `--validate`, self-validation results
   are serialized to the file. Extension `.trx` selects MSTest TRX format; `.xml` selects JUnit
-  XML format.
-- *Constraints*: Any other extension causes an error message and exit code 1; no file is written.
+  XML format. The folder of the file is created when it does not exist.
+- *Constraints*: Any other extension causes an error message and exit code 1; no file is written. A folder that
+  cannot be created, or a file that cannot be written, is reported through the `Context` and causes exit code 1.
 
 ## Dependencies
 
@@ -215,7 +224,10 @@ N/A - not a safety-classified software item.
    - `start` command → `StartCommand.Run(context)`; `stop`, `status`, `open`, or `close` command → the matching
      method of `DaemonControlCommands`; no banner.
    - None → `RunToolLogic(context)`, which prints the banner and writes one line of guidance.
-5. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise).
+5. `Program.Main` returns `context.ExitCode` (0 if no errors were reported, 1 otherwise). An expected failure that
+   escapes to `Program.Main` (an argument, operation, file-system, bad-data, camera, or daemon exception; see
+   `Program.IsExpectedError`) is written to stderr as `Error: {message}` and causes exit code 1; any other exception
+   is written as `Unexpected error: {message}` and re-thrown.
 
 ## Design Constraints
 
@@ -231,3 +243,6 @@ N/A - not a safety-classified software item.
   given and resolved against the working directory, and a path that cannot be written is reported as an error (the
   log file as an `InvalidOperationException`, the picture file and the results file as an `Error: ...` message). The
   AgentVisionCore library checks the output extension and folder of a picture.
+- Output folders: every output file path (`--log`, `--results`, and each `--output`) is passed to
+  `PathHelpers.CreateParentDirectory` before the file is written, so a missing folder is created the same way for every
+  output.

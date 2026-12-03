@@ -32,6 +32,20 @@ namespace DemaConsulting.AgentVision.Tool.SelfTest;
 internal static class Validation
 {
     /// <summary>
+    ///     Minimum width of the name column of the validation information table.
+    /// </summary>
+    private const int MinimumNameWidth = 19;
+
+    /// <summary>
+    ///     Minimum width of the value column of the validation information table.
+    /// </summary>
+    /// <remarks>
+    ///     Typical values fit in 50 characters; a longer value (for example a long Linux OS description) widens the
+    ///     whole column, header and separator included, so every line of the table keeps the same width.
+    /// </remarks>
+    private const int MinimumValueWidth = 50;
+
+    /// <summary>
     ///     Runs self-validation tests and optionally writes results to a file.
     /// </summary>
     /// <param name="context">The context containing command line arguments and program state.</param>
@@ -107,15 +121,29 @@ internal static class Validation
         var heading = new string('#', context.HeadingDepth);
         context.WriteLine($"{heading} DEMA Consulting AgentVision Tool");
         context.WriteLine("");
-        context.WriteLine("| Information         | Value                                              |");
-        context.WriteLine("| :------------------ | :------------------------------------------------- |");
-        context.WriteLine($"| Tool Version        | {Program.Version,-50} |");
-        context.WriteLine($"| Machine Name        | {Environment.MachineName,-50} |");
-        context.WriteLine($"| OS Version          | {RuntimeInformation.OSDescription,-50} |");
-        context.WriteLine($"| DotNet Runtime      | {RuntimeInformation.FrameworkDescription,-50} |");
-        context.WriteLine($"| Time Stamp          | {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC{"",-29} |");
+        // Collect the rows first so the columns can be as wide as their longest entry
+        (string Name, string Value)[] rows =
+        [
+            ("Tool Version", Program.Version),
+            ("Machine Name", Environment.MachineName),
+            ("OS Version", RuntimeInformation.OSDescription),
+            ("DotNet Runtime", RuntimeInformation.FrameworkDescription),
+            ("Time Stamp", $"{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
+        ];
+        var nameWidth = Math.Max(MinimumNameWidth, rows.Max(row => row.Name.Length));
+        var valueWidth = Math.Max(MinimumValueWidth, rows.Max(row => row.Value.Length));
+
+        // Write the header, the separator, and every row with the same two column widths
+        context.WriteLine($"| {"Information".PadRight(nameWidth)} | {"Value".PadRight(valueWidth)} |");
+        context.WriteLine($"| :{new string('-', nameWidth - 1)} | :{new string('-', valueWidth - 1)} |");
+        foreach (var (name, value) in rows)
+        {
+            context.WriteLine($"| {name.PadRight(nameWidth)} | {value.PadRight(valueWidth)} |");
+        }
+
         context.WriteLine("");
     }
+
 
     /// <summary>
     ///     Runs a test for version display functionality.
@@ -364,6 +392,8 @@ internal static class Validation
                 return;
             }
 
+            // Create the folder of the results file when it does not exist, then write the file
+            PathHelpers.CreateParentDirectory(context.ResultsFile);
             File.WriteAllText(context.ResultsFile, content);
             context.WriteLine($"Results written to {context.ResultsFile}");
         }

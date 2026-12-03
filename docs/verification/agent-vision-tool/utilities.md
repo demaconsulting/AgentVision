@@ -45,3 +45,7 @@ succeeds. This scenario is tested by
 passed to `Directory.CreateDirectory`; the directory is created at the expected location within
 the base directory. This scenario is tested by
 `UtilitiesSubsystem_DirectoryCreationWorkflow_ValidPaths_CreatesDirectories`.
+
+**UtilitiesSubsystem_OutputFileWorkflow_MissingFolder_CreatesFolderSoTheFileCanBeWritten**: A safe output path below a
+folder that does not exist is built with `SafePathCombine`, its folder is created with `CreateParentDirectory`, and the
+file is written and read back. This scenario is tested by the test of the same name.

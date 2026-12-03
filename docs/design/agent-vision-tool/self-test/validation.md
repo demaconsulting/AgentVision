@@ -24,12 +24,14 @@ tool's requirements; it verifies that the tool behaves correctly in the deployme
 - *Postconditions*: A summary has been printed; if `context.ResultsFile` was set, a results
   file has been written or an error has been recorded for an unsupported extension.
 
-Calls `PrintValidationHeader`, constructs a `TestResults` object named
-`"AgentVision Tool Self-Validation"`, calls `RunVersionTest`, `RunHelpTest`, and `RunCamerasTest`, prints
-totals (using `WriteError` if any tests failed), and calls `WriteResultsFile` if
-`context.ResultsFile` is set. An overload takes the source of the cameras (`ICameraSource`) for the cameras test and
-passes it to `Program.Run`, so that a test can run the self-validation over fake cameras; `Run(context)` uses the
-cameras of the host.: Verifies that `--version` produces a version string.
+Calls `PrintValidationHeader`, which writes the information table (tool version, machine name, OS version, .NET runtime,
+and time stamp) with the header, the separator, and every row at the same computed column widths (the name column at
+least 19 characters and the value column at least 50, each widened to its longest entry), constructs a `TestResults`
+object named `"AgentVision Tool Self-Validation"`, calls `RunVersionTest`, `RunHelpTest`, and `RunCamerasTest`, prints
+totals (using `WriteError` if any tests failed), and calls `WriteResultsFile` if `context.ResultsFile` is set. An
+overload takes the source of the cameras (`ICameraSource`) for the cameras test and passes it to `Program.Run`, so that
+a test can run the self-validation over fake cameras; `Run(context)` uses the cameras of the host.: Verifies that
+`--version` produces a version string.
 
 - *Parameters*: `Context context`, `DemaConsulting.TestResults.TestResults testResults`.
 - *Returns*: `void`.
@@ -69,7 +71,9 @@ Any exception is caught by a broad `catch (Exception)` and recorded via `HandleT
 
 Determines the format from the file extension: `.trx` uses `TrxSerializer.Serialize`; `.xml`
 uses `JUnitSerializer.Serialize`. Any other extension calls `context.WriteError` with a
-descriptive message and returns without writing. File-write exceptions are caught by a broad
+descriptive message and returns without writing. Otherwise the folder of the file is created with
+`PathHelpers.CreateParentDirectory` when it does not exist, then the file is written. Folder and file-write exceptions
+are caught by a broad
 `catch (Exception)` and reported via `context.WriteError`.
 
 **CreateTestResult**: Creates a `TestResult` pre-populated with class and code-base metadata.
@@ -115,7 +119,8 @@ the method returns without writing a file, causing `context.ExitCode` to return 
 
 - **Context** — output channel for header lines, test result lines, and summary totals.
 - **Program** — `Program.Run` is called within each test runner to exercise the tool.
-- **PathHelpers** — `SafePathCombine` constructs log file paths inside temporary directories.
+- **PathHelpers** — `SafePathCombine` constructs log file paths inside temporary directories, and
+  `CreateParentDirectory` creates the folder of the results file.
 - **DemaConsulting.TestResults** — `TestResults`, `TestResult`, and `TestOutcome` types for
   accumulating and representing self-validation results.
 - **DemaConsulting.TestResults.IO** — `TrxSerializer` and `JUnitSerializer` for serializing

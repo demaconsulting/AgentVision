@@ -333,3 +333,15 @@ is refused; scales are accepted. **Context_Create_Json_AcceptedWithCommandsAndRe
 with each command and refused alone, with the commands named. **Context_Create_RepeatedJson_ThrowsOnlyOnce**: `--json`
 given twice, for `cameras`, `snap`, and `status`, is refused with `--json can be given only once`. Each scenario is
 tested by the test of the same name.
+
+**Context_Create_LogFlag_MissingFolder_CreatesFolderAndWritesLog**: `Create` is called with `--log` in a folder that
+does not exist; the folder is created and the log holds the written line. This scenario is tested by the test of the
+same name.
+
+**Context_Create_LogFlag_FolderIsFile_ThrowsInvalidOperationException**: `Create` is called with `--log` below an
+existing file; an `InvalidOperationException` whose message starts with `Failed to open log file` is thrown. This
+scenario is tested by the test of the same name.
+
+**Context_Create_InvalidArguments_MessageHasNoParameterSuffix**: `Create` is called with an unknown argument, an option
+without its value, a value out of range, and an invalid picture option; each `ArgumentException` has no parameter name
+and its message no `(Parameter` suffix. This scenario is tested by the test of the same name.

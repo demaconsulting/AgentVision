@@ -162,3 +162,23 @@ in the *AgentVisionTool* verification design.
 **Program_Main_JsonWithInvalidArguments_WritesErrorObjectOnStdout**: `Main` with `snap --json --camera 0` (no output)
 writes one error object with the kind `invalidArguments` and the command `snap` on stdout, nothing on stderr, and
 returns 1. This scenario is tested by the test of the same name.
+
+**Program_IsExpectedError_ExpectedFailure_ReturnsTrue** and **Program_IsExpectedError_ProgrammingError_ReturnsFalse**:
+`IsExpectedError` is called with an argument, operation, I/O (also a missing folder), access, format, invalid-data,
+camera-not-found, and daemon exception, each of which is classified as expected, and with a null-reference and an
+index exception, which are not. These scenarios are tested by the tests of the same names; they verify the
+classification, while the scenarios below verify the report end to end.
+
+**Program_Main_UnsupportedArgument_PrintsErrorWithoutParameterSuffix**: `Main` with `["--unknown"]` writes exactly
+`Error: Unsupported argument '--unknown'` to stderr, with no `(Parameter 'args')` suffix, and returns 1. This scenario
+is tested by the test of the same name.
+
+**Program_Main_LogFolderIsFile_PrintsErrorAndReturnsOne** and
+**Program_Main_LogInMissingFolder_CreatesFolderAndWritesLog**: `Main` with `--log` below an existing file writes one
+`Error: Failed to open log file ...` line (no doubled prefix) and returns 1; `Main` with `--log` in a folder that does
+not exist creates the folder, writes the log, and returns 0. These scenarios are tested by the tests of the same names.
+
+**Program_Run_ValidateResultsFolderIsFile_ReportsErrorAndExitCodeOne** and
+**Program_Run_SnapOutputFolderIsFile_ReportsErrorAndExitCodeOne**: `Run` with `--validate --results` below an existing
+file, and with `snap` whose `--output` is below an existing file, reports one `Error:` line (no doubled prefix) and exit
+code 1; the snap opens no camera. These scenarios are tested by the tests of the same names.
