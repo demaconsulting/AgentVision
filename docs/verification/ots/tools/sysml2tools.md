@@ -33,8 +33,9 @@ assertions on its actual pipeline output:
   omits the diagram silently - so a successful Pandoc/WeasyPrint build is not sufficient evidence
   that render succeeded. Instead, `SysML2Tools_DesignDiagramsSvg` is a FileAssert test that runs
   immediately after the render step and directly asserts that each expected SVG file
-  (`SoftwareStructureView.svg`, `AgentVisionToolView.svg`, `CliView.svg`, `SelfTestView.svg`,
-  `UtilitiesView.svg`, `OtsView.svg`) exists in `docs/design/generated/`, has a non-trivial size, and is
+  (`SoftwareStructureView.svg`, `AgentVisionCoreView.svg`, `CamerasView.svg`, `CaptureView.svg`, `ImagingView.svg`,
+  `DaemonView.svg`, `AgentVisionToolView.svg`, `CliView.svg`, `DaemonCommandsView.svg`, `SelfTestView.svg`,
+  `UtilitiesView.svg`, `ToolchainView.svg`) exists in `docs/design/generated/`, has a non-trivial size, and is
   well-formed XML with an `<svg>` root element. This is the only evidence that render actually
   produced the required diagrams against the real model.
 

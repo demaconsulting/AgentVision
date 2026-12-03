@@ -1,5 +1,6 @@
 package AgentVisionTool_Validation {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
 
     part def Validation {
         doc /* Orchestrates the self-validation test suite and reports pass/fail results. */
@@ -12,4 +13,7 @@ package AgentVisionTool_Validation {
             requirementFiles = ("docs/reqstream/agent-vision-tool/self-test/validation.yaml");
         }
     }
+
+    // Collects the self-validation results and writes them as TRX or JUnit XML files
+    dependency Validation to TestResults;
 }

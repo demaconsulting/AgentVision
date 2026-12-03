@@ -3,7 +3,7 @@
 This document describes the integration and usage design for the `CanvasNet` OTS software item (the
 `DemaConsulting.CanvasNet` NuGet package, a .NET imaging library of DEMA Consulting). It is the library that the
 AgentVisionCore system uses at run time. (The CanvasNet command-line tool that renders the diagrams of the
-documentation is a separate, build-time use, covered by the documentation tooling and not by this item.)
+documentation is a separate, build-time OTS tool, covered by *CanvasNet Tool* and not by this item.)
 
 ### Purpose
 

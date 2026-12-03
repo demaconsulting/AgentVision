@@ -103,12 +103,12 @@ to carry camera logic of its own.
 - **Runtime**: FlashCap, the runtime OTS item that discovers and drives the video capture devices (see *FlashCap
   Integration Design*); only the *FlashCapCameraSource* and *FlashCapCameraDevice* units reference it. CanvasNet, the
   runtime OTS item that decodes, crops, resizes, draws on, and saves pictures (see *CanvasNet Integration Design*); only
-  the *FrameDecoder*, *CameraImage*, and *GridOverlay* units reference it.
-- **Build time**: SourceLink and the SBOM targets package (both private to the build), and the .NET and Sonar
-  analyzers (private to the build). None of these flows to consumers of the package. They are repository build
-  infrastructure and not OTS items with their own integration records; *OTS Software Integration Design* explains the
-  classification.
-- **Test time**: xUnit for the test project (see *OTS Software Integration Design*).
+  the *FrameDecoder*, *CameraImage*, *GridOverlay*, and *ImageMontage* units reference it.
+
+The build infrastructure packages (SourceLink, the SBOM targets package, and the .NET and Sonar analyzers) are private
+to the build and do not flow to consumers of the package, and the OTS tools that build and test the library (xUnit
+among them) are parts of the `Toolchain`; neither is a dependency of the library (see *OTS Software Integration
+Design*).
 
 ## Risk Control Measures
 
