@@ -318,7 +318,7 @@ internal static class Program
         context.WriteLine($"Usage: {tool} [options] <command>");
         context.WriteLine($"       {tool} help [topic]");
         context.WriteLine("");
-        context.WriteLine("Quick start (N is the camera number that cameras shows):");
+        context.WriteLine($"Quick start (N is the camera number that '{tool} cameras' lists):");
         context.WriteLine($"  {tool} cameras");
         context.WriteLine($"  {tool} start");
         context.WriteLine($"  {tool} snap --camera N --output overview.png --max-size 640 --grid");
