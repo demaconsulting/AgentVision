@@ -93,19 +93,20 @@ then save only the cells that matter. N is the camera number that
    instead, run `{{tool}} open --camera N` after start; it waits until the
    camera delivers. The daemon runs until you stop it.
 3. Glance. The first snap saves the whole frame, at most 640 pixels on its
-   longer side, with the labeled grid on it. It prints a result line such as:
+   longer side, with the labeled grid on it. It is the first snap of the camera,
+   so it opens the camera and prints a result line such as:
 
    ```text
-   Saved overview.png (640x360) from Webcam; frame 3840x2160, region 0,0,3840,2160
+   Saved overview.png (640x360) from Webcam; frame 3840x2160, region 0,0,3840,2160; camera opened for this snap
    ```
 
-   That is the size of the saved picture, the size of the full frame, and the
-   part of the frame that the picture shows; "; camera opened for this snap"
-   follows when the snap had to open the camera. Look at overview.png and pick
+   That is the size of the saved picture, the size of the full frame, the part
+   of the frame that the picture shows, and that this snap opened the camera;
+   after open, the line ends with the region. Look at overview.png and pick
    the cells that matter. The grid has 8 columns (A to H) and 6 rows (1 to 6),
    with A1 at the top left.
 4. Focus. The second snap saves only the block of cells C3 to D4, at full
-   resolution, and prints:
+   resolution. The camera is open now, so it prints:
 
    ```text
    Saved detail.png (960x720) from Webcam; frame 3840x2160, region 960,720,960,720

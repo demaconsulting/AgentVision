@@ -83,12 +83,13 @@ A format is `{width, height, pixelFormat, framesPerSecond}`, and a camera is
   (which only widens the text listing) changes nothing here.
 - snap: `cameras[]` of
   `{index, name, id, backend, format, openedNow, frame}`, where frame is
-  `{width, height, sequence, capturedAt}` (every camera for `--camera all`); `outputs[]` in --output order of
+  `{width, height, sequence, capturedAt}` (for `--camera all`, one entry per camera in the picture: every
+  camera, or with the daemon every camera open in it); `outputs[]` in --output order of
   `{path, fullPath, width, height, region, composite, meanBrightness, dark}`,
   where region is `{x, y, width, height}` in full-frame pixels (null for a
   composite) and meanBrightness is 0 to 1.
-- status: running, instance, processId, protocol, startedAt (null when no daemon
-  runs), and `cameras[]` of a camera plus openedAt, framesReceived,
+- status: running, instance, processId, protocol, startedAt (the last three null
+  when no daemon runs), and `cameras[]` of a camera plus openedAt, framesReceived,
   lastFrameAgeSeconds, state.
 - open: camera, alreadyOpen.
 - close: daemonRunning, `closed[]` of cameras.
@@ -96,6 +97,8 @@ A format is `{width, height, pixelFormat, framesPerSecond}`, and a camera is
   protocol, startedAt.
 - stop: wasRunning, instance.
 
-All files of one snap come from one frame: `cameras[0].frame.sequence` names it
-once for every output. The index of a camera is null when it is not in the list.
+All files of a snap of one camera come from one frame: `cameras[0].frame.sequence`
+names it once for every output. A snap of `--camera all` takes one frame of each
+camera and composes all of them into every output, so each entry of `cameras[]`
+names the frame of its camera with its own sequence. The index of a camera is null when it is not in the list.
 --silent hides the object too; --log records it.

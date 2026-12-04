@@ -97,8 +97,7 @@ examples:
     expect: 'must come after the --output'
 ---
 Glance, then focus: save the whole frame small with a labeled grid, then save
-only the cells that matter. A large frame costs time and tokens that a first
-look does not need.
+only the cells that matter.
 
 ```shell
 {{tool}} snap --camera 1 --output glance.png --max-size 640 --grid
@@ -147,7 +146,8 @@ list into separate arguments, so quote --crop (pixels) and --region (fractions)
 
 The line that snap prints for each output names the size of the saved picture,
 the size of the full frame, and the part of the frame that the picture shows,
-written the way --crop takes it:
+written the way --crop takes it; a snap that opens the camera adds
+"; camera opened for this snap":
 
 ```text
 Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360
@@ -163,7 +163,7 @@ Repeat --output. The options --crop, --region, --cell, --max-size, --scale,
 {{tool}} snap --camera 1 --output overview.png --max-size 640 --grid --output dresser.png --cell A3:C5
 ```
 
-All files come from the same captured frame (at most 16, with different names).
+All files come from the same captured frame of the camera (at most 16, with different names).
 --camera, the capture options, and --json are global: give each once, anywhere.
 A picture option before the first --output is an error
 ([[#option-before-output]]).
