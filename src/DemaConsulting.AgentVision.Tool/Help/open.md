@@ -39,42 +39,55 @@ examples:
     exit: 1
     expect: 'requires --camera'
 ---
-`{{tool}} open` opens a camera in the running daemon and waits for its
-first frame, so the next `snap` of that camera is instant. The command that
-[[#open]] prints opens camera 1. On success it prints
-`Opened camera 1: <name> (1280x720 JPEG 30 fps)` and exits 0.
+`{{tool}} open` opens a camera in the running daemon and waits for its first
+frame, so the next snap of that camera is instant ([[#open]]):
 
-You do not have to open a camera: the first `snap` of a camera opens it (several
-seconds), and the camera stays open. Use `open` right after `start` to pay the
+```shell
+{{tool}} open --camera 1
+```
+
+On success it prints `Opened camera 1: NAME (1280x720 JPEG 30 fps)` and exits 0.
+
+You do not have to open a camera: the first snap of a camera opens it (several
+seconds), and the camera stays open. Use open right after start to pay the
 start-up time at a moment you choose, for example while you set up the scene.
 
-| Option | Meaning |
-| --- | --- |
-| `--camera <camera>` | Required. The camera: its index, `Id`, or name. |
-| `--capture-width <px>`, `--capture-height <px>` | Capture at this size; default: the highest. |
-| `--fps <n>` | Prefer this capture frame rate. |
-| `--warmup <ms>` | Discard the frames of the first milliseconds. |
+## Options
 
-**Capture format.** Opening a camera decides its capture format for as long as
-it stays open. Without capture options the camera opens at its highest
-resolution that offers 15 frames per second or more. That can be a lot of data:
-several high-resolution cameras on one USB hub may not open together. If a
-camera fails to open, the error says so; open it with a smaller format, as
-the command that [[#open-format]] prints, for example
-`--capture-width 1280 --capture-height 720`. A smaller format also makes every
-snap faster, at the cost of the detail that a `--cell` or `--region` zoom can
-show; see [[snap-output]].
+- --camera CAMERA: Required. The index, `Id`, or name of the camera.
+- --capture-width PX, --capture-height PX: Capture at this size; default: the
+  highest.
+- --fps N: Prefer this capture frame rate.
+- --warmup MS: Discard the frames of the first milliseconds.
 
-**Already open.** Opening a camera that is open again is not an error. The
-command says `Already open: ...` and shows the format in use. The capture
-options and `--warmup` apply only when a camera is opened, so close it with
-[[close]] and open it again to change them. A `snap` that names other capture
-options than the open format only warns about this.
+## Capture format
 
-**Errors.** The daemon must run; the command does not start it. Without
-a daemon the command exits 1, as [[#no-daemon]] shows, and the message
-tells you to run [[start]]. An unknown camera, a camera that cannot be
-opened, or one that delivers no frame is an error with exit 1, and the
-daemon keeps running; the command that [[#missing-camera]] prints shows
-the error for a missing `--camera`. See [[daemon]] for the camera
-quirks.
+Opening a camera decides its capture format for as long as it stays open.
+Without capture options the camera opens at its highest resolution that offers
+15 frames per second or more. That can be a lot of data: several
+high-resolution cameras on one USB hub may not open together. If a camera fails
+to open, the error says so; open it with a smaller format ([[#open-format]]):
+
+```shell
+{{tool}} open --camera 1 --capture-width 1280 --capture-height 720 --fps 30
+```
+
+A smaller format also makes every snap faster, at the cost of the detail that a
+--cell or --region zoom can show (more in [[snap-output]]).
+
+## Already open
+
+Opening a camera that is open again is not an error. The command says
+`Already open: ...` and shows the format in use. The capture options and
+--warmup apply only when a camera is opened, so close it and open it again to
+change them (more in [[close]]). A snap that names other capture options than
+the open format only warns about this.
+
+## Errors
+
+The daemon must run; the command does not start it. Without a daemon the
+command exits 1 and the message tells you to run start ([[#no-daemon]]). An
+unknown camera, a camera that cannot be opened, or one that delivers no frame is
+an error with exit 1, and the daemon keeps running. A missing --camera is an
+error too ([[#missing-camera]]). Camera quirks are in the daemon topic (more in
+[[daemon]]).

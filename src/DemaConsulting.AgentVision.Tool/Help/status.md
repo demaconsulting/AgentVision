@@ -19,13 +19,18 @@ examples:
     content: '{{tool}} status'
     expect: 'daemon'
 ---
-`{{tool}} status` shows the daemon of your account and every camera that
-it holds open, as the command that [[#status]] prints does. It only looks:
-it opens and changes nothing. With no daemon it prints
-`The AgentVision daemon is not running.` and exits 0, so a script can ask
-before it decides to [[start]] one. Both answers name the instance in use,
-which is `default` unless the environment variable `AGENTVISION_INSTANCE`
-selects another one; see [[daemon]].
+`{{tool}} status` shows the daemon of your account and every camera that it
+holds open ([[#status]]). It only looks: it opens and changes nothing.
+
+```shell
+{{tool}} status
+```
+
+With no daemon it prints `The AgentVision daemon is not running.` and an
+`Instance:` line, and exits 0, so a script can ask before it decides to start
+one (more in [[start]]). Both answers name the instance in use, which is
+default unless the environment variable AGENTVISION_INSTANCE selects another
+one (more in [[daemon]]). With a daemon:
 
 ```text
 AgentVision daemon is running.
@@ -45,10 +50,11 @@ Camera 1: USB Webcam
   State:       streaming
 ```
 
-**Reading it.** `Instance` is the name that `AGENTVISION_INSTANCE` selects, or `default`; with no daemon the answer is
-`The AgentVision daemon is not running.` followed by the same `Instance:` line. `Frames` counts every frame the camera
-delivered since it
-was opened, and `Last frame` is the age of the newest. A `Last frame` that
-keeps growing means that the camera has stopped delivering; close it with
-[[close]] and open it again. The number after `Camera` is the index
-that `cameras` lists, which you can use with `--camera`.
+## Reading it
+
+- Instance: The name that AGENTVISION_INSTANCE selects, or default.
+- Frames: How many frames the camera delivered since it was opened.
+- Last frame: The age of the newest frame. A value that keeps growing means that
+  the camera has stopped delivering; close it and open it again (more in
+  [[close]]).
+- Camera N: The index that cameras lists, which you can use with --camera.

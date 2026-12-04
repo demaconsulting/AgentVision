@@ -38,26 +38,35 @@ examples:
     exit: 1
     expect: 'requires --camera'
 ---
-`{{tool}} close` closes cameras that the daemon holds open, which frees
-them for other programs. The daemon itself keeps running. Give one of two
-options, never both:
+`{{tool}} close` closes cameras that the daemon holds open, which frees them for
+other programs. The daemon itself keeps running.
 
-| Option | Meaning |
-| --- | --- |
-| `--camera <camera>` | Close this camera: its index, `Id`, or name. |
-| `--all` | Close every open camera. |
+```shell
+{{tool}} close --camera 1
+{{tool}} close --all
+```
 
-**One camera.** The command that [[#close]] prints closes camera 1 and
-prints `Closed camera 1: <name>`. The camera must be open. If it is not,
-or the daemon does not run, the command prints `Error: ...` and exits 1,
-as the command that [[#no-daemon]] shows. Use [[status]] to see which
-cameras are open.
+## Options
 
-**All cameras.** The command that [[#close-all]] prints is safe to repeat:
-with nothing open, or with no daemon, it says so and exits 0. Use it to
-free every camera without stopping the daemon. To end the daemon as
-well, use [[stop]].
+Give one of these, never both:
 
-**Missing option.** Without `--camera` or `--all` the command exits 1; see
-[[#neither]]. A closed camera opens again with the next `snap` or with
-[[open]]. See [[daemon]].
+- --camera CAMERA: Close this camera: its index, `Id`, or name.
+- --all: Close every open camera.
+
+## One camera
+
+`{{tool}} close --camera 1` closes camera 1 and prints `Closed camera 1: NAME`
+([[#close]]). The camera must be open. If it is not, or the daemon does not
+run, the command prints `Error: ...` and exits 1 ([[#no-daemon]]). Status shows
+which cameras are open (more in [[status]]).
+
+## All cameras
+
+`{{tool}} close --all` is safe to repeat: with nothing open, or with no daemon,
+it says so and exits 0 ([[#close-all]]). Use it to free every camera without
+stopping the daemon. To end the daemon as well, use stop (more in [[stop]]).
+
+## Missing option
+
+Without --camera or --all the command exits 1 ([[#neither]]). A closed camera
+opens again with the next snap or with open (more in [[open]] and [[daemon]]).
