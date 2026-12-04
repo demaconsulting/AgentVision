@@ -89,8 +89,8 @@ contains no banner, the standard error contains `Error: Camera '99' was not foun
 the fake source opened no device. This scenario is tested by `Program_Run_SnapCommand_RunsSnap`.
 
 **Program_Run_Help_StatesThatOutputIsRequired**: `Program.Run` is called with `["--help"]`; the snap options heading
-says `--output is required`, the `--output` line says `(required)`, and the text does not contain `no output option`.
-This scenario is tested by `Program_Run_Help_StatesThatOutputIsRequired`.
+says `--output is required`, the usage text names `--output FILE`, and the text contains neither `(required)` nor
+`no output option`. This scenario is tested by `Program_Run_Help_StatesThatOutputIsRequired`.
 
 **Program_Run_Help_ListsSnapAndOptions**: `Program.Run` is called with a context from `["--help"]`; the usage text
 contains the `snap` command and the options `--camera`, `--output`, `--crop`, `--region`, `--cell`, `--max-size`,
@@ -100,16 +100,17 @@ contains the `snap` command and the options `--camera`, `--output`, `--crop`, `-
 `Program_Run_Help_ListsSnapAndOptions`.
 
 **Program_Run_Help_QuickStartComesFirstAndFitsOneScreen**: `Program.Run` is called with `["--help"]`; the word
-`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, the
-overview `snap` with `--max-size 640 --grid` and the detail `--cell C3:D4` in one command (repeated `--output`), the
-`snap --camera all`, the `--json` line, `stop`, and the `snap` without a
-daemon follow in that order; the text states that the first snap opens a camera in several seconds and that `open`
-pre-warms it, that several `--output` make several pictures of one frame, that `--camera all` takes no region or grid,
-that a camera is listed once whatever its backends and that two cameras with one name need the number,
-that the default resolution gives full zoom detail but slower overviews, `full resolution`, and `quote it`, names the
-topics `getting-started`, `snap-output`, `daemon`, and `cameras` after the options, ends with the help footer, and has
-at most 50 lines after the three banner lines. This scenario is tested by
+`Quick start` appears before `Commands:` and `Options:`; the commands `cameras`, `start`, the overview `snap` with
+`--max-size 640 --grid`, the detail `snap` with `--cell C3:D4`, the `snap --camera all`, `stop`, and the `snap` without
+a daemon follow in that order; the text states that a snap without the daemon takes several seconds, that `open`
+pre-warms a camera, that several `--output` in one snap share one frame, that `--camera all` makes one labeled picture,
+that `--output FILE` takes the options after it, the `--json` option, the capture height trade-off, and `quote it`,
+names the topics `getting-started`, `snap-output`, `json-output`, and `daemon` after the options, ends with the help
+footer, and has at most 50 lines after the three banner lines. This scenario is tested by
 `Program_Run_Help_QuickStartComesFirstAndFitsOneScreen`.
+
+**Program_Run_Help_LinesFitEightyColumns**: `Program.Run` is called with `["--help"]`; exit code is 0 and no line of the
+output, banner included, is wider than 80 columns. This scenario is tested by `Program_Run_Help_LinesFitEightyColumns`.
 
 **Program_Run_NoCommand_DisplaysGuidance**: `Program.Run` is called with an empty argument array;
 the output names the usage text (`agentvision --help`) and the help topics (`agentvision help`),
