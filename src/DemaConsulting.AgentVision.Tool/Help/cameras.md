@@ -113,9 +113,9 @@ picture that shows nothing useful.
 
 - *Very dark picture.* When the mean brightness of the saved picture is below
   8% of full scale, `snap` saves it, exits 0, and warns on the error channel,
-  for example `Warning: The saved picture is very dark (mean brightness 2% of
+  for example "Warning: The saved picture is very dark (mean brightness 2% of
   full scale). Check the lighting, a privacy shutter, or the lens cover, then
-  snap again.` The result line is unchanged, and the warning is the same with
+  snap again." The result line is unchanged, and the warning is the same with
   and without the daemon. Light the room, open the shutter or lens cover, and
   raise `--warmup` for a camera that settles slowly.
 - *"Camera off" placeholder.* A privacy shutter or switch, or the camera
