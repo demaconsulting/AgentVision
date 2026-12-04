@@ -231,6 +231,7 @@ sections:
               - AgentVisionTool-HelpCommand-HelpVerb
               - AgentVisionTool-HelpCommand-ValidCards
               - AgentVisionTool-HelpCommand-LineWidth
+              - AgentVisionTool-HelpCommand-TerminalWidth
             tests:
               - CliSubsystem_HelpCommand_TopicRequested_PrintsTopic
 

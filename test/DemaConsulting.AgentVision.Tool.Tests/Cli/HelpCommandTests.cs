@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Globalization;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Integration;
@@ -34,6 +35,11 @@ public class HelpCommandTests
     ///     The widest line a printed help card may have.
     /// </summary>
     private const int MaxLineWidth = 120;
+
+    /// <summary>
+    ///     The terminal width at which the prose of every printed help card must fit.
+    /// </summary>
+    private const int TerminalWidth = 80;
 
     /// <summary>
     ///     The version the width test prints for the <c>{{version}}</c> token: a long prerelease version
@@ -87,8 +93,8 @@ public class HelpCommandTests
     [Fact]
     public void HelpCommand_TryRun_GettingStarted_ContainsWholeWorkflow()
     {
-        // Act: print the topic
-        var text = PrintCard("getting-started");
+        // Act: print the topic, with the line wrapping of the output removed
+        var text = Flatten(PrintCard("getting-started"));
 
         // Assert: the steps of the workflow, in order, with their commands
         var position = 0;
@@ -96,8 +102,8 @@ public class HelpCommandTests
                  {
                      "agentvision cameras",
                      "agentvision start",
-                     "agentvision snap --camera <n> --output overview.png --max-size 640 --grid",
-                     "agentvision snap --camera <n> --output detail.png --cell C3:D4",
+                     "agentvision snap --camera N --output overview.png --max-size 640 --grid",
+                     "agentvision snap --camera N --output detail.png --cell C3:D4",
                      "agentvision stop"
                  })
         {
@@ -107,7 +113,7 @@ public class HelpCommandTests
         }
 
         // Assert: the no-daemon one-liner, the size rule, the sharing, and the quoting are on the same page
-        Assert.Contains("agentvision snap --camera <n> --output frame.png", text);
+        Assert.Contains("agentvision snap --camera N --output frame.png", text);
         Assert.Contains("full-resolution pixels", text);
         Assert.Contains("AGENTVISION_INSTANCE", text);
         Assert.Contains("--crop \"100,50,400,300\"", text);
@@ -119,8 +125,8 @@ public class HelpCommandTests
     [Fact]
     public void HelpCommand_TryRun_SnapOutput_StatesSizeSemantics()
     {
-        // Act: print the topic
-        var text = PrintCard("snap-output");
+        // Act: print the topic, with the line wrapping of the output removed
+        var text = Flatten(PrintCard("snap-output"));
 
         // Assert: the whole frame, the full-resolution rule, and the cell arithmetic are stated before the options
         Assert.Contains("whole capture frame", text);
@@ -129,8 +135,8 @@ public class HelpCommandTests
         Assert.Contains("1440x1080", text);
         Assert.Contains("480x360", text);
         Assert.True(
-            text.IndexOf("1440x1080", StringComparison.Ordinal) < text.IndexOf("--grid-size <c>x<r>", StringComparison.Ordinal),
-            "The sizes must come before the option table.");
+            text.IndexOf("1440x1080", StringComparison.Ordinal) < text.IndexOf("--grid-size CxR", StringComparison.Ordinal),
+            "The sizes must come before the grid size option.");
     }
 
     /// <summary>
@@ -165,13 +171,13 @@ public class HelpCommandTests
         var open = Flatten(PrintCard("open"));
 
         // Assert: the first snap opens the camera, which takes seconds, and open after start pre-warms it
-        Assert.Contains("first `snap` of a camera opens it", gettingStarted);
-        Assert.Contains("agentvision open --camera <n>", gettingStarted);
+        Assert.Contains("the first snap of a camera opens it", gettingStarted);
+        Assert.Contains("agentvision open --camera N", gettingStarted);
         Assert.Contains("several seconds", gettingStarted);
-        Assert.Contains("the first `snap` of a camera opens it (several seconds)", open);
+        Assert.Contains("the first snap of a camera opens it (several seconds)", open);
 
         // Assert: a high capture resolution gives zoom detail but slower overviews, and a lower one the reverse
-        Assert.Contains("every snap decodes the **full frame**", snapOutput);
+        Assert.Contains("every snap decodes the full frame", snapOutput);
         Assert.Contains("A lower capture size makes every snap faster, at the cost of zoom detail", snapOutput);
 
         // Assert: a camera is listed once, whichever backends report it, and a name picks that camera
@@ -200,7 +206,7 @@ public class HelpCommandTests
         var cameras = Flatten(PrintCard("cameras"));
 
         // Assert: the camera is listed once with its preferred backend, and the other backends are named
-        Assert.Contains("One entry per camera.", cameras);
+        Assert.Contains("One entry per camera", cameras);
         Assert.Contains("preferred entry: `MediaFoundation`, then `DirectShow`, then `AVFoundation`, then `V4L2`", cameras);
         Assert.Contains("Backends: MediaFoundation (preferred), DirectShow", cameras);
 
@@ -300,5 +306,79 @@ public class HelpCommandTests
                 width.Width <= MaxLineWidth,
                 $"Card '{width.Id}' has a line of {width.Width} characters; the maximum is {MaxLineWidth}.");
         });
+    }
+
+    /// <summary>
+    ///     Test that every card printed at the terminal width of 80 columns has no prose line wider than 80
+    ///     columns; lines inside fenced code blocks keep their breaks and are left to the 120-column test.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_TryRun_EveryCardAtTerminalWidth_ProseFitsTerminalWidth()
+    {
+        // Arrange: the cards the tool ships
+        var catalog = HelpCatalog.Create(HelpCommand.CreateOptions().GetCatalogConfiguration());
+
+        // Act: print every card in text format at the terminal width with a fixed version, and collect
+        // the lines outside fenced code blocks that are wider than the terminal
+        var results = catalog.Cards.Select(card =>
+        {
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var shipped = HelpCommand.CreateOptions(output, error);
+            var cli = HelpCli.Create(new HelpCliOptions
+            {
+                ToolName = shipped.ToolName,
+                Version = RepresentativeVersion,
+                ConfigureCatalog = shipped.ConfigureCatalog,
+                CommandTemplate = shipped.CommandTemplate,
+                DefaultWidth = shipped.DefaultWidth,
+                Output = output,
+                Error = error
+            });
+            var answered = cli.TryRun(
+                ["help", card.Id, "--width", TerminalWidth.ToString(CultureInfo.InvariantCulture)],
+                out var exitCode);
+            return (card.Id, Answered: answered, ExitCode: exitCode, WideLines: FindWideProseLines(output.ToString()));
+        }).ToList();
+
+        // Assert: every card was answered and printed, and none has a prose line wider than the terminal
+        Assert.NotEmpty(results);
+        Assert.All(results, result =>
+        {
+            Assert.True(result.Answered, $"Card '{result.Id}' was not answered by the help command.");
+            Assert.Equal(0, result.ExitCode);
+            Assert.True(
+                result.WideLines.Count == 0,
+                $"Card '{result.Id}' has prose lines wider than {TerminalWidth} columns:\n"
+                + string.Join("\n", result.WideLines));
+        });
+    }
+
+    /// <summary>
+    ///     Finds the lines of printed help text that are outside fenced code blocks and wider than the
+    ///     terminal width.
+    /// </summary>
+    /// <param name="text">The printed help text.</param>
+    /// <returns>The wide prose lines, in order.</returns>
+    private static List<string> FindWideProseLines(string text)
+    {
+        var wideLines = new List<string>();
+        var inFence = false;
+        foreach (var rawLine in text.Split('\n'))
+        {
+            var line = rawLine.TrimEnd('\r');
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            {
+                inFence = !inFence;
+                continue;
+            }
+
+            if (!inFence && line.Length > TerminalWidth)
+            {
+                wideLines.Add(line);
+            }
+        }
+
+        return wideLines;
     }
 }

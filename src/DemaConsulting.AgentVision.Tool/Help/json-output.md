@@ -39,36 +39,66 @@ examples:
     exit: 1
     expect: '"kind":"invalidArguments"'
 ---
-`--json` makes `cameras`, `snap`, `start`, `stop`, `status`, `open`, and `close` write exactly **one JSON object on one
-line of stdout** instead of text: camel-case names, no banner, nothing on stderr. The exit code is the same as in
-text mode (0 for success, 1 for an error), so a program can read the object and still test the exit code.
+--json makes cameras, snap, start, stop, status, open, and close write exactly
+one JSON object on one line of stdout instead of text: camel-case names, no
+banner, nothing on stderr. The exit code is the same as in text mode (0 for
+success, 1 for an error), so a program can read the object and still test the
+exit code.
 
-**Every object** has `ok` (true or false), `command` (the command word, or null), and `warnings` (an array of
-`{kind, message, output?}`: `darkPicture` for a very dark picture, `captureFormatConflict` for capture options that
-a camera that was already open ignored). A **failure** is `{"ok":false,"command":...,"error":{"kind":...,
-"message":...},"warnings":[...]}` on **stdout**. Its `kind` is stable: `invalidArguments`, `cameraNotFound`,
-`cameraOpen`, `cameraDisconnected`, `cameraTimeout`, `noCameraOpen`, `daemonNotRunning`, `protocolVersion`,
-`daemon`, `io`, `image`, or `internal`. Errors in the arguments are reported the same way when `--json` is among
-them ([[#error-json]]).
+```shell
+{{tool}} status --json
+```
 
-Shared objects: a **format** is `{width, height, pixelFormat, framesPerSecond}`; a **camera** is
-`{index, name, id, backend, format}`.
+## Every object
 
-Members besides `ok`, `command`, and `warnings`:
+Every object has these members:
 
-- `cameras`: `allBackends`; `cameras[]` of `{index, name, description, id, backend, formats[], backends[]}`, each
-  backend `{backend, id, description, preferred, formatCount}` (plus `formats[]` with `--all-backends`); `unusable[]`
-  of `{backend, id, name, description, formatCount, formats[], reason}`, filled only with `--all-backends`. The
-  listing always carries every format, so `--formats` (which only widens the text listing) changes nothing here.
-- `snap`: `cameras[]` of `{index, name, id, backend, format, openedNow, frame:{width, height, sequence,
-  capturedAt}}` (every camera for `--camera all`); `outputs[]` in `--output` order of `{path, fullPath, width, height,
-  region, composite, meanBrightness, dark}`, where `region` is `{x, y, width, height}` in full-frame pixels (null for a
-  composite) and `meanBrightness` is 0 to 1.
-- `status`: `running`, `instance`, `processId`, `protocol`, `startedAt` (null when no daemon runs), and `cameras[]`
-  of a camera plus `openedAt`, `framesReceived`, `lastFrameAgeSeconds`, `state`.
-- `open`: `camera`, `alreadyOpen`. `close`: `daemonRunning`, `closed[]` of cameras.
-- `start`: `started` (false: a daemon already ran), `instance`, `processId`, `protocol`, `startedAt`.
-  `stop`: `wasRunning`, `instance`.
+- ok: true or false.
+- command: The command word, or null.
+- warnings: An array of `{kind, message, output?}`. The kind is darkPicture for
+  a very dark picture, or captureFormatConflict for capture options that a
+  camera that was already open ignored.
+- error: Only on a failure, `{kind, message}`, with ok false; still on stdout.
 
-All files of one `snap` come from one frame: `cameras[0].frame.sequence` names it once for every output. A camera's
-`index` is null when it is not in the list. `--silent` hides the object too; `--log` records it.
+The error kind is stable: invalidArguments, cameraNotFound, cameraOpen,
+cameraDisconnected, cameraTimeout, noCameraOpen, daemonNotRunning,
+protocolVersion, daemon, io, image, or internal. Errors in the arguments are
+reported the same way when --json is among them ([[#error-json]]):
+
+```text
+{"ok":false,"command":"snap","error":{"kind":"invalidArguments","message":"..."},"warnings":[]}
+```
+
+## Members of each command
+
+A format is `{width, height, pixelFormat, framesPerSecond}`, and a camera is
+`{index, name, id, backend, format}`. Besides ok, command, and warnings:
+
+- cameras: allBackends; `cameras[]` of
+  `{index, name, description, id, backend, formats[], backends[]}`, each backend
+  `{backend, id, description, preferred, formatCount}` (plus `formats[]` with
+  --all-backends); `unusable[]` of
+  `{backend, id, name, description, formatCount, formats[], reason}`, filled only
+  with --all-backends. The listing always carries every format, so --formats
+  (which only widens the text listing) changes nothing here.
+- snap: `cameras[]` of
+  `{index, name, id, backend, format, openedNow, frame}`, where frame is
+  `{width, height, sequence, capturedAt}` (for `--camera all`, one entry per camera in the picture: every
+  camera, or with the daemon every camera open in it); `outputs[]` in --output order of
+  `{path, fullPath, width, height, region, composite, meanBrightness, dark}`,
+  where region is `{x, y, width, height}` in full-frame pixels (null for a
+  composite) and meanBrightness is 0 to 1.
+- status: running, instance, processId, protocol, startedAt (the last three null
+  when no daemon runs), and `cameras[]` of a camera plus openedAt, framesReceived,
+  lastFrameAgeSeconds, state.
+- open: camera, alreadyOpen.
+- close: daemonRunning, `closed[]` of cameras.
+- start: started (false when a daemon already ran), instance, processId,
+  protocol, startedAt.
+- stop: wasRunning, instance.
+
+All files of a snap of one camera come from one frame: `cameras[0].frame.sequence`
+names it once for every output. A snap of `--camera all` takes one frame of each
+camera and composes all of them into every output, so each entry of `cameras[]`
+names the frame of its camera with its own sequence. The index of a camera is null when it is not in the list.
+--silent hides the object too; --log records it.

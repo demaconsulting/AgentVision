@@ -42,26 +42,38 @@ examples:
     exit: 1
     expect: 'Unsupported results file format'
 ---
-`--validate` runs a short set of tests of the tool itself in a temporary
-folder, so a regulated project can show that the installed version works on
-its build machine.
+--validate runs a short set of tests of the tool itself in a temporary folder,
+so a regulated project can show that the installed version works on its build
+machine ([[#run]] and [[#trx]]):
 
-**Report.** The output is Markdown. It starts with a heading and a table of
-the tool version, machine name, operating system, .NET runtime, and time
-stamp. Each test prints one line marked `Passed`, or `Failed` with a
-reason, and the report ends with `Total Tests`, `Passed`, and `Failed`
-lines. The exit code is 0 only when every test passes. `--depth` sets the
-level of the first heading, as [[#depth]] shows.
+```shell
+{{tool}} --validate
+{{tool}} --validate --results validation.trx
+```
 
-**Results files.** `--results <file>` also writes the outcome; the
-extension chooses the format. `.trx` writes a Visual Studio TRX file and
-`.xml` writes JUnit XML, both readable by CI test-report tasks. Any other
-extension is an error after the tests ran ([[#bad-extension]]). A missing
-folder of the file is created.
+## Report
 
-**Evidence.** The tests have stable names, such as
-`AgentVisionTool_VersionDisplay`, `AgentVisionTool_HelpDisplay`, and
-`AgentVisionTool_CamerasList`, so a requirements file can list them as the
-tests that prove the tool works in its environment. The camera test passes on
-a machine without a camera: it proves that the `cameras` command runs and
-reports its result, not that a camera is present.
+The output is Markdown. It starts with a heading and a table of the tool
+version, machine name, operating system, .NET runtime, and time stamp. Each test
+prints one line marked Passed, or Failed with a reason, and the report ends with
+Total Tests, Passed, and Failed lines. The exit code is 0 only when every test
+passes. --depth N sets the level of the first heading ([[#depth]]).
+
+## Results files
+
+--results FILE also writes the outcome; the extension chooses the format:
+
+- .trx: A Visual Studio TRX file.
+- .xml: JUnit XML ([[#junit]]).
+
+Both are readable by CI test-report tasks. Any other extension is an error
+after the tests ran ([[#bad-extension]]). A missing folder of the file is
+created.
+
+## Evidence
+
+The tests have stable names, such as AgentVisionTool_VersionDisplay,
+AgentVisionTool_HelpDisplay, and AgentVisionTool_CamerasList, so a requirements
+file can list them as the tests that prove the tool works in its environment.
+The camera test passes on a machine without a camera: it proves that the
+cameras command runs and reports its result, not that a camera is present.

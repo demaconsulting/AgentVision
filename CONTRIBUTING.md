@@ -216,6 +216,11 @@ The built-in help (`agentvision help`) is served from Markdown help cards in
 `src/DemaConsulting.AgentVision.Tool/Help/`, which the DemaConsulting.HelpCards package embeds in the tool
 assembly. `Cli/HelpCommand.cs` is the only code that uses the package.
 
+- **Writing style.** Follow "Write for the Terminal" in the HelpCards guide (`docs/user_guide/writing-cards.md` of
+  demaconsulting/HelpCards): no tables (write `- TERM: description` lists), light markup without bold lead-ins, the
+  real command in a short fenced `shell` block, card and example links only as parenthetical references and never
+  inside backticks, the purpose of the topic first, and upper-case placeholders such as `FILE` or `N`. The rules below
+  add to that section.
 - **One file per topic.** The path below `Help/`, without `.md`, is the card id. `_source.md` names the source
   (`name:`) and sets `schema: 2`.
 - **Front matter.** Every card has a `title`, a `summary` (at most 80 characters for a topic, 100 otherwise), and
@@ -232,20 +237,25 @@ assembly. `Cli/HelpCommand.cs` is the only code that uses the package.
   local tool manifest, and the global install as the alternative. The CI example must be a complete GitHub Actions
   steps snippet (`language: yaml`) with `actions/setup-dotnet` for that .NET version, `dotnet tool restore`, and a
   `dotnet <command>` step that runs the tool's main function; prose alone is not enough. Mark the install and CI
-  examples as `snippet` examples so that the example runner does not run them.
+  examples as `snippet` examples so that the example runner does not run them. When the walkthrough installs a local
+  tool, every later command in it is `dotnet agentvision`; a statement of which commands use the local and which the
+  global form must match every command and example of the help exactly.
 - **Input files.** Show complete files only for formats that users author, and describe formats that the tool
   produces (TRX, JUnit) in prose. When an example reads a file that users do not author (for example a SARIF file
   from an analyzer), keep it in the test project under `TestData/HelpExamples/`, copy it to the test output, and
   copy it into `invocation.WorkingDirectory` in the example-runner test before running the tool.
-- **Width.** A printed card may not be wider than 120 characters. Links print as full commands (`[[#name]]` as
-  about 50 characters) and `{{version}}` of a development build as about 46, so keep body lines near 75 characters
-  with at most one link each.
-- **Text.** Cards are linted and spell-checked like any Markdown file: no body line starting with `#`, no wide
-  tables, and every fenced block names its language.
+- **CI snippets.** A card that shows a GitHub Actions step never puts a `${{ }}` expression inside `run:`: pass the
+  value through the step's `env:` and read it in the script, as `"$VERSION"` with `shell: bash`.
+- **Width.** Text output re-flows paragraphs and list items at the requested width after links are expanded, so do not
+  wrap prose by hand around links. At `--width 80`, no line outside a fenced block may be wider than 80 characters,
+  and no printed line may be wider than 120; fenced blocks keep their line breaks, so keep their lines short. A code
+  span is never split, so keep each one short.
+- **Text.** Cards are linted and spell-checked like any Markdown file: no body line starting with `# ` (`##`
+  section headings are allowed), and every fenced block names its language.
 
 Run `pwsh ./build.ps1 -Changed` after changing a card. The `HelpCommand` unit tests validate every card, with
-warnings treated as errors, and check its printed width; an integration test runs every command example against
-the built tool and compares the result with the card.
+warnings treated as errors, and check its printed width at the default width and at 80 columns; an integration test
+runs every command example against the built tool and compares the result with the card.
 
 ## Quality Checks
 

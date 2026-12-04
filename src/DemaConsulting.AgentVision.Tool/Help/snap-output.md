@@ -96,63 +96,89 @@ examples:
     exit: 1
     expect: 'must come after the --output'
 ---
-**What size do I get?** A large frame costs time and tokens that a first look does not need, so know what a command
-returns:
+Glance, then focus: save the whole frame small with a labeled grid, then save
+only the cells that matter.
 
-- `--output` is always required: it names a file to write. With no region, scale, or grid option, the
-  picture is the whole capture frame at full resolution, such as 3840x2160 on a 4K camera.
-- `--cell`, `--region`, and `--crop` **without `--max-size` or `--scale`** return **full-resolution pixels** of that
-  part of the frame.
-- Cells follow the **full-frame grid**, not the picture. With the default 8x6 grid on a 3840x2160 frame every cell is
-  3840/8 by 2160/6 = 480x360 pixels, so `C3` is 480x360, `C3:D4` is 960x720, and `C3:E5` (3x3 cells) is 1440x1080, as
-  the command that [[#full-resolution]] prints saves.
-- `--max-size <px>` or `--scale <f>` shrinks the result; a picture is never enlarged.
+```shell
+{{tool}} snap --camera 1 --output glance.png --max-size 640 --grid
+{{tool}} snap --camera 1 --output focus.png --cell C3:D4 --max-size 800
+```
 
-**Capture resolution trade-off.** The default capture is the highest resolution that offers 15 frames per second,
-such as 4K: full detail for zooms, but every snap decodes the **full frame**, which takes up to about a second at 4K.
-A lower capture size makes every snap faster, at the cost of zoom detail. The capture size is decided when the
-camera is opened: `{{tool}} open --camera <n> --capture-width 1920 --capture-height 1080`, or the same options on
-the first snap of a camera (see [[open]]).
+The first command saves the whole frame at most 640 pixels on its longer side,
+with grid lines and cell names such as C3 drawn on it. The second saves just
+cells C3 to D4, at most 800 pixels. The grid always covers the full frame, so a
+cell has the same name in both pictures.
 
-**Glance, then focus.** Look at the whole frame first, small and with a
-grid, then ask for only the part that matters. The command that
-[[#glance]] prints saves the whole frame at most 640 pixels wide, with
-grid lines and cell names such as `C3` drawn on it. The command that
-[[#focus]] prints saves just cells `C3` to `D4`, at most 800
-pixels. The grid always covers the full frame, so a cell has the same
-name in both pictures. `--grid-size <c>x<r>` (up to 26x26,
-default `8x6`) sets the grid, as [[#grid-size]] shows; use the same size for both.
+## What size do I get?
 
-**Quote the comma lists.** PowerShell splits an unquoted comma list into
-separate arguments, so write `--crop "100,50,400,300"` (pixels) and
-`--region "0.25,0.25,0.5,0.5"` (fractions) with quotes, as [[#region]] does.
+- `--output` is always required: it names a file to write. With no region,
+  scale, or grid option, the picture is the whole capture frame at full
+  resolution, such as 3840x2160 on a 4K camera.
+- --cell, --region, and --crop without --max-size or --scale return
+  full-resolution pixels of that part of the frame.
+- Cells follow the full-frame grid, not the picture. With the default 8x6 grid
+  on a 3840x2160 frame every cell is 3840/8 by 2160/6 = 480x360 pixels, so C3 is
+  480x360, C3:D4 is 960x720, and C3:E5 (3x3 cells) is 1440x1080
+  ([[#full-resolution]]).
+- --max-size PX or --scale F shrinks the result; a picture is never enlarged.
 
-**Result line.** The line that `snap` prints for each output names the size of the saved
-picture, the size of the full frame, and the part of the frame that the
-picture shows, such as
-`Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360`.
-The region is written the way `--crop` takes it; see [[snap]] and [[daemon]].
+The steps always run in the same order: select the region, scale it, then draw
+the grid.
 
-**Several pictures, one frame.** Repeat `--output`; the options `--crop`, `--region`, `--cell`, `--max-size`,
-`--scale`, `--grid`, and `--grid-size` after an `--output` apply to that picture only:
+## Capture resolution trade-off
 
-[[#several-views]]
+The default capture is the highest resolution that offers 15 frames per second,
+such as 4K: full detail for zooms, but every snap decodes the full frame, which
+takes up to about a second at 4K. A lower capture size makes every snap faster,
+at the cost of zoom detail. The capture size is decided when the camera is
+opened, by open or by the first snap of a camera (more in [[open]]):
 
-All files come from the same captured frame (at most 16, with different names). `--camera`, the capture options, and
-`--json` are global: give each once, anywhere. A picture option before the first `--output` is an error
-([[#option-before-output]]). **All cameras:**
+```shell
+{{tool}} open --camera N --capture-width 1920 --capture-height 1080
+```
 
-[[#all-cameras]]
+## Grid size and regions
 
-composes the latest frame of every camera into one picture, each tile labeled with its number and name.
-`--max-size` and `--scale` shape the whole picture (default: longer side at most 1920); a region or grid is
-refused. With the daemon it uses the cameras open in it; without, it opens every camera in turn.
+--grid-size CxR (up to 26x26, default 8x6) sets the grid ([[#grid-size]]); use
+the same size for the glance and the focus. PowerShell splits an unquoted comma
+list into separate arguments, so quote --crop (pixels) and --region (fractions)
+([[#region]]).
 
-**Order.** The steps always run in the same order: select the region,
-scale it, then draw the grid.
+The line that snap prints for each output names the size of the saved picture,
+the size of the full frame, and the part of the frame that the picture shows,
+written the way --crop takes it; a snap that opens the camera adds
+"; camera opened for this snap":
 
-**Errors.** At most one of `--crop`, `--region`, and `--cell`, and at
-most one of `--max-size` and `--scale`, may be given ([[#two-regions]]
-and [[#two-scales]]). A grid size without `--grid` or
-`--cell` is an error ([[#grid-size-alone]]), and so is a cell outside the
-grid ([[#cell-outside]]). All are found before a camera is touched.
+```text
+Saved focus.png (480x360) from Webcam; frame 1920x1080, region 480,360,480,360
+```
+
+## Several pictures, one frame
+
+Repeat --output. The options --crop, --region, --cell, --max-size, --scale,
+--grid, and --grid-size after an --output apply to that picture only
+([[#several-views]]):
+
+```shell
+{{tool}} snap --camera 1 --output overview.png --max-size 640 --grid --output dresser.png --cell A3:C5
+```
+
+All files come from the same captured frame of the camera (at most 16, with different names).
+--camera, the capture options, and --json are global: give each once, anywhere.
+A picture option before the first --output is an error
+([[#option-before-output]]).
+
+## All cameras
+
+`--camera all` composes the latest frame of every camera into one picture, each
+tile labeled with its number and name ([[#all-cameras]]). --max-size and --scale
+shape the whole picture (default: longer side at most 1920); a region or grid is
+refused. With the daemon it uses the cameras open in it, and no open camera is
+an error; without the daemon, it opens every camera in turn.
+
+## Errors
+
+At most one of --crop, --region, and --cell, and at most one of --max-size and
+--scale, may be given ([[#two-regions]] and [[#two-scales]]). A grid size
+without --grid or --cell is an error ([[#grid-size-alone]]), and so is a cell
+outside the grid ([[#cell-outside]]). All are found before a camera is touched.
