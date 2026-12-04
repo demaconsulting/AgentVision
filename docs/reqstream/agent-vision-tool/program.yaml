@@ -50,22 +50,23 @@ sections:
           - id: AgentVisionTool-Program-HelpQuickStart
             title: >-
               The Program class shall start its usage text with a quick start of the common workflow, before the
-              commands and the options, keep the usage text to at most 50 lines after the banner, state in it that the
-              first snap of a camera opens it (taking several seconds) and that `open` pre-warms it, that a region
-              without a scale keeps full-resolution pixels, that a camera is listed once however many backends report
-              it and that a name shared by two cameras needs the number, that the default high capture resolution
-              gives full zoom detail but slower overviews, and that comma lists are quoted, show in the quick start
-              the one command that makes an overview and a zoom from one frame (repeated `--output`) and one `--json`
-              line, say that `--camera all` takes no region or grid, and follow the options with one-line pointers to
-              the help topics.
+              commands and the options, keep the usage text to at most 50 lines after the banner and every line to
+              at most 80 columns, put each quick start command on its own line with any description indented under
+              it, state in it that the first snap of a camera opens it, that `open` pre-warms it, and that a snap
+              without the daemon takes several seconds, that several `--output` in one snap share one frame, the
+              trade-off of the capture height, and that comma lists are quoted, and follow the options with one-line
+              pointers to the help topics, which hold the detail.
             justification: |
               The most common use must be reachable in the fewest steps. The quick start is what a user or an AI
               agent sees first and may be all that it reads, so it comes first and the whole text stays short enough
-              to read at once, and the details are pointers to the topics. The cost of the first snap, the rule for
-              a camera that several backends report, and the resolution trade-off are what a first-time agent
-              otherwise discovers by surprise, so one line each belongs in the first screen.
+              to read at once in an 80-column terminal, and the details are pointers to the topics. The cost of the
+              first snap and the resolution trade-off are what a first-time agent otherwise discovers by surprise, so
+              one line each belongs in the first screen; the rules for cameras that several backends report, regions
+              at full resolution, and the all-cameras picture live in the `getting-started`, `snap-output`, and
+              `cameras` topics.
             tests:
               - Program_Run_Help_QuickStartComesFirstAndFitsOneScreen
+              - Program_Run_Help_LinesFitEightyColumns
 
           - id: AgentVisionTool-Program-HelpFooter
             title: The Program class shall end its usage information with a pointer to the help command.

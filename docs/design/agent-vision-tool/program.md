@@ -73,18 +73,18 @@ so that tests can run the whole dispatch over fake cameras. `Run(context)` uses 
 - *Returns*: `void`.
 
 **PrintHelp**: Writes the usage text in the order of how often each part is needed, "Huffman" style, in at most 50 lines
-after the banner: the usage synopsis (`agentvision [options] <command>` and `agentvision help [topic]`); the quick start
-of the common workflow (`cameras`, `start`, an optional `open --camera <n>` that says the first snap of a camera opens
-it, which takes several seconds, and that `open` pre-warms it, an overview `snap` with `--max-size 640 --grid`, a detail
-`snap` with `--cell C3:D4`, `stop`, and a one-line `snap` that needs no daemon); the commands table (`cameras`, `snap`,
-`start`, `stop`, `status`, `open`, and `close`); the snap options, led by the statement that `--output` is required and
-that no region, scale, or grid option gives the whole frame at full resolution, with the quoting of `--crop` and
-`--region`, the rule that a camera is listed once however many backends report it and that a name two cameras share
-needs the number, and the full-resolution rule of a region without a scale; the capture options, with the trade-off of
-the default high resolution (full zoom detail, slower overviews); the general options; and four one-line pointers to the
-topics `getting-started`, `snap-output`, `daemon`, and `cameras`. It ends with `HelpCommand.Default.Footer`, the pointer
-to the help command. The hidden `--daemon` argument is not listed. The detail lives in the help cards, so this text
-stays about one screen.
+after the banner and at most 80 columns per line: the usage synopsis (`agentvision [options] <command>` and
+`agentvision help [topic]`); the quick start of the common workflow, one command per line with any description
+indented under it (`cameras`, `start`, an overview `snap` with `--max-size 640 --grid`, a detail `snap` with
+`--cell C3:D4` that notes that several `--output` in one snap share one frame, the all-cameras `snap`, `stop`, and the
+`snap` that needs no daemon, which takes several seconds); the commands table (`cameras`, `snap`, `start`, `stop`,
+`status`, `open`, and `close`, where `open` pre-warms a camera that its first snap would otherwise open); the snap
+options, led by the statement that `--output` is required and repeated once per picture, with the quoting of `--crop`
+and `--region`; the capture options, with the trade-off of the capture height; the general options; and three one-line
+pointers to the topics `getting-started`, `snap-output`, and `daemon`. Placeholders are uppercase as in the help cards
+(`N`, `FILE`, `CAMERA`, `X,Y,W,H`, `CELL`, `PX`). It ends with `HelpCommand.Default.Footer`, the pointer to the help
+command. The hidden `--daemon` argument is not listed. The detail (cameras that several backends report, regions at
+full resolution, the all-cameras picture) lives in the help cards, so this text stays about one screen.
 
 - *Parameters*: `Context context` — output target.
 - *Returns*: `void`.

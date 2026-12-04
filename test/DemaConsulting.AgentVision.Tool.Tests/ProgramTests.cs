@@ -117,10 +117,11 @@ public class ProgramTests
         {
             $"{HelpCommand.ToolName} cameras",
             $"{HelpCommand.ToolName} start",
-            $"{HelpCommand.ToolName} snap --camera <n> --output overview.png --max-size 640 --grid --output detail.png --cell C3:D4",
+            $"{HelpCommand.ToolName} snap --camera N --output overview.png --max-size 640 --grid",
+            $"{HelpCommand.ToolName} snap --camera N --output detail.png --cell C3:D4",
             $"{HelpCommand.ToolName} snap --camera all --output room.png --max-size 1280",
             $"{HelpCommand.ToolName} stop",
-            $"{HelpCommand.ToolName} snap --camera <n> --output frame.png"
+            $"{HelpCommand.ToolName} snap --camera N --output frame.png"
         };
         var position = quickStart;
         foreach (var step in steps)
@@ -130,22 +131,17 @@ public class ProgramTests
             position = found + step.Length;
         }
 
-        // Assert: the no-daemon cost, the pre-warm, the several outputs from one frame, the JSON option, the camera
-        // selection, and the resolution trade-off are stated
+        // Assert: the no-daemon cost, the pre-warm, the several outputs from one frame, the camera selection, the
+        // JSON option, and the resolution trade-off are stated
         Assert.Contains("No daemon? snap opens the camera itself (several seconds)", output);
-        Assert.Contains("'open' pre-warms one", output);
-        Assert.Contains("several --output = several pictures of ONE frame", output);
-        Assert.Contains("Every camera in one labeled picture (no region or grid)", output);
-        Assert.Contains("--json                  Any command: one JSON object", output);
-        Assert.Contains("each once however many backends report it", output);
-        Assert.Contains("a name shared by two cameras needs the number", output);
-        Assert.Contains("full resolution without a scale", output);
-        Assert.Contains("--output <file>            The file to write", output);
-        Assert.Contains("give it once per picture", output);
+        Assert.Contains("Pre-warm a camera in the daemon", output);
+        Assert.Contains("several --output in one snap share ONE frame", output);
+        Assert.Contains("Every camera in one labeled picture", output);
+        Assert.Contains("--output FILE", output);
+        Assert.Contains("options after it apply to it", output);
         Assert.Contains("--json", output);
-        Assert.Contains("lower is faster, higher keeps zoom detail", output);
-        Assert.Contains($"{HelpCommand.ToolName} help cameras ", output);
-        Assert.Contains($"{HelpCommand.ToolName} help json-output", output);
+        Assert.Contains("lower: faster; higher: sharper", output);
+        Assert.Contains("(help json-output)", output);
 
         // Assert: the quoting rule is stated, and the pointers to the topics follow the options
         Assert.Contains("quote it", output);
@@ -158,6 +154,23 @@ public class ProgramTests
         // Assert: the body, after the three banner lines, fits one screen
         var body = output.TrimEnd().Split('\n').Length - 3;
         Assert.True(body <= 50, $"The usage text has {body} lines after the banner; the maximum is 50.");
+    }
+
+    /// <summary>
+    ///     Test that every line of the usage text fits an 80-column terminal.
+    /// </summary>
+    [Fact]
+    public void Program_Run_Help_LinesFitEightyColumns()
+    {
+        // Act: print the usage text
+        var result = CommandCapture.Run(Program.Run, "--help");
+
+        // Assert: no line, banner included, is wider than 80 columns
+        Assert.Equal(0, result.ExitCode);
+        foreach (var line in result.Output.Replace("\r", string.Empty).Split('\n'))
+        {
+            Assert.True(line.Length <= 80, $"The usage line is {line.Length} columns wide: '{line}'");
+        }
     }
 
     /// <summary>
@@ -375,8 +388,8 @@ public class ProgramTests
 
         // Assert: the snap options state that --output is required, and the old contradictory wording is gone
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Snap options (--output is required, and repeatable", result.Output);
-        Assert.Contains("--output <file>", result.Output);
+        Assert.Contains("Snap options (--output is required; repeat it, one per picture", result.Output);
+        Assert.Contains("--output FILE", result.Output);
         Assert.DoesNotContain("(required)", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("no output option", result.Output, StringComparison.OrdinalIgnoreCase);
     }
