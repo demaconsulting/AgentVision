@@ -154,8 +154,8 @@ cancellation closes every camera and releases the lock. See *Daemon Design*.
 - Trimming: FlashCap is not trim-safe or AOT-safe, so the library is not marked as trim-safe or AOT compatible.
 - Latency: a snapshot of an open camera is a read of one value and never waits except for the first one; decoding and
   saving cost time that depends on the frame size and are done on the thread of the caller, never on the device thread.
-- Packaging: CanvasNet is a pre-release package, so the NuGet warning that a stable package must not depend on a
-  pre-release one is suppressed in the library project, with the reason documented there, until CanvasNet is stable.
+- Packaging: CanvasNet is a stable package, so the library can be packed as a stable version without suppressing any
+  NuGet warning about prerelease dependencies.
 - Documentation: every public member carries XML documentation, which the build treats as an error when missing, and
   every public constructor, including the one of a record, is written out and documented (so that the API reference has
   no gap). The documentation of the library never refers to the command line: the library is used by programs that have

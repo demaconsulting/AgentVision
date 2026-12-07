@@ -15,6 +15,9 @@ HelpCards is a runtime library with no self-validation mode, so it is verified b
 evidence from the tests of the tool, which use the real package and the cards embedded in the
 tool assembly.
 
+HelpCards 0.1.0 prints the root topic index as a `Help topics (agentvision help <topic>):` header followed by one
+`id  description` row per root topic; the tests assert the header and a row for every root topic.
+
 ### Test Scenarios
 
 **Help Command**: The help verb is answered from the embedded cards, in-process and by the built

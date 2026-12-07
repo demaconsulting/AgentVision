@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text.RegularExpressions;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
@@ -1089,11 +1090,22 @@ public class IntegrationTests
             _dllPath,
             "help");
 
-        // Assert: every topic is listed with its command, without the banner
+        // Assert: every topic is a row of the topic table, without the banner
         Assert.Equal(0, exitCode);
+        var header = $"Help topics ({HelpCommand.ToolName} help <topic>):";
+        Assert.Contains(header, output);
+        var indexSection = output[(output.IndexOf(header, StringComparison.Ordinal) + header.Length)..];
+        var blank = Regex.Match(indexSection, @"\r?\n[ \t]*\r?\n");
+        if (blank.Success)
+        {
+            indexSection = indexSection[..blank.Index];
+        }
+
         foreach (var topic in HelpCommand.RootCardIds)
         {
-            Assert.Contains($"{HelpCommand.ToolName} help {topic}", output);
+            Assert.True(
+                Regex.IsMatch(indexSection, $"(?m)^[ \\t]*{Regex.Escape(topic)}[ \\t]{{2,}}\\S"),
+                $"The topic index has no row for '{topic}'.");
         }
 
         Assert.DoesNotContain("Copyright", output);

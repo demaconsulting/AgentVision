@@ -43,7 +43,5 @@ is loaded once per process and needs no disposal, and so does not depend on the 
 CanvasNet reads three kinds of frame defects differently from what cameras send, which the `FrameDecoder` unit repairs
 before decoding: a JPEG without Huffman tables, a top-down bitmap, and a 32-bit bitmap whose unused fourth byte is zero
 (read as transparency); see *FrameDecoder*. CanvasNet limits a picture to 8192 pixels on each side, far above any
-webcam. The package is a pre-release; the library therefore suppresses the NuGet warning that a stable package must not
-depend on a pre-release package (with the reason documented in the project file), and the suppression is removed when
-CanvasNet has a stable release. Upgrading the package requires re-running the library tests, which are the evidence for
-the CanvasNet requirements, and a review of this design.
+webcam. Upgrading the package requires re-running the library tests, which are the evidence for the CanvasNet
+requirements, and a review of this design.
