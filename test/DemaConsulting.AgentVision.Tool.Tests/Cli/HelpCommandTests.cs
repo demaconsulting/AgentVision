@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using DemaConsulting.AgentVision.Tool.Cli;
 using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Integration;
@@ -62,12 +63,24 @@ public class HelpCommandTests
         // Act: run the help verb
         var answered = command.TryRun(["help"], out var exitCode);
 
-        // Assert: the command answered, succeeded, and listed every root topic with its command
+        // Assert: the command answered, succeeded, and listed every root topic as a row of the topic table
         Assert.True(answered);
         Assert.Equal(0, exitCode);
+        var text = output.ToString();
+        var header = $"Help topics ({HelpCommand.ToolName} help <topic>):";
+        Assert.Contains(header, text);
+        var indexSection = text[(text.IndexOf(header, StringComparison.Ordinal) + header.Length)..];
+        var blank = Regex.Match(indexSection, @"\r?\n[ \t]*\r?\n");
+        if (blank.Success)
+        {
+            indexSection = indexSection[..blank.Index];
+        }
+
         foreach (var topic in HelpCommand.RootCardIds)
         {
-            Assert.Contains($"{HelpCommand.ToolName} help {topic}", output.ToString());
+            Assert.True(
+                Regex.IsMatch(indexSection, $"(?m)^[ \\t]*{Regex.Escape(topic)}[ \\t]{{2,}}\\S"),
+                $"The topic index has no row for '{topic}'.");
         }
     }
 

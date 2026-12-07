@@ -14,7 +14,7 @@ N/A - standard test environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures.
-- The help verb prints the topic index.
+- The help verb prints the topic index: the "Help topics" header and one row per root topic.
 - The shipped catalog passes validation with warnings treated as errors.
 - Every card prints in lines of at most 120 characters, and its prose fits 80 columns at `--width 80`.
 - The `getting-started`, `snap-output`, and `daemon` topics hold the workflow, the size rules (and that `--output` is
@@ -24,7 +24,8 @@ N/A - standard test environment.
 #### Test Scenarios
 
 **HelpCommand_TryRun_HelpVerb_PrintsTopicIndexAndReturnsZero**: `TryRun` is called with
-`["help"]`; it answers with exit code 0 and the output lists the command of every root topic.
+`["help"]`; it answers with exit code 0 and the output has the `Help topics (agentvision help <topic>):` header and,
+below it, a row (the topic id, at least two spaces, and a description) for every root topic.
 This scenario is tested by `HelpCommand_TryRun_HelpVerb_PrintsTopicIndexAndReturnsZero`.
 
 **HelpCommand_CreateOptions_ShippedCatalog_PassesValidation**: The catalog configuration from

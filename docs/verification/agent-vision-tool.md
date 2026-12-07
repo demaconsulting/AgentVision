@@ -243,7 +243,8 @@ exist, which is created and receives the log (exit code 0), or a file below an e
 tests of the same names.
 
 **AgentVisionTool_HelpTopics_HelpVerb_ListsTopics**: The `help` command is passed as the
-sole argument; the combined output lists every root topic with its command, contains no banner, and
+sole argument; the combined output has the `Help topics (agentvision help <topic>):` header and, below it, a row
+(the topic id, then at least two spaces and its description) for every root topic; it contains no banner, and
 the tool exits with code 0. This scenario is tested by
 `AgentVisionTool_HelpTopics_HelpVerb_ListsTopics`.
 

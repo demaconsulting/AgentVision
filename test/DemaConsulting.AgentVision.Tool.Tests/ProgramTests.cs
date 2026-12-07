@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Text.RegularExpressions;
 using DemaConsulting.AgentVision.Core.Cameras;
 using DemaConsulting.AgentVision.Core.Capture;
 using DemaConsulting.AgentVision.Core.Daemon;
@@ -481,7 +482,22 @@ public class ProgramTests
             // Assert: the topic index is printed without the banner, and the exit code is success
             var output = outWriter.ToString();
             Assert.Equal(0, result);
-            Assert.Contains($"{HelpCommand.ToolName} help {HelpCommand.RootCardIds[0]}", output);
+            var header = $"Help topics ({HelpCommand.ToolName} help <topic>):";
+            Assert.Contains(header, output);
+            var indexSection = output[(output.IndexOf(header, StringComparison.Ordinal) + header.Length)..];
+            var blank = Regex.Match(indexSection, @"\r?\n[ \t]*\r?\n");
+            if (blank.Success)
+            {
+                indexSection = indexSection[..blank.Index];
+            }
+
+            foreach (var topic in HelpCommand.RootCardIds)
+            {
+                Assert.True(
+                    Regex.IsMatch(indexSection, $"(?m)^[ \\t]*{Regex.Escape(topic)}[ \\t]{{2,}}\\S"),
+                    $"The topic index has no row for '{topic}'.");
+            }
+
             Assert.DoesNotContain("Copyright", output);
         }
         finally
