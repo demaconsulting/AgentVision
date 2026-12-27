@@ -384,7 +384,7 @@ public class CameraSessionTests
     {
         // Arrange: a session without a frame, and a snapshot that waits on another thread
         var source = TestCameras.Source();
-        var session = TestCameras.Open(source);
+        using var session = TestCameras.Open(source);
         var waiting = Task.Run(session.Snapshot, TestContext.Current.CancellationToken);
 
         // Act: dispose the session

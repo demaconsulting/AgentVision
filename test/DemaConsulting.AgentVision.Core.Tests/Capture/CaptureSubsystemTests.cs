@@ -204,7 +204,7 @@ public class CaptureSubsystemTests
         // Arrange: two cameras, both open, with a frame each
         var source = new FakeCameraSource([TestCameras.Camera("Fake:0", "One"), TestCameras.Camera("Fake:1", "Two")]);
         var opener = new CameraOpener(source);
-        var one = opener.Open("0", TestCameras.QuickOptions());
+        using var one = opener.Open("0", TestCameras.QuickOptions());
         using var two = opener.Open("1", TestCameras.QuickOptions());
         source.Devices[0].Emit(SyntheticFrames.OpaqueFrame(1));
         source.Devices[1].Emit(SyntheticFrames.OpaqueFrame(2));
