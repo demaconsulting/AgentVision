@@ -67,19 +67,31 @@ sections:
 
       - id: Quality-DocumentationGeneration
         title: >-
-          The repository shall rely on Pandoc, WeasyPrint, and the CanvasNet tool to generate HTML and PDF
-          documentation.
+          The repository shall rely on PrintMark and the CanvasNet tool to generate PDF documentation and the hero
+          image.
         tags: [quality]
         justification: |
-          Documentation generation depends on Pandoc's format conversion and
-          WeasyPrint's PDF rendering. This grouping requirement links those OTS
-          requirements to the quality root so they participate in orphan detection
-          without being falsely reported as disconnected from tool functionality.
+          Documentation generation depends on PrintMark's compilation of the Markdown collections to PDF and on
+          the CanvasNet tool's drawing of the README hero image. This grouping requirement links those OTS
+          requirements to the quality root so they participate in orphan detection without being falsely reported
+          as disconnected from tool functionality.
         children:
-          - AgentVision-OTS-Pandoc
-          - AgentVision-OTS-WeasyPrint
-          - AgentVision-OTS-CanvasNetTool-PandocFilter
+          - AgentVision-OTS-PrintMark
           - AgentVision-OTS-CanvasNetTool-Render
+
+      - id: Quality-PackageSbom
+        title: >-
+          The packages shall embed accurate, verifiable CycloneDX and SPDX SBOMs meeting the NTIA minimum elements.
+        tags: [quality]
+        justification: |
+          Consumers inventory the components of a package from its SBOM, so the SBOM must describe every
+          component that the package ships. SbomMark generates the SBOMs during packing, and verifies,
+          checks, extracts, and reports them in CI. The SBOMs are consumed by package users and release
+          reviewers, not by tool callers. This grouping requirement links the SbomMark OTS requirement
+          to the quality root so it participates in orphan detection without being falsely reported as
+          disconnected from tool functionality.
+        children:
+          - AgentVision-OTS-SbomMark
 
       - id: Quality-RequirementsTraceability
         title: >-

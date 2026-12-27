@@ -169,7 +169,7 @@ same order), for a `--grid-size` without `--grid` or `--cell`, for two different
 given: use either 'snap' or 'cameras'", the two named in a fixed order), for an option without a command that accepts it
 ("{option} can be used only with the 'snap' command", or "... the 'snap' or 'open' command", or "... the 'snap', 'open',
 or 'close' command"), for a command without its options ("The 'snap' command requires --camera <index|id|name>", "...
-requires --output <file>", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires
+requires `--output <file>`", "The 'open' command requires --camera <index|id|name>", "The 'close' command requires
 --camera <index|id|name> or --all", or "... takes either --camera <index|id|name> or --all, not both"), and for the
 hidden `--daemon` argument with a command or a command option. Every `ArgumentException` is thrown without a parameter
 name, so the printed message does not end in `(Parameter 'args')`. It throws `InvalidOperationException`

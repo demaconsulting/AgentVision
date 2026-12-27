@@ -39,8 +39,8 @@ OTS items (integration and usage design):
 
 - **Runtime OTS items** that ship with the software: **CanvasNet**, **FlashCap**, **HelpCards**, and **TestResults**.
 - **OTS tools** that build, test, and document the software but never ship: **BuildMark**, **CanvasNet Tool**,
-  **FileAssert**, **LintMark**, **Pandoc**, **ReqStream**, **ReviewMark**, **SarifMark**, **SonarMark**,
-  **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**, **WeasyPrint**, **xUnit**, and **YamlLint**.
+  **FileAssert**, **LintMark**, **PrintMark**, **ReqStream**, **ReviewMark**, **SarifMark**, **SbomMark**,
+  **SonarMark**, **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**, **xUnit**, and **YamlLint**.
 
 The following topics are out of scope:
 
