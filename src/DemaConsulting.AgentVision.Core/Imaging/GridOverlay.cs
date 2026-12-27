@@ -24,7 +24,7 @@ using DemaConsulting.CanvasNet.Drawing;
 using DemaConsulting.CanvasNet.Fonts;
 using DemaConsulting.CanvasNet.Geometry;
 using DemaConsulting.CanvasNet.Rendering;
-using CanvasPainter = DemaConsulting.CanvasNet.Rendering.Canvas;
+using DemaConsulting.Fonts.Liberation;
 
 namespace DemaConsulting.AgentVision.Core.Imaging;
 
@@ -128,7 +128,7 @@ internal static class GridOverlay
         var height = surface.Height;
         var scaleX = width / (double)region.Width;
         var scaleY = height / (double)region.Height;
-        var painter = new CanvasPainter(surface);
+        var painter = new DrawingContext(surface);
 
         // Step 1: the lines, at the cell boundaries that lie strictly inside the visible region
         var builder = new PathBuilder();
@@ -232,7 +232,7 @@ internal static class GridOverlay
     /// <param name="width">The width of the picture in pixels.</param>
     /// <param name="height">The height of the picture in pixels.</param>
     private static void DrawLabels(
-        CanvasPainter painter,
+        DrawingContext painter,
         ImageGrid grid,
         CropRectangle region,
         int frameWidth,
@@ -240,7 +240,7 @@ internal static class GridOverlay
         int width,
         int height)
     {
-        var font = SystemFontCatalog.LoadBundledFallback(serif: false, fixedPitch: false, bold: true, italic: false);
+        var font = TrueTypeFont.Load(LiberationFonts.SansBold);
         var size = Math.Clamp(Math.Min(width, height) / TextSizeDivisor, MinTextSize, MaxTextSize);
         var padding = Math.Max(2f, size / 4f);
         var capHeight = size * CapHeightRatio;

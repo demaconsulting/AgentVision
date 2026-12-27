@@ -50,6 +50,8 @@ jobs:
             10.x
             11.x
 
+      # The packages, their symbols packages, and the SBOMs extracted by SbomMark
+      # (DemaConsulting.AgentVision.<Core|Tool>.<version>.cdx.json and .spdx.json) all become release assets.
       - name: Download package artifacts
         uses: actions/download-artifact@v8
         with:

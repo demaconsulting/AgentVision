@@ -24,7 +24,7 @@ using DemaConsulting.CanvasNet.Drawing;
 using DemaConsulting.CanvasNet.Fonts;
 using DemaConsulting.CanvasNet.Geometry;
 using DemaConsulting.CanvasNet.Rendering;
-using CanvasPainter = DemaConsulting.CanvasNet.Rendering.Canvas;
+using DemaConsulting.Fonts.Liberation;
 
 namespace DemaConsulting.AgentVision.Core.Imaging;
 
@@ -249,8 +249,8 @@ public static class ImageMontage
     /// <param name="tiles">The tiles with their labels.</param>
     private static void DrawLabels(Surface canvas, MontageLayout layout, IReadOnlyList<MontageTile> tiles)
     {
-        var painter = new CanvasPainter(canvas);
-        var font = SystemFontCatalog.LoadBundledFallback(serif: false, fixedPitch: false, bold: true, italic: false);
+        var painter = new DrawingContext(canvas);
+        var font = TrueTypeFont.Load(LiberationFonts.SansBold);
         for (var index = 0; index < tiles.Count; index++)
         {
             var area = layout.Tiles[index];
