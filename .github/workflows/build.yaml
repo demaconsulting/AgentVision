@@ -149,7 +149,7 @@ jobs:
           JOB_ID="build-${OS_SHORT}"
           dotnet versionmark --capture --job-id "${JOB_ID}" \
             --output "artifacts/versionmark-${JOB_ID}.json" -- \
-            dotnet git dotnet-sonarscanner versionmark
+            dotnet git dotnet-sonarscanner versionmark fileassert sbommark
           echo "✓ Tool versions captured"
 
       # === CAPTURE OTS SELF-VALIDATION RESULTS ===
@@ -162,6 +162,12 @@ jobs:
           dotnet versionmark
           --validate
           --results artifacts/versionmark-self-validation-${{ matrix.os }}.trx
+
+      - name: Run SbomMark self-validation
+        run: >
+          dotnet sbommark
+          --validate
+          --results artifacts/sbommark-self-validation-${{ matrix.os }}.trx
 
       # === BUILD AND TEST ===
       # This section builds and tests the project.
@@ -267,6 +273,49 @@ jobs:
           dotnet fileassert
           --results artifacts/fileassert-packages-${{ matrix.os }}.trx
           packages
+
+      # SbomMark embedded a CycloneDX 1.6 and an SPDX 2.3 SBOM in each package during 'dotnet pack'.
+      # 'verify' checks that they still describe every file of the package, and 'check' evaluates
+      # them against the NTIA 2021 minimum elements; either fails the build on a finding.
+      - name: Verify and check package SBOMs with SbomMark
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(packages/*.nupkg)
+          if [ "${#packages[@]}" -eq 0 ]; then
+            echo "No .nupkg found in packages/"; exit 1
+          fi
+          for package in "${packages[@]}"; do
+            dotnet sbommark verify "$package"
+            dotnet sbommark check "$package" --profile ntia-2021
+          done
+
+      # Informational: BSI TR-03183-2 status of the package SBOMs; never fails the job.
+      - name: Report BSI TR-03183-2 status of package SBOMs with SbomMark
+        shell: bash
+        continue-on-error: true
+        run: |
+          for package in packages/*.nupkg; do
+            dotnet sbommark check "$package" --profile bsi-tr-03183-2 || true
+          done
+
+      # 'extract' writes the embedded SBOMs next to the packages as standalone files that carry the SHA-512 of
+      # the package (DemaConsulting.AgentVision.<Core|Tool>.<version>.cdx.json and .spdx.json); they are uploaded
+      # with the packages, so the release attaches them as assets.
+      - name: Extract package SBOMs with SbomMark
+        shell: bash
+        run: |
+          for package in packages/*.nupkg; do
+            dotnet sbommark extract "$package" --output packages
+          done
+
+      # FileAssert asserts that each package carries both SBOM formats and that the extraction wrote exactly
+      # one standalone SBOM of each format for each package, named after the package (OTS evidence for SbomMark).
+      - name: Assert package SBOMs with FileAssert
+        run: >
+          dotnet fileassert
+          --results artifacts/fileassert-sbommark-${{ matrix.os }}.trx
+          sbommark
 
       # === UPLOAD ARTIFACTS ===
       # This section uploads all generated artifacts for use by downstream jobs.
@@ -564,8 +613,8 @@ jobs:
           echo "Capturing tool versions..."
           dotnet versionmark --capture --job-id "build-docs" \
             --output "artifacts/versionmark-build-docs.json" -- \
-            dotnet git pandoc weasyprint sarifmark sonarmark reqstream \
-            buildmark versionmark reviewmark fileassert textlint sysml2tools canvasnet
+            dotnet git printmark sarifmark sonarmark reqstream \
+            buildmark versionmark reviewmark fileassert textlint sysml2tools canvasnet sbommark
           echo "✓ Tool versions captured"
 
       # === PREPARE DOCUMENT OUTPUT ===
@@ -578,8 +627,8 @@ jobs:
         run: mkdir -p docs/generated
 
       # === CANVASNET SELF-VALIDATION ===
-      # Every document definition runs the CanvasNet Pandoc filter (docs/filters/canvasnet.lua),
-      # so CanvasNet self-validation runs before the first document is compiled.
+      # CanvasNet draws the README hero banner (PrintMark embeds it as a library to draw the documents), so its
+      # self-validation runs before the first document is compiled.
 
       - name: Run CanvasNet self-validation
         run: >
@@ -587,11 +636,18 @@ jobs:
           --validate
           --results artifacts/canvasnet-self-validation.trx
 
+      # The README banner is drawn from docs/images/hero.svg by docs/images/render-hero.ps1. -Check draws it again
+      # and fails the build when the committed docs/images/hero.png differs, which is the pipeline evidence for the
+      # CanvasNet render and compare features that the script uses.
+      - name: Check the README banner is current with CanvasNet
+        shell: bash
+        run: pwsh docs/images/render-hero.ps1 -Check
+
       # === COMPILE BUILD NOTES ===
       # This section generates the Build Notes document. BuildMark and VersionMark self-validations
       # run here to co-locate their evidence with the document that depends on their output.
-      # Pandoc converts the markdown to HTML, WeasyPrint renders the HTML to PDF, and FileAssert
-      # validates the outputs contain expected content.
+      # PrintMark compiles the markdown directly to a tagged PDF/UA and PDF/A-3u PDF, and FileAssert
+      # validates the output contains expected content.
       # Downstream projects: Add any additional build notes steps here.
 
       - name: Create build notes output directories
@@ -627,6 +683,33 @@ jobs:
           echo "=== Build Notes Report ==="
           cat docs/build_notes/generated/build_notes.md
 
+      # SbomMark reports the SBOMs embedded in this run's packages: the ubuntu build, which release.yaml publishes.
+      # The report covers the tool package, which ships the library and its dependencies (the library package has
+      # the same shipped components apart from the tool itself).
+      - name: Download packages for SBOM report
+        uses: actions/download-artifact@v8
+        with:
+          name: packages-ubuntu-latest
+          path: sbom-packages
+
+      - name: Generate SBOM Report with SbomMark
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(sbom-packages/DemaConsulting.AgentVision.Tool.*.nupkg)
+          if [ "${#packages[@]}" -ne 1 ]; then
+            echo "Expected exactly one DemaConsulting.AgentVision.Tool .nupkg, found ${#packages[@]}"; exit 1
+          fi
+          dotnet sbommark report "${packages[0]}" \
+            --depth 1 --dependencies all --group license --build-dependencies \
+            --output docs/build_notes/generated/sbom.md
+
+      - name: Display SBOM Report
+        shell: bash
+        run: |
+          echo "=== SBOM Report ==="
+          cat docs/build_notes/generated/sbom.md
+
       - name: Publish Tool Versions
         shell: bash
         run: |
@@ -641,23 +724,17 @@ jobs:
           echo "=== Tool Versions Report ==="
           cat docs/build_notes/generated/versions.md
 
-      - name: Generate Build Notes HTML with Pandoc
+      - name: Generate Build Notes PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/build_notes/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/build_notes/generated/build_notes.html
-
-      - name: Generate Build Notes PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/build_notes/generated/build_notes.html
-          "docs/generated/AgentVision Build Notes.pdf"
+          dotnet printmark
+          --project docs/build_notes/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Build Notes.pdf"
 
       - name: Assert Build Notes Documents with FileAssert
         run: >
@@ -672,8 +749,8 @@ jobs:
       # === COMPILE CODE QUALITY REPORT ===
       # This section generates the Code Quality document. SarifMark and SonarMark self-validations
       # run here to co-locate their evidence with the document that depends on their output.
-      # Pandoc converts the markdown to HTML, WeasyPrint renders the HTML to PDF, and FileAssert
-      # validates the outputs contain expected content.
+      # PrintMark compiles the markdown directly to a PDF, and FileAssert validates the output
+      # contains expected content.
       # Downstream projects: Add any additional code quality steps here.
 
       - name: Create code quality output directory
@@ -730,23 +807,17 @@ jobs:
           echo "=== SonarCloud Quality Report ==="
           cat docs/code_quality/generated/sonar-quality.md
 
-      - name: Generate Code Quality HTML with Pandoc
+      - name: Generate Code Quality PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/code_quality/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/code_quality/generated/quality.html
-
-      - name: Generate Code Quality PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/code_quality/generated/quality.html
-          "docs/generated/AgentVision Code Quality.pdf"
+          dotnet printmark
+          --project docs/code_quality/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Code Quality.pdf"
 
       - name: Assert Code Quality Documents with FileAssert
         run: >
@@ -757,8 +828,8 @@ jobs:
       # === COMPILE CODE REVIEW ===
       # This section generates the Code Review Plan and Report documents. ReviewMark
       # self-validation runs here to co-locate its evidence with the documents that depend
-      # on its output. Pandoc converts the markdown to HTML, WeasyPrint renders the HTML to
-      # PDF, and FileAssert validates the outputs contain expected content.
+      # on its output. PrintMark compiles the markdown directly to a PDF, and FileAssert
+      # validates the outputs contain expected content.
       # Downstream projects: Add any additional code review steps here.
 
       - name: Create code review output directories
@@ -793,41 +864,29 @@ jobs:
           echo "=== Review Report ==="
           cat docs/code_review_report/generated/report.md
 
-      - name: Generate Review Plan HTML with Pandoc
+      - name: Generate Review Plan PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/code_review_plan/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/code_review_plan/generated/plan.html
+          dotnet printmark
+          --project docs/code_review_plan/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Review Plan.pdf"
 
-      - name: Generate Review Plan PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/code_review_plan/generated/plan.html
-          "docs/generated/AgentVision Review Plan.pdf"
-
-      - name: Generate Review Report HTML with Pandoc
+      - name: Generate Review Report PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/code_review_report/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/code_review_report/generated/report.html
-
-      - name: Generate Review Report PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/code_review_report/generated/report.html
-          "docs/generated/AgentVision Review Report.pdf"
+          dotnet printmark
+          --project docs/code_review_report/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Review Report.pdf"
 
       - name: Assert Code Review Documents with FileAssert
         run: >
@@ -836,8 +895,8 @@ jobs:
           code-review
 
       # === COMPILE DESIGN DOCUMENT ===
-      # This section generates the Design document using Pandoc and WeasyPrint.
-      # FileAssert validates that the HTML and PDF outputs contain expected content.
+      # This section generates the Design document using PrintMark, which draws the rendered
+      # SysML2 SVG views itself. FileAssert validates that the PDF output contains expected content.
       # Downstream projects: Add any additional design document steps here.
 
       - name: Create design output directory
@@ -859,23 +918,17 @@ jobs:
           'docs/sysml2/model/**/*.sysml'
           'docs/sysml2/views/design-views.sysml'
 
-      - name: Generate Design HTML with Pandoc
+      - name: Generate Design PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/design/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/design/generated/design.html
-
-      - name: Generate Design PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/design/generated/design.html
-          "docs/generated/AgentVision Software Design.pdf"
+          dotnet printmark
+          --project docs/design/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Software Design.pdf"
 
       - name: Assert Design Documents with FileAssert
         run: >
@@ -884,31 +937,25 @@ jobs:
           design
 
       # === COMPILE VERIFICATION DOCUMENT ===
-      # This section generates the Verification Design document using Pandoc and WeasyPrint.
-      # FileAssert validates that the HTML and PDF outputs contain expected content.
+      # This section generates the Verification Design document using PrintMark.
+      # FileAssert validates that the PDF output contains expected content.
       # Downstream projects: Add any additional verification document steps here.
 
       - name: Create verification output directory
         shell: bash
         run: mkdir -p docs/verification/generated
 
-      - name: Generate Verification HTML with Pandoc
+      - name: Generate Verification PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/verification/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/verification/generated/verification.html
-
-      - name: Generate Verification PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/verification/generated/verification.html
-          "docs/generated/AgentVision Software Verification Design.pdf"
+          dotnet printmark
+          --project docs/verification/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Software Verification Design.pdf"
 
       - name: Assert Verification Documents with FileAssert
         run: >
@@ -917,31 +964,25 @@ jobs:
           verification
 
       # === COMPILE USER GUIDE ===
-      # This section generates the User Guide document using Pandoc and WeasyPrint.
-      # FileAssert validates that the HTML and PDF outputs contain expected content.
+      # This section generates the User Guide document using PrintMark.
+      # FileAssert validates that the PDF output contains expected content.
       # Downstream projects: Add any additional user guide steps here.
 
       - name: Create user guide output directory
         shell: bash
         run: mkdir -p docs/user_guide/generated
 
-      - name: Generate User Guide HTML with Pandoc
+      - name: Generate User Guide PDF with PrintMark
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/user_guide/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/user_guide/generated/user_guide.html
-
-      - name: Generate User Guide PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/user_guide/generated/user_guide.html
-          "docs/generated/AgentVision User Guide.pdf"
+          dotnet printmark
+          --project docs/user_guide/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision User Guide.pdf"
 
       - name: Assert User Guide Documents with FileAssert
         run: >
@@ -950,9 +991,9 @@ jobs:
           user-guide
 
       # === FILEASSERT SELF-VALIDATION ===
-      # By this point Pandoc and WeasyPrint have each produced 7 validated documents
+      # By this point PrintMark has produced 7 validated documents
       # (Build Notes, Code Quality, Review Plan, Review Report, Design, Verification, User Guide),
-      # providing strong OTS evidence for both tools before ReqStream runs. FileAssert
+      # providing strong OTS evidence for the tool before ReqStream runs. FileAssert
       # self-validation confirms the assertion tool itself is operational.
       # Downstream projects: Add any additional FileAssert self-validation steps here.
 
@@ -963,12 +1004,13 @@ jobs:
           --results artifacts/fileassert-self-validation.trx
 
       # === COMPILE REQUIREMENTS AND TRACE MATRIX ===
-      # This section generates the Requirements and Trace Matrix documents. ReqStream
-      # self-validation runs here, then ReqStream --enforce consumes all previously generated
-      # TRX evidence (including FileAssert results for Pandoc, WeasyPrint, and FileAssert OTS
-      # requirements). Pandoc and WeasyPrint compile the final documents, and FileAssert
-      # validates their outputs. These final assertions do not contribute to OTS evidence but
-      # confirm the requirements pipeline produced well-formed documents.
+      # This section generates the Requirements and Trace Matrix documents, the eighth and ninth of the nine
+      # documents that PrintMark compiles. ReqStream self-validation runs here. The documents are produced in
+      # two passes because the PrintMark evidence of these two collections can only exist after they are
+      # compiled: pass 1 reports from all previously generated TRX evidence without enforcing, PrintMark compiles
+      # the two documents, and FileAssert validates them (the evidence for the PrintMark OTS requirement).
+      # Pass 2 runs ReqStream --enforce over the complete evidence, including that FileAssert result, regenerates
+      # the reports, and PrintMark and FileAssert build and validate the final documents again.
       # Downstream projects: Add any additional requirements steps here.
 
       - name: Create requirements output directories
@@ -981,7 +1023,46 @@ jobs:
           --validate
           --results artifacts/reqstream-self-validation.trx
 
-      - name: Generate Requirements Report, Justifications, and Trace Matrix
+      - name: Generate Requirements Report, Justifications, and Trace Matrix (pass 1)
+        run: >
+          dotnet reqstream
+          --requirements requirements.yaml
+          --tests "artifacts/**/*.trx"
+          --report docs/requirements_doc/generated/requirements.md
+          --justifications docs/requirements_doc/generated/justifications.md
+          --matrix docs/requirements_report/generated/trace_matrix.md
+
+      - name: Generate Requirements PDF with PrintMark (pass 1)
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: >
+          dotnet printmark
+          --project docs/requirements_doc/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Requirements.pdf"
+
+      - name: Generate Trace Matrix PDF with PrintMark (pass 1)
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: >
+          dotnet printmark
+          --project docs/requirements_report/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Trace Matrix.pdf"
+
+      - name: Assert Requirements Documents with FileAssert (pass 1)
+        run: >
+          dotnet fileassert
+          --results artifacts/fileassert-requirements.trx
+          requirements
+
+      - name: Enforce requirements and regenerate the reports (pass 2)
         run: >
           dotnet reqstream
           --requirements requirements.yaml
@@ -991,46 +1072,34 @@ jobs:
           --matrix docs/requirements_report/generated/trace_matrix.md
           --enforce
 
-      - name: Generate Requirements HTML with Pandoc
+      - name: Generate Requirements PDF with PrintMark (pass 2)
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/requirements_doc/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/requirements_doc/generated/requirements.html
+          dotnet printmark
+          --project docs/requirements_doc/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Requirements.pdf"
 
-      - name: Generate Requirements PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/requirements_doc/generated/requirements.html
-          "docs/generated/AgentVision Requirements.pdf"
-
-      - name: Generate Trace Matrix HTML with Pandoc
+      - name: Generate Trace Matrix PDF with PrintMark (pass 2)
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: >
-          dotnet pandoc
-          --defaults docs/requirements_report/definition.yaml
-          --metadata version="$VERSION"
-          --metadata date="$(date +'%Y-%m-%d')"
-          --output docs/requirements_report/generated/trace_matrix.html
+          dotnet printmark
+          --project docs/requirements_report/printmark.yaml
+          --meta version="$VERSION"
+          --meta date="$(date +'%Y-%m-%d')"
+          --strict
+          --output "docs/generated/AgentVision Trace Matrix.pdf"
 
-      - name: Generate Trace Matrix PDF with WeasyPrint
-        run: >
-          dotnet weasyprint
-          --pdf-variant pdf/a-3u
-          docs/requirements_report/generated/trace_matrix.html
-          "docs/generated/AgentVision Trace Matrix.pdf"
-
-      - name: Assert Requirements Documents with FileAssert
+      - name: Assert Requirements Documents with FileAssert (pass 2)
         run: >
           dotnet fileassert
-          --results artifacts/fileassert-requirements.trx
+          --results artifacts/fileassert-requirements-final.trx
           requirements
 
       # === UPLOAD ARTIFACTS ===

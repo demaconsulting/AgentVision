@@ -70,19 +70,19 @@ This document covers the verification design for the following software items:
 **OTS tools** (build, test, and document the software; never ship):
 
 - **BuildMark** — build-notes documentation tool
-- **CanvasNet Tool** — Pandoc diagram filter and hero image tool
+- **CanvasNet Tool** — hero image rendering and comparison tool
 - **FileAssert** — document assertion tool
 - **LintMark** — Markdown lint and auto-fix tool
-- **Pandoc** — Markdown-to-HTML conversion tool
+- **PrintMark** — Markdown-to-PDF document compiler
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
+- **SbomMark** — package SBOM generation and checking tool
 - **SonarMark** — SonarCloud quality report tool
 - **SonarScanner** — SonarCloud analysis submission tool
 - **SysML2Tools** — architecture model validation and diagram rendering tool
 - **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
-- **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
 - **YamlLint** — YAML lint and auto-fix tool
 
